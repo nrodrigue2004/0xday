@@ -177,3 +177,39 @@ Q: A scanner such as Garak or Promptfoo reports many failures. What should you d
 - Disable the detectors
 - Assume all are real because a tool found them
 ? A finding needs reproduction, a threat model and impact, and model output is random so report rates.
+
+## 5
+Q: Two agents each report that their tests pass, but the combined system fails. What is the most likely gap?
+* No shared contract and no integration test written from it; each test mocked the other side
+- One agent used a worse model
+- The tests were too fast
+- Agents cannot work in parallel
+? The manager owns the contract between pieces and the integration check.
+
+Q: A spec has five numbered requirements and the agent's suite passes. What check catches a requirement the agent could silently ignore?
+* A traceability table: every requirement maps to at least one test, and gaps are flagged
+- Asking the agent if it followed the spec
+- Running the same tests twice
+- Making the prompt longer
+? A requirement with no test is not verified by a green suite.
+
+Q: Reviewing an agent's diff, where should you look first?
+* The removed lines and any changes to tests, where deleted checks and loosened assertions hide
+- The summary the agent wrote
+- The longest added function
+- The commit message style
+? The summary is a claim; removals and test edits are where silent failures live.
+
+Q: You track your own AI use for two weeks. Which tasks are the best ones to hand over?
+* Ones where checking the result is much cheaper than producing it
+- Ones with the longest outputs
+- Ones you are least able to judge
+- Ones where review costs about as much as doing it yourself
+? Net time saved depends on review cost, not just generation speed.
+
+Q: Per the "lethal trifecta", which combination in one agent is dangerous?
+* Access to private data, exposure to untrusted content, and a way to communicate externally
+- Access to a calculator and a clock
+- A long system prompt
+- Running on a local model
+? Give each worker at most two of the three.
