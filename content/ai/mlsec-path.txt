@@ -1,0 +1,82 @@
+tagline: The ML security engineer path in four steps: foundations, classic ML attacks, attacking LLMs and agents, and staying current. Tools, papers, and how your web security background and side-channel work fit. Authorized, own-system testing only.
+:: simple
+**Machine learning security** is the work of finding and fixing the ways ML systems get attacked: the model, the data it learned from, the code that serves it, and, for chatbots and agents, the text it reads. Companies shipping AI features need people who can break them before someone else does. The job goes by several names (AI security engineer, AI red team, ML security, AI safeguards) and the people in it mostly came from application security, offensive security or ML engineering.
+
+Here is the path in four steps. Each step has a chapter on this site.
+1. **Foundations.** How models are built, trained and served, plus ordinary web and application security. Many ML attack surfaces are classic ones wearing new clothes: injection, broken authentication, SSRF, unsafe deserialization.
+2. **Classic ML attacks.** Poisoning and backdoors, adversarial examples, model extraction. Chapter: [attacking ML models](mlsec-attacks.html), with a lab.
+3. **Attacking LLMs and agents.** RAG poisoning, prompt injection, image-scaling attacks, interception, jailbreaks, and the open-source tools that automate testing. Chapter: [red-teaming LLMs](llm-red-team.html), with a lab.
+4. **Staying current.** Frameworks (MITRE ATLAS, OWASP), the blogs, the habit of writing your own, and tracking new vulnerabilities.
+
+> One rule for every chapter in this series: test **your own** models, apps and accounts, or ones you have written permission to test. Attacking someone else's AI service is the same crime as attacking any other service.
+
+Why the web security background matters: when an AI agent fetches a URL, that is SSRF with a language model deciding the URL. When it runs a tool with arguments the model wrote, that is injection with a language model writing the payload. If you already know why those bugs happen, you are most of the way to finding them here.
+:: mid
+### Step 1: foundations
+**Know the pipeline you are attacking.** Every ML system has the same five stages, and each one has an attack surface.
+| Stage | What happens | Where it breaks |
+| --- | --- | --- |
+| **Data** | collect, label, clean | poisoning, leaked private data, scraped content you did not vet |
+| **Training** | fit the model | backdoors, tampered training code, a compromised GPU box or notebook server |
+| **Packaging** | save the weights, publish them | pickle and other formats that run code when loaded, a swapped model file, typosquatted names |
+| **Serving** | an API in front of an inference server | authentication, rate limits, SSRF, path traversal, exposed admin ports, extraction by many queries |
+| **Use** | an app wraps the model, maybe with tools and retrieval | prompt injection, excessive agency, unsafe output handling, data leakage |
+
+**The classic bugs are real here.** A few documented cases to look up and read (search the names):
+- **Unsafe model files.** Python `pickle` can run arbitrary code on load, and `torch.load` historically used it. The safer defaults are the `safetensors` format and `torch.load(..., weights_only=True)`. Security researchers have repeatedly found malicious pickled models uploaded to public model hubs.
+- **Exposed ML infrastructure.** The **ShadowRay** campaign (Oligo, 2024) abused exposed Ray clusters, and **Probllama** (CVE-2024-37032, Wiz) was a path traversal in the Ollama server. Same lessons as any other service: do not expose the admin API, patch, authenticate.
+- **Notebook and tracking servers.** Jupyter, MLflow and similar tools run code or touch files by design. Treat them like admin consoles.
+
+**What to build to learn this:** serve a small model behind a Flask or FastAPI endpoint on your own machine, then attack it the way you would attack any web app. Fuzz the parameters, try path tricks on any file argument, see what happens with a 10 MB input, and check what an unauthenticated request can reach. This is the [web security](../web.html) toolkit applied to a new target.
+
+**ML foundations you need, no more:** how training works (loss, gradient descent, train/test splits), what a model file contains, how inference runs (tokenize, forward pass, sample). The [ML chapters](ml-intro.html), [scikit-learn workflow](ml-sklearn.html) and [how AI works](how-ai-works.html) cover that. The [research path](ai-path.html) is the deeper route if you want to build models from scratch.
+
+### Step 2 and 3 in one table: attack families and tools
+| Family | One-line idea | Chapter | Tools |
+| --- | --- | --- | --- |
+| **Poisoning / backdoors** | corrupt training data so the model misbehaves on a trigger | [attacking ML](mlsec-attacks.html) | IBM ART has poisoning attacks and defenses |
+| **Adversarial examples** | tiny input changes that flip the prediction | [attacking ML](mlsec-attacks.html) | ART, Foolbox, TextAttack |
+| **Extraction / inference** | copy the model or learn what it was trained on from queries | [attacking ML](mlsec-attacks.html) | ART |
+| **Prompt injection, jailbreaks, RAG poisoning, agent abuse** | make an LLM follow the attacker's text | [red-teaming LLMs](llm-red-team.html) | Garak, PyRIT, Promptfoo |
+| **Image-scaling, side channels** | attacks on the pipeline around the model | [red-teaming LLMs](llm-red-team.html), [side channels](llm-side-channels.html) | Anamorpher, Wireshark |
+
+Two corrections to common shorthand: **ART** (Adversarial Robustness Toolbox) started at IBM and is now a Linux Foundation AI & Data project; **TextAttack** comes from the University of Virginia's QData group; **Foolbox** is from the Bethge lab in Tübingen. They are not all IBM tools. The red-teaming tools are also by different groups: PyRIT is Microsoft's, Garak is NVIDIA's, Promptfoo is its own company's, all open source.
+
+### Step 4: stay current without drowning
+- **Frameworks to know by name and structure:** [MITRE ATLAS](https://atlas.mitre.org) (an ATT&CK-style matrix for AI systems), the **OWASP Top 10 for LLM Applications** (a 2025 edition and a 2026 edition exist; the numbering moved between them, so always cite the year), the **OWASP Top 10 for Agentic Applications** (published December 2025) and **NIST AI 100-2e2025**, the adversarial machine learning taxonomy.
+- **Read primary sources first:** the vendors' own security and safeguards blogs, the USENIX Security, IEEE S&P, CCS and NDSS programs, and arXiv `cs.CR` and `cs.LG`. Use the site's dated [reading list](news.html) as a starting point.
+- **Social media is a lead generator, not a source.** If a post claims a new zero day, find the write-up or the CVE before repeating it.
+- **Write your own.** A reproduced result with your numbers, a lab write-up, a tool comparison. Three honest small posts beat one big plan. See the write-up habit in the [research path](ai-path.html).
+- **Track vulnerabilities like any other:** CVE feeds filtered on the frameworks you use (PyTorch, Ray, MLflow, vLLM, Ollama, LangChain), GitHub security advisories on their repos.
+:: complex
+### What the role looks like
+Titles vary by company and change quickly, so search job boards for a few phrasings and read the actual requirements: *AI security engineer*, *ML security*, *AI red team*, *offensive security engineer, AI*, *application security engineer, AI products*, *safeguards engineer*, *detection engineer, AI abuse*. Typical work, from postings and public write-ups:
+- **Red team an AI feature before launch:** threat model it, then attack it for prompt injection, data leakage, tool abuse and jailbreaks, and write the findings up with severity and fixes.
+- **Build automated testing:** a regression set of attacks that runs on every model or prompt change (this is what Garak and Promptfoo are for).
+- **Secure the ML platform:** access control on training data and model registries, supply chain checks on model files and dependencies, isolation for notebook and serving infrastructure.
+- **Detect abuse:** logging and detections for jailbreak attempts, extraction-style query patterns and agent misuse. This is the SOC skill set pointed at a new log source.
+- **Advise product teams:** design review, "should this agent have this tool", secure patterns.
+I am deliberately not quoting salaries: figures in posts about this field are mostly unsourced. Look at live postings in your own market.
+
+### Where your background fits
+| What you already have | How it maps |
+| --- | --- |
+| Web and application security | injection, authentication and SSRF are step 1 of the path, and the agent-with-tools case is the hottest version of them |
+| Software vulnerabilities and exploitation coursework | unsafe deserialization, memory and parsing bugs in model-file loaders and inference runtimes |
+| Malware analysis and reverse engineering | analyzing a malicious model file or poisoned package; reading unfamiliar code carefully |
+| Applied cryptography and mobile security | TLS, key handling, on-device models and their extraction |
+| SOC and traffic analysis | detections for AI abuse, and the side-channel work below |
+| **The LLM traffic-analysis paper** | this is research that sits directly in the field: a measured attack on an LLM serving pipeline, with a defense discussion. See [LLM side channels](llm-side-channels.html) for the published background. In a resume or interview, state the threat model, the dataset, your split and baseline, and the numbers. Link the paper from the resume page |
+
+**A credible first portfolio, small and finished:**
+1. The side-channel experiment, written up (threat model, baseline, mitigation test).
+2. One adversarial-example reproduction with ART or Foolbox on a toy model, with a robustness curve.
+3. One red-team report against a local model: Garak or Promptfoo run, findings triaged, a fix and a re-run.
+4. A blog post on what surprised you in each.
+These map to the lab work in the next two chapters.
+
+### Pitfalls
+- **Treating LLM jailbreak screenshots as security research.** A finding needs a threat model: who is the attacker, what do they gain, what boundary was crossed.
+- **Ignoring the base rate.** A scanner that reports 40 "vulnerabilities" mostly produces noise. Triage, reproduce, and rate impact.
+- **Testing without authorization.** Local models and your own accounts are free to test. Hosted services have terms and sometimes bug bounty programs with explicit scope; read the scope first.
+- **Skipping the ordinary layer.** Many real incidents are an exposed port or a leaked key near an AI component, not a clever attack on the model.
