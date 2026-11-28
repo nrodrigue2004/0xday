@@ -34,6 +34,8 @@ CHAPTERS = [
     ("ai-jobs", "AI and tech jobs", "What the studies say about which tasks automate and which roles shift, and a strategy that survives most scenarios. Lab: audit a week of tasks"),
     ("ai-security-work", "AI across the security job", "Detection engineering, threat intel, malware, vuln research, incident response, real attacker cases. Lab: find what an AI-written rule misses"),
     ("ai-it-dev", "AI in IT and dev workflows", "Help desk, scripts, runbooks, tests, review, docs, incidents, and the supply-chain traps. Lab: catch the package an AI invented"),
+    ("ai-gamedev", "AI in game dev", "Engine scripting in Unity, Unreal and Godot, shaders, NPC behavior, LLM NPCs, playtest bots, local tools, policy and jobs. Lab: catch the API written for the wrong engine version"),
+    ("ai-3d-pipeline", "AI in the 3D pipeline", "Textures, text-to-3D and image-to-3D, cleanup and retopology, rigging, Blender Python, licensing. Lab: find the mesh that fits the budget and still breaks"),
     ("ai-future", "the future", "Trends, scenarios and signposts, labeled as opinion"),
     ("ai-coding", "coding with AI", "Terminal agents, rules files, skills, harnesses, MCP and local models. Lab: fix a stale rules file"),
     ("ai-use-it-well", "using it well", "As a learner and on the job: prompts, verification, data handling"),
@@ -117,6 +119,8 @@ def build(page):
 <a class="tile" href="ai/ai-jobs.html"><span class="tile__k">./jobs</span><span class="tile__v">AI and tech jobs, with the studies</span><span class="tile__n">evidence + task audit</span></a>
 <a class="tile" href="ai/ai-security-work.html"><span class="tile__k">./sec-work</span><span class="tile__v">AI across the security job</span><span class="tile__n">rule-testing lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
+<a class="tile" href="ai/ai-gamedev.html"><span class="tile__k">./gamedev</span><span class="tile__v">AI in game dev: code, NPCs, playtest bots</span><span class="tile__n">API-version lab</span></a>
+<a class="tile" href="ai/ai-3d-pipeline.html"><span class="tile__k">./3d</span><span class="tile__v">AI in the 3D pipeline, with Blender Python</span><span class="tile__n">mesh-check lab</span></a>
 <a class="tile" href="ai/news.html"><span class="tile__k">./news</span><span class="tile__v">dated reading list</span><span class="tile__n">curated by hand</span></a>
 <a class="tile" href="ai/ai-for-defense.html"><span class="tile__k">./triage-lab</span><span class="tile__v">catch what the AI summary left out</span><span class="tile__n">ticket lab</span></a>
 <a class="tile" href="ai/attacking-ai.html"><span class="tile__k">./injection-lab</span><span class="tile__v">trace a hijacked assistant</span><span class="tile__n">shell lab</span></a></div>
