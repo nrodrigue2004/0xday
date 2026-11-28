@@ -1,0 +1,107 @@
+tagline: A voice assistant is four small programs in a row: wake word, speech to text, a language model, text to speech. Build it local-first and decide what leaves the house.
+sheet: pi
+:: simple
+A **voice assistant** listens for a trigger phrase, turns what you say into text, asks a language model, and speaks the answer. The Pi from the last chapter is a good home for the listening part, and the model from the first chapter can answer.
+
+The pipeline:
+1. **Wake word.** A tiny model that runs all the time and only reacts to a phrase like "hey jarvis". Until it fires, the device keeps nothing and sends nothing.
+2. **Speech to text (STT).** Converts your sentence to text. Whisper-family models run well on a small server; on a Pi, small ones are fine.
+3. **The brain.** A language model that reads the text and writes a reply. This can be your local Ollama box, or a cloud API for harder questions.
+4. **Text to speech (TTS).** Piper is a fast local voice that runs happily on a Pi.
+
+Hardware: a **USB speakerphone or microphone array** is far better than a bare mic for picking up a voice across a room, and it has a speaker, so one USB cable gives you both. Test it with `arecord -l` and a five-second recording before you build anything.
+
+Build order matters: get push-to-talk working first (press a key, speak, hear the answer), then add the wake word. Each stage is a few lines of glue code, so debugging is easy.
+
+> **Privacy first.** A microphone that listens all the time is the most sensitive thing you will ever put in your house. Decide the rules before you build: which parts run locally, what is ever stored, and how you can tell at a glance whether it is listening.
+:: mid
+### Check the audio path
+```
+arecord -l
+arecord -d 5 -f S16_LE -r 16000 test.wav
+aplay test.wav
+```
+16 kHz mono is what speech models expect. If playback is quiet or noisy, adjust levels with `alsamixer` before touching any code.
+
+### Wiring the stages
+Keep each stage a separate service so you can swap one without rewriting the rest. The Wyoming protocol (used by Home Assistant's voice tools) does exactly this: a wake-word service, an STT service and a TTS service, each speaking a small network protocol. You can also just glue them with a Python script.
+
+```
+mic -> wake word -> record until silence -> STT -> prompt -> LLM -> TTS -> speaker
+```
+A minimal brain call against the Ollama endpoint:
+```
+curl http://llm-box.local:11434/api/chat -d '{"model":"llama3.1:8b","stream":false,"messages":[{"role":"system","content":"You are a voice assistant. Answer in one or two short spoken sentences."},{"role":"user","content":"What is a subnet mask?"}]}'
+```
+The system prompt matters more than you'd think: spoken answers must be short and free of markdown.
+
+### Connecting it to your notes
+Send the question to your knowledge-base search first, put the best matching notes into the prompt, and the assistant can answer "what did I write about VLANs?" from your own vault. That is the same retrieval pattern from the knowledge-base chapter.
+
+### Local or cloud?
+| Stage | Local | Cloud |
+|---|---|---|
+| Wake word | Always local | Never send idle audio |
+| STT | Private; needs CPU or a server | Accurate and fast; audio leaves the house |
+| LLM | Private; weaker model | Stronger model; the text of your request leaves |
+| TTS | Piper, free and fast | Nicer voices; the reply text leaves |
+
+A sensible default: **wake word and STT local, LLM local for everyday questions, cloud only for the hard ones**, and only text goes out.
+:: complex
+### Threat model for a device with a microphone
+- **Accidental capture.** False wake-word triggers record things you didn't intend. Keep the audio buffer in memory, discard it after transcription, and log only text, with a retention limit. If you log audio while debugging, delete it afterward.
+- **Network exposure.** The services listen on ports. Bind them to the LAN or VPN only, never forward them from the router, and give the Pi its own firewall rules.
+- **Secrets.** A cloud API key sits on the device. Keep it in a root-only environment file (mode 600), scope and spend-limit it, and never commit it.
+- **Indicators.** Add an LED that is on while recording, and a hardware mute or an unplug switch. If you can't see it is idle, you can't trust it is idle.
+- **Prompt injection.** If the assistant can act (lights, shell, messages), text it reads from emails or web pages can try to steer it. Give it a short allowlist of actions, not a shell.
+- **People who didn't agree to it.** Guests and family are in range of the microphone. Tell them, put a mute switch within reach, and don't record anyone without consent. Recording laws differ by place, so check yours before keeping any recordings.
+
+### Reliability work
+Run each stage under systemd with restarts, watch latency per stage (STT time, model time, TTS time), and keep a record of what the full round trip costs in seconds. Trim the biggest slice first. Wake word on the Pi plus STT and LLM on the server is a common split: the Pi stays cool and the heavy work happens where the GPU is.
+
+### Stretch idea, noted not built: the wearable
+Some people take this to a small wearable microphone or a ring that is "always there". That is a different thing from a speaker on a shelf: it travels into places and conversations where nobody agreed to be recorded, the battery and radio constraints are hard, and the legal side (consent rules vary widely) gets serious. It is a fair thing to think about as a hardware-design problem, but this path does not build one. If you ever do, the rules above get stricter: explicit user trigger instead of always-on listening, on-device processing, no storage of audio, and a visible indicator.
+
+### Write-up angle
+Latency per stage, the local-vs-cloud decision table with reasons, and the privacy threat model make a strong write-up. A demo video plus those three things shows engineering judgment, not just parts.
+:: ref
+### audio and testing
+arecord -l | list capture devices
+aplay -l | list playback devices
+alsamixer | adjust mic and speaker levels
+arecord -d 5 -f S16_LE -r 16000 test.wav | 5 s test recording, 16 kHz mono-friendly
+aplay test.wav | play a recording
+### services
+systemctl status NAME | check a stage's service
+journalctl -u NAME -f | follow its log while you talk to it
+sudo systemctl edit NAME | override settings, such as environment variables
+sudo chmod 600 /etc/assistant.env | keep API keys readable by root only
+:: lab
+host: pi-voice
+user: nate
+cwd: /home/nate/assistant
+:: brief
+**Scenario (fictional, simulated):** you are reviewing `config.yaml` for the voice assistant before deploying it. The privacy rule: **raw microphone audio must never leave the device.** Only text may go to the cloud.
+
+Exactly **one setting** breaks that rule. Submit the **setting name**.
+:: answer
+stt_backend
+:: hint
+Think about which stage handles raw audio. Which setting names a backend that processes it?
+:: hint
+`grep backend config.yaml`. Compare what each backend receives: audio, or text.
+:: solution
+`stt_backend: cloud-api` sends the recorded sentence to a cloud service for transcription, so raw audio leaves the device. `llm_backend: cloud-api` only receives the transcribed **text**, which the rule allows (though your questions still leave the house). `log_audio` is local storage, a risk worth fixing but not a network leak. The fix is `stt_backend: local-whisper`.
+:: file /home/nate/assistant/config.yaml
+wake_word_engine: local-openwakeword
+wake_word: hey_jarvis
+stt_backend: cloud-api
+llm_backend: cloud-api
+llm_model: hard-questions-only
+tts_backend: local-piper
+log_audio: true
+log_transcripts: true
+retention_days: 30
+bind_address: 192.168.1.30
+:: verify
+grep backend config.yaml

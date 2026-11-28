@@ -1,0 +1,115 @@
+tagline: Run a language model on a Linux box you own, serve it to your whole network, and learn what actually limits it: memory, not cleverness.
+sheet: ollama
+sheet_summary: Ollama and GPU commands for running local models on a Linux server
+:: simple
+A **local LLM server** is a normal Linux machine that runs a language model and answers requests over your network. Nothing you type leaves the house, there is no per-token bill, and it keeps working when the internet doesn't. It is the easiest of the hardware projects and the one the others build on: the knowledge base and the voice assistant in the next chapters both call it.
+
+What you need:
+- **A Linux box that stays on.** An old desktop or mini PC is fine. Ubuntu Server or Debian, no desktop needed.
+- **Memory is the limit.** A model has to fit in memory to run at a usable speed. Rough rule: a 4-bit model needs about 0.6 GB per billion parameters plus a couple of GB of overhead. A 7-8B model is comfortable in 8 GB of VRAM or 16 GB of RAM.
+- **A GPU helps a lot, but is not required.** On CPU only, small models (1-4B) answer at a readable pace and 7-8B models are slow but usable for batch jobs.
+- **Fast disk.** Models are files of 2-40 GB. An SSD makes loading them tolerable.
+
+The software is **Ollama**: one program that downloads models, runs them and exposes an HTTP API on port 11434. The four commands that matter are `ollama pull`, `ollama run`, `ollama list` and `ollama ps`.
+
+> The honest expectation: a model that fits on a home box is smaller than the big cloud models. It is great for summaries, rewriting, notes, search over your own files and simple automation. It is worse at hard reasoning. Pick it for privacy and control, not for raw quality.
+:: mid
+### Install and first run
+```
+curl -fsSL https://ollama.com/install.sh -o install.sh
+less install.sh
+sh install.sh
+ollama pull llama3.1:8b
+ollama run llama3.1:8b
+```
+Download the install script and read it before running it. Piping a script straight into a shell trusts whatever the server sends. The installer sets up a systemd service called `ollama`, so the server starts at boot. `ollama run` opens a chat; type `/bye` to leave. `ollama ps` shows what is loaded and whether it is on the GPU or CPU, and `ollama list` shows what is on disk.
+
+### Quantization and sizing
+Models ship in quantized files (Q4, Q5, Q8): fewer bits per weight, smaller file, slightly worse output. **Q4** is the usual sweet spot. Check fit with arithmetic, not hope:
+
+```
+file size on disk + about 2 GB for context and runtime  <=  VRAM
+```
+If it doesn't fit, Ollama splits the model between GPU and RAM and speed drops sharply. `ollama ps` shows that split as a percentage. Long context windows cost extra memory on top of the weights, so a model that barely fits at a short context can spill at a long one.
+
+### The API
+```
+curl http://localhost:11434/api/generate -d '{"model":"llama3.1:8b","prompt":"Explain DNS in two sentences.","stream":false}'
+```
+Everything else, including chat front ends, editors and scripts, is a client of this endpoint. **Open WebUI** is a popular browser front end you can run in a Docker container next to it.
+
+### Watching it work
+`nvidia-smi` (NVIDIA) shows VRAM use and temperature. `htop` shows CPU and RAM. `journalctl -u ollama -f` shows the server log, which says whether it found the GPU at startup.
+:: complex
+### Serving it to the network without exposing it
+By default Ollama listens on `127.0.0.1` only. To reach it from other machines you set `OLLAMA_HOST=0.0.0.0:11434` through a systemd override (`sudo systemctl edit ollama`). **The API has no authentication.** Anyone who can reach the port can run your models and burn your hardware. So:
+
+1. Keep the box behind your router with no port forward to 11434.
+2. Remote access goes over a VPN such as Tailscale or WireGuard, the same way the remote admin in [your homelab](../homelab.html) works.
+3. Or leave it on localhost and put a reverse proxy with authentication in front (Caddy or nginx with basic auth or an SSO layer).
+4. Firewall it: `sudo ufw allow from 192.168.1.0/24 to any port 11434` and nothing broader.
+
+### Hardening and operations
+- Run it as the unprivileged `ollama` user the installer creates. Don't run models as root.
+- Treat model files like any download: pull from the official library, and be careful with random GGUF files from forums.
+- Pin versions you depend on. A model tag like `llama3.1:8b` can be updated upstream, so record the digest from `ollama show` if reproducibility matters.
+- Watch disk. Every pulled model stays until `ollama rm`. A cron or a note in your [weekly routine](../weekly.html) to prune keeps it sane.
+- Idle power is real. A desktop with a GPU can idle at 40-80 W, around 30-70 kWh a month. The power chapter at the end of this path starts from that number.
+
+### Measuring instead of guessing
+`ollama run MODEL --verbose` prints tokens per second after each answer. Record it per model and quantization in a table. That table is your real sizing guide, and a good thing to put in a write-up.
+
+### Where it plugs in
+The same endpoint feeds a notes search ("ask my vault"), an editor assistant, a Home Assistant voice pipeline and your own scripts. See [RAG and agents](../ai/rag-agents.html) for how retrieval over your own files works.
+:: ref
+### install and models
+curl -fsSL https://ollama.com/install.sh -o install.sh | download the installer so you can read it before running it
+ollama pull NAME:TAG | download a model, for example llama3.1:8b
+ollama run NAME:TAG | chat with a model in the terminal (/bye to exit)
+ollama list | models on disk and their sizes
+ollama ps | models loaded now and the GPU/CPU split
+ollama show NAME:TAG | parameters, quantization, context length, digest
+ollama rm NAME:TAG | delete a model from disk
+ollama run NAME:TAG --verbose | print tokens per second after each answer
+### service and API
+systemctl status ollama | is the server running
+sudo systemctl edit ollama | add Environment="OLLAMA_HOST=0.0.0.0:11434" (LAN or VPN only)
+journalctl -u ollama -f | follow the server log, check that the GPU was found
+curl http://localhost:11434/api/tags | list models through the API
+curl http://localhost:11434/api/generate -d '{"model":"M","prompt":"P","stream":false}' | one-shot generation
+curl http://localhost:11434/api/chat -d '{"model":"M","messages":[{"role":"user","content":"hi"}],"stream":false}' | chat-style request
+### hardware watch
+nvidia-smi | GPU memory use, temperature and power draw
+watch -n1 nvidia-smi | refresh every second while a model runs
+htop | CPU and RAM per process
+sudo ufw allow from 192.168.1.0/24 to any port 11434 | allow the API from your LAN only
+:: lab
+host: llm-box
+user: nate
+cwd: /home/nate/sizing
+:: brief
+**Scenario (fictional, simulated):** you have a used GPU with **12 GB of VRAM** and a folder of candidate models. The rule from this chapter: the file size plus **2 GB** of overhead must fit in VRAM, or the model spills into system RAM and slows down.
+
+Read `box.txt` and `models.txt`. Of the models that fit entirely in VRAM, which is the **largest one**? Submit its **name**.
+:: answer
+qwen2.5-14b-q4
+:: hint
+VRAM is 12 GB, minus 2 GB overhead leaves 10 GB for the file. Keep only models with a size at or under 10.
+:: hint
+`awk '$2 <= 10 {print}' models.txt` filters, and `sort -k2 -n` orders by size. Take the biggest survivor.
+:: solution
+`qwen2.5-14b-q4` is 9.0 GB, so with 2 GB overhead it needs 11 GB and fits in 12. The Q6 and Q8 builds of the same model, and the 27B model, are too big and would run partly on the CPU. Smaller models fit but are less capable, so the largest one that fits is the best use of the card.
+:: file /home/nate/sizing/box.txt
+gpu: used 12 GB card
+vram_gb: 12
+overhead_gb: 2
+:: file /home/nate/sizing/models.txt
+llama3.1-8b-q4 4.9
+phi3-mini-q8 4.1
+mistral-nemo-12b-q8 13.0
+qwen2.5-14b-q4 9.0
+qwen2.5-14b-q6 12.1
+gemma2-27b-q4 16.5
+qwen2.5-7b-q8 8.1
+:: verify
+awk '$2 <= 10 {print}' models.txt

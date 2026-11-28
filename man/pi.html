@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>man pi :: 0xDay</title>
+<meta name="description" content="pi cheatsheet: Raspberry Pi setup, SSH hardening, audio checks and service commands">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">man pi</p>
+<div class="manhead"><span>PI(7)</span><span>0xDay Field Manual</span><span>PI(7)</span></div>
+<h1>pi <span class="muted">- Raspberry Pi setup, SSH hardening, audio checks and service commands</span></h1>
+<p class="man-toc"><span class="muted">SECTIONS</span> <a href="#g-setup-and-health">setup and health</a> <a href="#g-ssh-and-firewall">ssh and firewall</a> <a href="#g-services-and-logs">services and logs</a> <a href="#g-audio">audio</a> <a href="#g-audio-and-testing">audio and testing</a> <a href="#g-services">services</a></p><h2 id="g-setup-and-health">setup and health</h2><dl class="man"><dt><code>sudo apt update &amp;&amp; sudo apt full-upgrade -y</code></dt><dd>update the whole system</dd><dt><code>sudo raspi-config</code></dt><dd>settings menu: locale, interfaces, boot options</dd><dt><code>vcgencmd measure_temp</code></dt><dd>CPU temperature</dd><dt><code>vcgencmd get_throttled</code></dt><dd>0x0 is healthy; other values mean under-voltage or throttling</dd><dt><code>hostname -I</code></dt><dd>the Pi&#x27;s IP addresses</dd><dt><code>df -h</code></dt><dd>disk space</dd><dt><code>free -h</code></dt><dd>memory use</dd></dl><h2 id="g-ssh-and-firewall">ssh and firewall</h2><dl class="man"><dt><code>ssh-keygen -t ed25519</code></dt><dd>create a key pair on your own machine</dd><dt><code>ssh-copy-id USER@HOST</code></dt><dd>install your public key on the Pi</dd><dt><code>sudo sshd -t</code></dt><dd>test the sshd config for errors before restarting</dd><dt><code>sudo systemctl restart ssh</code></dt><dd>apply SSH config changes</dd><dt><code>sudo ufw allow from 192.168.1.0/24 to any port 22</code></dt><dd>SSH from the LAN only</dd><dt><code>sudo ufw enable</code></dt><dd>turn the firewall on</dd><dt><code>sudo ufw status verbose</code></dt><dd>show active rules</dd><dt><code>sudo fail2ban-client status sshd</code></dt><dd>banned addresses for SSH</dd></dl><h2 id="g-services-and-logs">services and logs</h2><dl class="man"><dt><code>systemctl status NAME</code></dt><dd>is a service up</dd><dt><code>sudo systemctl enable --now NAME</code></dt><dd>start now and at every boot</dd><dt><code>journalctl -u NAME -b</code></dt><dd>the service log since boot</dd><dt><code>sudo grep &quot;Failed password&quot; /var/log/auth.log</code></dt><dd>failed SSH logins (Debian-style logs)</dd></dl><h2 id="g-audio">audio</h2><dl class="man"><dt><code>arecord -l</code></dt><dd>list microphones and capture cards</dd><dt><code>aplay -l</code></dt><dd>list speakers and playback devices</dd><dt><code>arecord -d 5 -f S16_LE -r 16000 test.wav</code></dt><dd>record 5 seconds at 16 kHz</dd><dt><code>aplay test.wav</code></dt><dd>play it back to check mic and speaker</dd></dl><h2 id="g-audio-and-testing">audio and testing</h2><dl class="man"><dt><code>arecord -l</code></dt><dd>list capture devices</dd><dt><code>aplay -l</code></dt><dd>list playback devices</dd><dt><code>alsamixer</code></dt><dd>adjust mic and speaker levels</dd><dt><code>arecord -d 5 -f S16_LE -r 16000 test.wav</code></dt><dd>5 s test recording, 16 kHz mono-friendly</dd><dt><code>aplay test.wav</code></dt><dd>play a recording</dd></dl><h2 id="g-services">services</h2><dl class="man"><dt><code>systemctl status NAME</code></dt><dd>check a stage&#x27;s service</dd><dt><code>journalctl -u NAME -f</code></dt><dd>follow its log while you talk to it</dd><dt><code>sudo systemctl edit NAME</code></dt><dd>override settings, such as environment variables</dd><dt><code>sudo chmod 600 /etc/assistant.env</code></dt><dd>keep API keys readable by root only</dd></dl>
+<p><a href="../man.html">cd ..</a></p>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

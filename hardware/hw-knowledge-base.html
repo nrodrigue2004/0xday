@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>knowledge base :: ~/hardware :: 0xDay</title>
+<meta name="description" content="Hardware projects, knowledge base: A self-hosted second brain: Markdown, sync, backups you have restored, local search. Lab: find the backup that quietly failed.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">hardware --chapter hw-knowledge-base</p>
+<h1>~/hardware/hw-knowledge-base</h1>
+<p>A second brain is only worth building if you own the files, can search them in a second and can restore them after a disk dies.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="hw-knowledge-base">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>A <strong>personal knowledge base</strong> ("second brain") is where your notes, study material, lab write-ups and saved documents live so you can find them again. Self-hosting it means the files sit on a machine you control instead of inside someone's app.</p>
+<p>The whole design rests on one decision: <strong>plain Markdown files in a folder are the source of truth.</strong> Tools come and go, a folder of <code>.md</code> files stays readable for decades. Everything else is a layer on top:</p>
+<ul><li><strong>An editor.</strong> Obsidian, VS Code or any text editor opens the folder as a vault. Links between notes are <code>[[note names]]</code>.</li><li><strong>Sync.</strong> Syncthing copies the folder between your laptop, phone and server with no cloud account in the middle.</li><li><strong>History.</strong> <code>git</code> in the folder gives you undo for everything.</li><li><strong>Backups.</strong> A second copy on a different disk, and a third somewhere else. Sync is not a backup: delete a file and sync deletes it everywhere.</li><li><strong>Search.</strong> <code>grep</code> and <code>ripgrep</code> are already excellent. Semantic search ("find the note about that idea") comes from a local model, which is where the previous chapter pays off.</li></ul>
+<p>Start small: one folder, one note per topic, a habit of writing things down the same day. A beautiful system you don't feed is worth nothing, which is the same reason <a href="../weekly.html">the weekly routine</a> exists for the homelab.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Structure that survives</h4>
+<pre class="ex"><code><span class="o">vault/</span>
+<span class="o">  inbox/        quick capture, empty it weekly</span>
+<span class="o">  study/        notes by topic (secplus/, networking/, os/)</span>
+<span class="o">  labs/         write-ups, one file per lab</span>
+<span class="o">  projects/     one folder per project with a README</span>
+<span class="o">  reference/    cheatsheets and commands you reuse</span></code></pre>
+<p>Name notes by what they say (<code>dns-record-types.md</code>), not by date. Put a one-line summary at the top of each. Use tags sparingly; links and folders do most of the work.</p>
+<h4>Running the services in Docker</h4>
+<p>Keep each service in a <code>docker compose</code> file in its own directory on the server, with data in a volume you back up:</p>
+<pre class="ex"><code><span class="o">services:</span>
+<span class="o">  syncthing:</span>
+<span class="o">    image: syncthing/syncthing</span>
+<span class="o">    ports: [&quot;127.0.0.1:8384:8384&quot;]</span>
+<span class="o">    volumes: [&quot;./vault:/var/syncthing/vault&quot;]</span>
+<span class="o">    restart: unless-stopped</span></code></pre>
+<p>Binding the admin UI to <code>127.0.0.1</code> means it is reachable only from the server itself, or through an SSH tunnel or VPN. Do that by default and open only what you need.</p>
+<h4>Backups that you have tested</h4>
+<p>The <strong>3-2-1 rule</strong>: three copies, two different media, one off-site. A practical version: the vault on your laptop, a nightly <strong>restic</strong> backup to a drive on the server, and a weekly encrypted copy to cloud storage or a drive at a relative's house.</p>
+<pre class="ex"><code><span class="o">restic -r /mnt/backup/vault init</span>
+<span class="o">restic -r /mnt/backup/vault backup ~/vault</span>
+<span class="o">restic -r /mnt/backup/vault snapshots</span>
+<span class="o">restic -r /mnt/backup/vault restore latest --target /tmp/restore-test</span></code></pre>
+<p>A backup you have never restored is a guess. Restore a snapshot into a temp folder once a month and open a few files.</p>
+<h4>Searching with a local model</h4>
+<p>Embeddings turn each note into a vector, and a question is matched to the closest notes. With Ollama you can pull an embedding model (<code>ollama pull nomic-embed-text</code>), index the vault with a short script, and answer questions over your own notes. That is retrieval-augmented generation, covered in <a href="../ai/rag-agents.html">RAG and agents</a>.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Threat model for a notes server</h4>
+<p>Your notes will hold things you'd rather not publish: study gaps, job-hunt notes, lab details, maybe passwords by accident. Decide what you defend against:</p>
+<div class="tbl"><table><thead><tr><th>Risk</th><th>Control</th></tr></thead><tbody><tr><td>Server reachable from the internet</td><td>No port forwards. Remote access only through a VPN (Tailscale, WireGuard).</td></tr><tr><td>Stolen or failed disk</td><td>Full-disk encryption (LUKS) on the server, encrypted restic repo, tested restores.</td></tr><tr><td>Secrets in notes</td><td>Passwords live in a password manager, never in the vault. Run a secret scanner over the vault before any git push to a remote.</td></tr><tr><td>Ransomware or a bad sync</td><td>Offline or append-only backup copy, snapshots with retention (<code>restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6</code>).</td></tr><tr><td>Over-trusting a plugin</td><td>Notes apps run community plugins with full file access. Install few, read what they do.</td></tr><tr><td>Weak admin logins</td><td>Unique passwords, MFA where offered, SSH keys, no default credentials on any container.</td></tr></tbody></table></div>
+<h4>Document intake</h4>
+<p>Paperless-ngx watches an inbox folder, runs OCR on scans and PDFs and makes them searchable. It is a good second service once Markdown notes work. Back up its data volume and its database, not just the originals.</p>
+<h4>Operations</h4>
+<ul><li>Put the compose directories in git (without secrets) so the server is rebuildable from a repo and a backup.</li><li><code>docker compose pull &amp;&amp; docker compose up -d</code> updates a service. Read release notes before big version jumps and snapshot first.</li><li>Add checks to <a href="../weekly.html">the weekly routine</a>: last backup date, free disk, and one test restore.</li></ul>
+<h4>Showing it off</h4>
+<p>Publish the sanitized parts as a write-up: the architecture diagram, the backup test and what you'd change. Never publish hostnames, addresses or vault contents.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> the policy for your knowledge-base server is that every dataset needs a <strong>successful backup in the last 7 days</strong>. Assume today is <strong>2026-11-28</strong>, so the newest acceptable success is on or after 2026-11-21.</p>
+<p><code>backup.log</code> has one line per run: date, dataset, result. One dataset has been failing quietly and has <strong>no successful backup inside the window</strong>. Submit the <strong>dataset name</strong>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/selfhost.html">cheatsheet</a></span></h2><h3>editor and search</h3><dl class="man"><dt><code>grep -ril &quot;TERM&quot; ~/vault</code></dt><dd>list notes that mention a term</dd><dt><code>rg -n &quot;TERM&quot; ~/vault</code></dt><dd>fast search with line numbers (ripgrep)</dd><dt><code>git -C ~/vault init</code></dt><dd>start version history for the vault</dd><dt><code>git -C ~/vault log --oneline -- FILE</code></dt><dd>history of one note</dd></dl><h3>docker</h3><dl class="man"><dt><code>docker compose up -d</code></dt><dd>start the services in the current directory</dd><dt><code>docker compose ps</code></dt><dd>what is running and which ports</dd><dt><code>docker compose logs -f SERVICE</code></dt><dd>follow a service's log</dd><dt><code>docker compose pull &amp;&amp; docker compose up -d</code></dt><dd>update images and recreate</dd><dt><code>docker system df</code></dt><dd>disk used by images, containers and volumes</dd></dl><h3>sync and backup</h3><dl class="man"><dt><code>restic -r REPO init</code></dt><dd>create an encrypted backup repository</dd><dt><code>restic -r REPO backup PATH</code></dt><dd>take a snapshot</dd><dt><code>restic -r REPO snapshots</code></dt><dd>list snapshots</dd><dt><code>restic -r REPO restore latest --target DIR</code></dt><dd>restore into a test folder (do this monthly)</dd><dt><code>restic -r REPO forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune</code></dt><dd>apply a retention policy</dd><dt><code>restic -r REPO check</code></dt><dd>verify repository integrity</dd><dt><code>ollama pull nomic-embed-text</code></dt><dd>local embedding model for semantic search</dd></dl></section><nav class="pager"><a href="hw-local-llm.html">&lt; local LLM server</a><a href="hw-pi-server.html">Raspberry Pi server &gt;</a></nav><p><a href="../hardware.html">cd ~/hardware</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "hw-knowledge-base", "title": "knowledge base", "user": "nate", "host": "kb-server", "brief": "<strong>Scenario (fictional, simulated):<\/strong> the policy for your knowledge-base server is that every dataset needs a <strong>successful backup in the last 7 days<\/strong>. Assume today is <strong>2026-11-28<\/strong>, so the newest acceptable success is on or after 2026-11-21.\n\n<code>backup.log<\/code> has one line per run: date, dataset, result. One dataset has been failing quietly and has <strong>no successful backup inside the window<\/strong>. Submit the <strong>dataset name<\/strong>.", "hints": ["Look only at lines that say OK: <code>grep OK backup.log<\/code>. For each dataset, what is the newest date?", "<code>grep paperless backup.log<\/code> next to <code>grep notes backup.log<\/code> shows the difference. Failures are not backups."], "answers": ["3aabed2fdda7ceef39fbc0a23b8a586d536973e32c27f462646a1daab496832c"], "solution": "PGNvZGU+bm90ZXM8L2NvZGU+LCA8Y29kZT5waG90b3M8L2NvZGU+IGFuZCA8Y29kZT52YXVsdC1naXQ8L2NvZGU+IGFsbCBoYXZlIGFuIE9LIG9uIG9yIGFmdGVyIDIwMjYtMTEtMjEuIDxjb2RlPnBhcGVybGVzczwvY29kZT4gbGFzdCBzdWNjZWVkZWQgb24gMjAyNi0xMS0xNCBhbmQgaGFzIGZhaWxlZCBldmVyeSBuaWdodCBzaW5jZSAodGhlIHRhcmdldCBkcml2ZSByYW4gb3V0IG9mIHNwYWNlKSwgc28gdGhlIG5ld2VzdCBjb3B5IGlzIHR3byB3ZWVrcyBvbGQuIEEgbW9uaXRvcmluZyBqb2IgdGhhdCBvbmx5IGNoZWNrcyAiZGlkIHRoZSBzY3JpcHQgcnVuIiB3b3VsZCBtaXNzIHRoaXM7IGNoZWNrIHRoZSByZXN1bHQgYW5kIHRoZSBhZ2Ugb2YgdGhlIGxhc3Qgc3VjY2Vzcy4K", "fs": {"/home/nate/backups/backup.log": "2026-11-24 notes OK\n2026-11-24 photos OK\n2026-11-24 paperless FAIL no space left on device\n2026-11-24 vault-git OK\n2026-11-25 notes OK\n2026-11-25 paperless FAIL no space left on device\n2026-11-25 vault-git OK\n2026-11-26 notes OK\n2026-11-26 photos FAIL network timeout\n2026-11-26 paperless FAIL no space left on device\n2026-11-27 notes OK\n2026-11-27 photos OK\n2026-11-27 paperless FAIL no space left on device\n2026-11-27 vault-git OK\n2026-11-14 paperless OK\n2026-11-13 paperless OK\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/backups", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

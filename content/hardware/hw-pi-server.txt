@@ -1,0 +1,125 @@
+tagline: A Raspberry Pi with a touchscreen is a cheap, silent, always-on Linux server. Set it up headless, lock it down, then give it a screen and a job.
+sheet: pi
+sheet_summary: Raspberry Pi setup, SSH hardening, audio checks and service commands
+:: simple
+A **Raspberry Pi** is a credit-card-sized Linux computer. A Pi 4 or 5 runs a full Debian-based system, idles at a few watts and costs a fraction of a mini PC. Add a touchscreen and it becomes a small always-on dashboard or control panel. Total cost for a Pi, power supply, case, storage and a small official display is roughly the price of a nice dinner for two, but prices move, so check before you buy.
+
+Shopping list:
+- **A Pi 4 or Pi 5**, 4 GB or more of RAM.
+- **The right power supply.** Pis misbehave on weak chargers. Use the official one for your model.
+- **Storage.** A good microSD card works; an SSD (USB, or NVMe on a Pi 5 board) is faster and survives far more writes.
+- **A case with cooling.** A Pi 5 throttles without a heatsink or fan.
+- **Optional screen.** The official 7-inch touch display connects over the ribbon (DSI) port and powers from the Pi.
+
+The setup flow:
+1. Flash **Raspberry Pi OS Lite (64-bit)** with Raspberry Pi Imager. In its settings set a hostname, a username, your **SSH public key**, and your Wi-Fi if you need it.
+2. Boot, find it on your network, and `ssh` in. No monitor needed ("headless").
+3. Update, secure, then install what you want it to do.
+
+It is a real Linux machine: everything from [~/learn](../learn.html) about users, services and logs applies unchanged.
+:: mid
+### First boot checklist
+```
+sudo apt update && sudo apt full-upgrade -y
+sudo raspi-config
+vcgencmd measure_temp
+vcgencmd get_throttled
+```
+`raspi-config` is the menu for locale, Wi-Fi country, interfaces and boot options. `get_throttled` returns `0x0` when all is well; anything else means under-voltage or heat throttling, so fix the power supply or cooling before blaming software.
+
+### Lock it down before it does anything else
+```
+ssh-keygen -t ed25519
+ssh-copy-id nate@pi.local
+sudo nano /etc/ssh/sshd_config
+```
+Set `PasswordAuthentication no`, `PermitRootLogin no`, then `sudo systemctl restart ssh`. **Keep your current SSH session open** and test a new login in a second window before closing it, so a typo doesn't lock you out. Then:
+
+```
+sudo apt install ufw fail2ban unattended-upgrades
+sudo ufw allow from 192.168.1.0/24 to any port 22
+sudo ufw enable
+```
+This matters because the homelab habit of reusing one password everywhere is exactly what an exposed Pi punishes. Unique credentials, keys, and a password manager.
+
+### Making it a service box
+Anything you want to survive reboots becomes a systemd service or a Docker container with `restart: unless-stopped`. Check with `systemctl status NAME` and `journalctl -u NAME -b`.
+
+### The touchscreen as a kiosk
+For a dashboard on the display, install a minimal desktop session and launch Chromium in kiosk mode pointed at a local page (for example a Grafana or Home Assistant dashboard). Disable screen blanking, and set the page to reload if it fails. Keep the kiosk user unprivileged.
+
+### SD card wear
+Constant logging kills cheap cards. Move heavy writes to an SSD, lower log verbosity, and keep an image backup of a working system (`dd` or Imager's tools from another machine) so a dead card is a 15-minute fix.
+:: complex
+### Treating the Pi like production
+- **Network placement.** Put IoT-style devices on their own VLAN or at least a separate subnet, with the firewall denying them access to your main machines. This is the same segmentation idea as the target network in your pfSense lab.
+- **Remote access.** Tailscale on the Pi (`curl -fsSL https://tailscale.com/install.sh -o ts.sh`, read it, run it, `sudo tailscale up`) gives you SSH from anywhere with no port forward.
+- **Monitoring.** `node_exporter` plus a Prometheus/Grafana stack on another box, or a simple script that pushes temperature, throttling and disk use to a file you check weekly.
+- **Time.** Boards without a real-time clock rely on NTP. Logs with a wrong clock are useless in an investigation.
+- **Reproducibility.** Keep your config in a git repo: `sshd_config` changes, systemd units, compose files, and a `setup.sh` that rebuilds the box. Rebuild from scratch once to prove it works.
+
+### Hardware you can add (and what to watch)
+- **GPIO sensors** (temperature, door switches) with `gpiozero`. Mind the 3.3 V logic level; 5 V on a pin can kill the board.
+- **Fans and power:** use a proper power-hat or supply for anything drawing real current. Don't power motors from the Pi.
+- **USB audio** for the voice assistant in the next chapter. Check with `arecord -l` and `aplay -l`.
+
+### What to document
+A diagram of where the Pi sits, the hardening steps you took, a `get_throttled` and temperature baseline, and one thing that broke and how you fixed it. That is a stronger portfolio piece than the parts list.
+:: ref
+### setup and health
+sudo apt update && sudo apt full-upgrade -y | update the whole system
+sudo raspi-config | settings menu: locale, interfaces, boot options
+vcgencmd measure_temp | CPU temperature
+vcgencmd get_throttled | 0x0 is healthy; other values mean under-voltage or throttling
+hostname -I | the Pi's IP addresses
+df -h | disk space
+free -h | memory use
+### ssh and firewall
+ssh-keygen -t ed25519 | create a key pair on your own machine
+ssh-copy-id USER@HOST | install your public key on the Pi
+sudo sshd -t | test the sshd config for errors before restarting
+sudo systemctl restart ssh | apply SSH config changes
+sudo ufw allow from 192.168.1.0/24 to any port 22 | SSH from the LAN only
+sudo ufw enable | turn the firewall on
+sudo ufw status verbose | show active rules
+sudo fail2ban-client status sshd | banned addresses for SSH
+### services and logs
+systemctl status NAME | is a service up
+sudo systemctl enable --now NAME | start now and at every boot
+journalctl -u NAME -b | the service log since boot
+sudo grep "Failed password" /var/log/auth.log | failed SSH logins (Debian-style logs)
+### audio
+arecord -l | list microphones and capture cards
+aplay -l | list speakers and playback devices
+arecord -d 5 -f S16_LE -r 16000 test.wav | record 5 seconds at 16 kHz
+aplay test.wav | play it back to check mic and speaker
+:: lab
+host: pi
+user: nate
+cwd: /home/nate/logs
+:: brief
+**Scenario (fictional, simulated):** your Pi has been reachable on the internet for a week, and `auth.log` is the SSH log from that time. All addresses are from documentation ranges. Your own laptop is `192.168.1.20`.
+
+Find the **IP address with the most failed password attempts**. Submit that address.
+:: answer
+203.0.113.9
+:: hint
+Failed attempts contain the words `Failed password`. The address is the 11th whitespace-separated field on those lines.
+:: hint
+`grep Failed auth.log | awk '{print $11}' | sort | uniq -c | sort -rn | head`
+:: solution
+`203.0.113.9` tried 6 times, `198.51.100.77` tried 3 and `192.0.2.50` once. Your laptop only has a successful login. The real fix is not chasing addresses: disable password authentication, allow SSH only from your LAN or VPN, and let fail2ban handle the rest.
+:: file /home/nate/logs/auth.log
+Nov 27 03:12:44 pi sshd[812]: Failed password for root from 203.0.113.9 port 51234 ssh2
+Nov 27 03:12:47 pi sshd[812]: Failed password for root from 203.0.113.9 port 51240 ssh2
+Nov 27 03:12:50 pi sshd[812]: Failed password for admin from 203.0.113.9 port 51246 ssh2
+Nov 27 03:12:53 pi sshd[812]: Failed password for pi from 203.0.113.9 port 51251 ssh2
+Nov 27 03:12:56 pi sshd[812]: Failed password for ubuntu from 203.0.113.9 port 51257 ssh2
+Nov 27 03:12:59 pi sshd[812]: Failed password for root from 203.0.113.9 port 51263 ssh2
+Nov 27 09:41:02 pi sshd[901]: Accepted publickey for nate from 192.168.1.20 port 40022 ssh2
+Nov 27 14:05:11 pi sshd[1033]: Failed password for root from 198.51.100.77 port 33310 ssh2
+Nov 27 14:05:14 pi sshd[1033]: Failed password for pi from 198.51.100.77 port 33316 ssh2
+Nov 27 14:05:17 pi sshd[1033]: Failed password for test from 198.51.100.77 port 33322 ssh2
+Nov 27 18:30:40 pi sshd[1190]: Failed password for oracle from 192.0.2.50 port 60112 ssh2
+:: verify
+grep Failed auth.log | awk '{print $11}' | sort | uniq -c | sort -rn

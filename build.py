@@ -15,6 +15,7 @@ STUDY_PAGES = {"start", "learn", "ai", "lab", "skills", "now"}  # these live und
 SITE = "https://nrodrigue2004.github.io/0xday/"
 POSTS = json.load(open("content/posts.json"))
 PROJECTS = json.load(open("content/projects.json"))
+NBUILT = sum(1 for x in PROJECTS if x["status"] != "planned")
 CERTS = json.load(open("content/certs.json"))
 SKILLS = json.load(open("content/skills.json"))
 NOW = json.load(open("content/now.json"))
@@ -103,7 +104,7 @@ home = f'''<section class="term" aria-label="Intro">
     <p class="cmd">cat summary.txt</p>
     <p>I'm a computer science grad with a cybersecurity concentration. I'm going for IT support, SOC analyst and software jobs. I've got a seven-VM homelab and malware and forensics writeups, and I'm studying for Security+.</p>
     <p class="cmd">ls ~/hire</p>
-    <ul class="ls"><li><a class="ls-row" href="recruiters.html"><span class="ls-perm">-rwxr-xr-x</span><span class="ls-title">recruiters</span><span class="ls-tags">the 60-second version</span></a></li><li><a class="ls-row" href="resume.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">resume</span><span class="ls-tags">IT / cyber / software views</span></a></li><li><a class="ls-row" href="projects.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">projects</span><span class="ls-tags">{len(PROJECTS)} builds</span></a></li><li><a class="ls-row" href="homelab.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">homelab</span><span class="ls-tags">interactive map</span></a></li><li><a class="ls-row" href="certs.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">certs</span><span class="ls-tags">Security+ in progress</span></a></li></ul>
+    <ul class="ls"><li><a class="ls-row" href="recruiters.html"><span class="ls-perm">-rwxr-xr-x</span><span class="ls-title">recruiters</span><span class="ls-tags">the 60-second version</span></a></li><li><a class="ls-row" href="resume.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">resume</span><span class="ls-tags">IT / cyber / software views</span></a></li><li><a class="ls-row" href="projects.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">projects</span><span class="ls-tags">{NBUILT} builds</span></a></li><li><a class="ls-row" href="homelab.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">homelab</span><span class="ls-tags">interactive map</span></a></li><li><a class="ls-row" href="certs.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">certs</span><span class="ls-tags">Security+ in progress</span></a></li></ul>
     <p class="cmd">ls -lt ~/posts | head -4</p>
     <ul class="ls">{"".join(row(p) for p in POSTS[:4])}</ul>
     <p class="cmd typing"><span class="muted">type <kbd>help</kbd> to ghost, or press <kbd>`</kbd></span></p>
@@ -111,7 +112,7 @@ home = f'''<section class="term" aria-label="Intro">
 </section>
 <section class="quick">
   <a class="tile" href="recruiters.html"><span class="tile__k">./recruiters</span><span class="tile__v">best projects + resume</span></a>
-  <a class="tile" href="projects.html"><span class="tile__k">./projects</span><span class="tile__v">{len(PROJECTS)} builds, labs &amp; challenges</span></a>
+  <a class="tile" href="projects.html"><span class="tile__k">./projects</span><span class="tile__v">{NBUILT} builds, labs &amp; challenges</span></a>
   <a class="tile" href="study.html"><span class="tile__k">./study</span><span class="tile__v">guides, courses, Security+, drills</span></a>
   <a class="tile" href="posts.html"><span class="tile__k">./blog</span><span class="tile__v">{len(POSTS)} writeups</span></a>
   <a class="tile" href="start.html"><span class="tile__k">./start</span><span class="tile__v">what to study next</span></a>
@@ -157,9 +158,17 @@ def card(x):
     return (f'<article class="card"><div class="card__top"><span class="muted">./{x["slug"]}</span>{st}</div>'
             f'<h3>{head}</h3><p>{esc(x["desc"])}</p>'
             f'<p class="card__tags">{" ".join("#" + t for t in x["tags"])}</p></article>')
+CATS = [("it", "IT", "support, systems and operations"), ("cyber", "Cyber", "offense, defense and analysis"),
+        ("software", "Software / Data", "apps, databases and tools"), ("general", "General tech", "hardware and homelab projects that span all three")]
+_ord = {"active": 0, "done": 1, "planned": 2}
+def _cat(c):
+    xs = sorted((x for x in PROJECTS if x.get("category") == c[0]), key=lambda x: _ord.get(x["status"], 3))
+    return (f'<section class="prj-cat" id="{c[0]}"><h2>{esc(c[1])} <span class="muted small">// {esc(c[2])} &middot; {len(xs)}</span></h2>'
+            f'<div class="cards">{"".join(card(x) for x in xs)}</div></section>')
+_chips = " ".join(f'<a class="tagchip" href="#{c[0]}">{esc(c[1])} <span class="muted">{sum(1 for x in PROJECTS if x.get("category") == c[0])}</span></a>' for c in CATS)
 page("projects.html", "projects :: 0xDay",
-     f'<p class="cmd">ls ~/projects</p><h1>~/projects</h1><p>Labs, challenges and software I\'ve built. The source is on <a href="{GH}">GitHub</a>. The two labs have full <a href="deep-dives.html">deep-dives</a>, and the stuff I want to build next is in <a href="roadmap.html">~/roadmap</a>.</p>'
-     f'<div class="cards">{"".join(card(x) for x in PROJECTS)}</div>', cur="projects")
+     f'<p class="cmd">ls ~/projects</p><h1>~/projects</h1><p>Labs, challenges and software I\'ve built, grouped the same way as the <a href="resume.html">resume</a> views. The source is on <a href="{GH}">GitHub</a>. The two labs have full <a href="deep-dives.html">deep-dives</a>. Items marked <span class="status status--planned">planned</span> are not built yet: they link to the guide or idea I am building from. The full idea list is in <a href="roadmap.html">~/roadmap</a>.</p>'
+     f'<p class="tagcloud">{_chips}</p>{"".join(_cat(c) for c in CATS)}', cur="projects")
 
 import build_roadmap
 ROADMAP = build_roadmap.build(page, esc)
@@ -399,6 +408,8 @@ import build_history
 HISTORY, CASES = build_history.build(page, SHEETS)
 import build_osdev
 OSDEV = build_osdev.build(page, SHEETS)
+import build_hardware
+HARDWARE = build_hardware.build(page, SHEETS)
 
 def empty(what, file, example):
     # public pages show a short placeholder; the entry format lives in README.md
@@ -558,6 +569,7 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("grc", "grc.html", "frameworks, risk, policy, audits, privacy, ethics (GRC200)", f'{len(SECT["grc"])} chapters + worksheet'),
        ("history", "history.html", "Ada Lovelace to quantum computers, hacking timeline", f'{len(HISTORY)} chapters'),
        ("cases", "cases.html", "real exploits and malware: code, patches, labs", f'{len(CASES)} cases'),
+       ("hardware", "hardware.html", "local LLM server, knowledge base, Raspberry Pi, voice assistant, solar power", f'{len(HARDWARE)} chapters'),
        ("osdev", "osdev.html", "build your own OS in stages: boot, kernel, memory, processes", f'{len(OSDEV)} chapters'),
        ("careers", "careers.html", "paths, skills, projects, interview Q&A", f'{len(CAREERS["paths"])} paths'),
        ("interview", "interview.html", "pitches + questions for each resume project", f'{INTERVIEW["questions"]} questions'),
@@ -596,7 +608,7 @@ page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>E
 # ---------- study hub: every lab tile, grouped ----------
 GROUPS = [("start here", ["start", "courses", "transcript", "capstones", "log"]),
           ("cert prep", ["secplus", "comptia", "certs"]),
-          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "history", "cases", "osdev"]),
+          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "history", "cases", "osdev", "hardware"]),
           ("practice", ["dojo", "bigo", "arcade", "drills", "glossary", "ossim", "dbsim", "ctf", "man"]),
           ("career prep", ["careers", "interview", "jobs", "bullets"])]
 _seen = set(); _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
@@ -677,6 +689,7 @@ data = {"name": NAME, "gh": GH, "li": LI,
         "history": [{"slug": c[0], "name": c[1]} for c in HISTORY],
         "cases": [{"slug": c[0], "name": c[1]} for c in CASES],
         "osdev": [{"slug": c[0], "name": c[1]} for c in OSDEV],
+        "hardware": [{"slug": c[0], "name": c[1]} for c in HARDWARE],
         "secplus_objs": [{"id": o["id"], "title": o["title"]} for o in SP["objectives"]]}
 open("data.js", "w").write("window.OXDAY=" + json.dumps(data) + ";\n")
 print("built", len(POSTS), "posts,", len(PROJECTS), "projects,", len(TAGS), "tags,", len(GUIDES), "guides,", len(SP["objectives"]), "objectives,", NCARDS, "cards")
