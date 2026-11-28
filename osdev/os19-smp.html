@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>19: multicore :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 19: multicore: ACPI MADT, local APIC, INIT-SIPI trampoline, spinlocks, a data race you can see.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os19-smp</p>
+<h1>~/osdev/os19-smp</h1>
+<p>Stage 19. Wake up the other CPUs: find them in the ACPI tables, start them with INIT and SIPI from a 16-bit trampoline, and learn why shared data needs locks by watching 400000 additions come out wrong.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os19-smp">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> boot with <code>-smp 4</code>, print that all four CPUs came up, then run the same counting loop on all of them, first with no lock (the answer is wrong) and then with a spinlock (the answer is exact).</p>
+<h4>What multicore means</h4>
+<p>Everything so far ran on <strong>one</strong> CPU: the <strong>BSP</strong> (bootstrap processor). Real machines have several. At power-on the firmware starts only the BSP; the others, the <strong>APs</strong> (application processors), sit halted until the OS sends them a signal. Each CPU has its own registers, its own stack, its own local interrupt controller, and they share <strong>all of RAM</strong>.</p>
+<p>Two new problems appear at once:</p>
+<ol><li><strong>Bringing the APs up.</strong> They start in 16-bit real mode, like the BSP did in stage 1.</li><li><strong>Sharing memory safely.</strong> Two CPUs can read-modify-write the same variable at the same moment.</li></ol>
+<h4>The plan</h4>
+<div class="tbl"><table><thead><tr><th>Step</th><th>What happens</th><th>Where</th></tr></thead><tbody><tr><td>Find the CPUs</td><td>read the ACPI MADT table: one entry per CPU with its APIC id</td><td><code>acpi.c</code></td></tr><tr><td>Copy a trampoline</td><td>16-bit code at physical <code>0x8000</code> that switches to protected mode and calls C</td><td><code>trampoline.asm</code></td></tr><tr><td>Wake each AP</td><td>send INIT, then a Startup IPI (SIPI) with vector 8 (= address <code>0x8000</code>)</td><td><code>smp.c</code></td></tr><tr><td>Run a test</td><td>all CPUs add 1 to a shared counter 100000 times</td><td><code>work.c</code></td></tr></tbody></table></div>
+<h4>Do it</h4>
+<pre class="ex ex--code"><code>cd os-src/s19-smp
+make run-nox        # qemu-system-i386 -smp 4</code></pre>
+<p>Expected output:</p>
+<pre class="ex ex--code"><code>acpi: 4 CPUs in the MADT, local APIC at 0xfee00000
+this is the bootstrap processor: apic id 0
+cpu 1 (apic id 1): started
+cpu 2 (apic id 2): started
+cpu 3 (apic id 3): started
+4 of 4 CPUs running
+
+no lock: counter = 132244, expected 400000, lost 267756 updates
+spinlock: counter = 400000, expected 400000, lost 0 updates</code></pre>
+<p>The first counter is different on every run: that is a <strong>data race</strong>. The second is always exact. The whole lesson of the stage is the gap between those two lines.</p>
+<p>Checkpoint: if <code>no lock</code> prints exactly 400000 on your machine, QEMU is running all virtual CPUs on one host thread. Add <code>-accel tcg,thread=multi</code>. Races need real parallelism to show.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Finding the CPUs: ACPI</h4>
+<p>ACPI is the firmware's description of the machine, as tables in memory.</p>
+<ol><li><strong>RSDP</strong>: the signature <code>&quot;RSD PTR &quot;</code> on a 16-byte boundary somewhere in <code>0xE0000-0xFFFFF</code> (also possibly in the EBDA). Verify its checksum (the first 20 bytes sum to 0 mod 256). It holds the address of the RSDT.</li><li><strong>RSDT</strong>: a header (36 bytes: signature, length, revision, checksum, ids) followed by 32-bit pointers to other tables.</li><li><strong>MADT</strong>, signature <code>&quot;APIC&quot;</code>: header, then the <strong>local APIC address</strong> (<code>0xFEE00000</code> on essentially all PCs), flags, then variable-length records. Each record is <code>type, length, ...</code>. <strong>Type 0</strong> is a processor: <code>acpi_id, apic_id, flags</code>, and flag bit 0 says the CPU is enabled.</li></ol>
+<p>Always verify table checksums and lengths before trusting them. They come from firmware, which can be buggy or hostile.</p>
+<h4>The local APIC</h4>
+<p>Each CPU has a local APIC, a block of registers <strong>memory-mapped at the same address on every CPU</strong>, and each CPU sees its own. Reading offset <code>0x20</code> returns the *calling CPU's* id, so identical code can behave differently per CPU.</p>
+<div class="tbl"><table><thead><tr><th>Offset</th><th>Register</th><th>Use</th></tr></thead><tbody><tr><td>0x20</td><td>ID</td><td>bits 31:24 = this CPU's APIC id</td></tr><tr><td>0xB0</td><td>EOI</td><td>write 0 to end an interrupt</td></tr><tr><td>0xF0</td><td>Spurious vector</td><td>bit 8 enables the APIC</td></tr><tr><td>0x300 / 0x310</td><td>ICR low / high</td><td>send an inter-processor interrupt (IPI)</td></tr></tbody></table></div>
+<p>The ICR is how CPUs signal each other. High word: destination APIC id in bits 31:24. Low word: delivery mode, vector, flags. Bit 12 of the low word reads 1 while the IPI is still being delivered.</p>
+<h4>Waking an AP: INIT, SIPI</h4>
+<pre class="ex ex--code"><code>write ICR: destination = id, 0x4500    ; INIT, level assert: reset the CPU into a halted state
+wait ~10 ms
+write ICR: destination = id, 0x4608    ; SIPI, vector 0x08: start executing at physical 0x08000
+wait; if the AP has not reported in, send the SIPI again</code></pre>
+<p>A SIPI's vector is a *page number*: the AP starts in real mode at <code>vector * 4096</code>. So the code must sit in the first megabyte, 4 KiB aligned. The kernel copies <code>trampoline.bin</code> to <code>0x8000</code> first. That memory must not be given out by the frame allocator; here the loader area is already unused.</p>
+<h4>The trampoline</h4>
+<p>It is stage 17's mode switch squeezed into one page:</p>
+<ol><li><code>cli</code>, zero <code>ds</code> (the AP entered with <code>cs=0x0800</code>, so data addresses need a fresh base).</li><li><code>lgdt</code> a flat GDT, set <code>CR0.PE</code>, far jump to the 32-bit code.</li><li>Load the data segments and **<code>esp</code> from a mailbox** at <code>0x8F00</code>.</li><li><code>call [0x8F04]</code>: the C function <code>ap_main</code>.</li></ol>
+<p>Each AP needs its <strong>own stack</strong>. The BSP writes the AP's stack top and entry point into the mailbox before sending the SIPI, then waits until the AP sets its <code>started</code> flag. APs are started one at a time, so one mailbox is enough.</p>
+<p>The trampoline is assembled with <code>nasm -f bin</code> (it runs at a fixed address, so no linking) and linked into the kernel as raw data with <code>objcopy -I binary -O elf32-i386</code>, which exposes <code>_binary_trampoline_bin_start</code> and <code>_end</code> symbols.</p>
+<h4>What an AP does in C</h4>
+<p><code>ap_main</code> loads the shared IDT, enables its own local APIC, finds its slot (<code>cpu_index()</code> compares its APIC id with the table), sets <code>started</code>, and then waits for work. **It does not call <code>printk</code>.** VGA and serial have no locking, so two CPUs printing at once would interleave garbage. APs report through memory; only the BSP prints.</p>
+<h4>Why the unlocked count is wrong</h4>
+<p><code>counter = counter + 1</code> is three steps: load, add, store. If CPU A and CPU B both load 5, both store 6, one increment is lost. The CPU's caches and the interconnect do not make that sequence indivisible, and it gets *worse* the more CPUs there are.</p>
+<h4>The spinlock</h4>
+<pre class="ex ex--code"><code>lock:   mov eax, 1
+        xchg [l], eax        ; atomically swap: eax gets the old value
+        test eax, eax
+        jnz  spin            ; it was already 1: someone else holds it
+        ...critical section...
+unlock: mov dword [l], 0</code></pre>
+<p><code>xchg</code> with a memory operand locks the bus (or the cache line) for the swap, so exactly one CPU sees the old value 0. While waiting, spin on an ordinary *read* with <code>pause</code> (tells the CPU this is a spin loop, saving power and avoiding a pipeline flush on exit), and only retry the <code>xchg</code> when the lock looks free. Spinning with <code>xchg</code> itself would hammer the cache line and slow the CPU that holds the lock.</p>
+<p>The barrier between rounds uses <code>__sync_fetch_and_add</code>, which compiles to <code>lock xadd</code>: the same idea, a locked read-modify-write.</p>
+<h4>Rules for kernel locks</h4>
+<ul><li><strong>Never hold a spinlock and sleep.</strong> Other CPUs would spin forever.</li><li><strong>Disable interrupts while you hold a lock that an interrupt handler also takes.</strong> Otherwise the handler interrupts you on this CPU and spins on a lock you hold: instant deadlock. Linux's <code>spin_lock_irqsave</code> does both.</li><li><strong>Keep critical sections short.</strong></li><li><strong>Always take locks in the same order</strong> (A before B everywhere), or two CPUs can each hold one and wait for the other.</li></ul><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>What this stage does not do</h4>
+<div class="tbl"><table><thead><tr><th>Missing</th><th>What a real kernel does</th></tr></thead><tbody><tr><td>APs have no interrupts</td><td>each CPU runs its own timer (local APIC timer), receives IPIs for TLB shootdowns and rescheduling</td></tr><tr><td>PIC only</td><td>the PIC is replaced by the <strong>I/O APIC</strong>, which routes device interrupts to chosen CPUs</td></tr><tr><td>One scheduler on one CPU</td><td>per-CPU run queues, load balancing, CPU affinity</td></tr><tr><td>Locking only in the test</td><td>every shared structure (heap, frame bitmap, fd tables, disk) needs a lock or a per-CPU copy</td></tr><tr><td>Global <code>cpus[]</code> indexed by search</td><td>per-CPU data reached through a segment register (<code>gs</code> base) or a table indexed by the APIC id</td></tr><tr><td>printk unlocked</td><td>a lock around the console, or per-CPU log buffers</td></tr><tr><td>No TLB shootdown</td><td>when one CPU changes a page mapping, it must send an IPI so every CPU that might cache it runs <code>invlpg</code></td></tr></tbody></table></div>
+<h4>Memory ordering</h4>
+<p>x86 is a fairly strong model (<strong>TSO</strong>: stores are seen in order, a store can be delayed past a later *load*), which is why this stage works with <code>volatile</code> and a compiler barrier. ARM and RISC-V are weaker: there you need explicit barriers or acquire/release atomics in the lock itself. Two things to take from it: <code>volatile</code> only stops the *compiler* from caching a value, it does nothing across CPUs, and portable kernel code uses the atomic and barrier primitives, not hardware luck.</p>
+<h4>The multicore bug zoo</h4>
+<ul><li><strong>Lost update</strong>: the demo.</li><li><strong>Deadlock</strong>: two locks in opposite order; or a lock taken in an interrupt handler while held below it.</li><li><strong>Priority inversion</strong>, <strong>lock convoys</strong>, <strong>false sharing</strong> (two variables on one 64-byte cache line make CPUs fight over it though they never share data).</li><li><strong>Time-of-check to time-of-use (TOCTOU)</strong>: check a user pointer, then another CPU or thread unmaps it before the use. Kernels defend with copy-in then validate the copy.</li><li><strong>Heisenbugs</strong>: the failure depends on timing and vanishes under a debugger or a <code>printk</code>. Run the stress test many times, on several <code>-smp</code> values.</li></ul>
+<h4>Security notes</h4>
+<ul><li><strong>Races are vulnerabilities.</strong> Dirty COW (2016) was a race between a write and a memory-management operation that allowed writing to read-only files. Many "use after free" kernel bugs are races between a free on one CPU and a use on another.</li><li><strong>Spectre and Meltdown</strong> (2018) came from CPU speculation across privilege and process boundaries; mitigations (KPTI, retpolines, IBRS) cost real performance. Multicore and SMT make cross-thread leaks (MDS, L1TF) possible, and cloud providers disable SMT or schedule it carefully for that reason.</li><li><strong>IPI abuse</strong>: whoever can write the ICR can reset or redirect CPUs. In a hypervisor, the guest's APIC is emulated for this reason.</li></ul>
+<h4>Exercises</h4>
+<ol><li><strong>Count on any number of CPUs.</strong> Run with <code>-smp 1,2,3,8</code>. Plot the lost updates against CPUs.</li><li><strong>Ticket lock.</strong> Replace <code>xchg</code> with a fair ticket lock (<code>next_ticket</code>, <code>now_serving</code>). Why does it help when many CPUs compete?</li><li><strong>Atomic counter.</strong> Replace the locked counter with <code>lock xadd</code>. Compare the time to the spinlock.</li><li><strong>Per-CPU counters.</strong> Give each CPU its own counter on its own cache line and add them at the end. Compare the speed: that is why Linux uses per-CPU data.</li><li><strong>False sharing.</strong> Put the per-CPU counters in one array of <code>u32</code> next to each other, then pad each to 64 bytes. Measure.</li><li><strong>Timer per CPU.</strong> Program the local APIC timer on each CPU and have it count its own ticks.</li><li><strong>Console lock.</strong> Put a spinlock (with interrupts disabled while held) around <code>console_putc</code>, and let every AP print its id.</li><li><strong>Deadlock on purpose.</strong> Build two locks acquired in opposite order by two CPUs; observe the hang; fix it with a global lock order.</li><li><strong>Scheduler on all CPUs.</strong> Give stage 9's scheduler a lock around the run queue and let each AP pick tasks from it.</li><li><strong>I/O APIC.</strong> Parse the MADT type 1 record, route the keyboard IRQ through the I/O APIC to CPU 1.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>starting an application processor</h3><dl class="man"><dt><code>madt (acpi &quot;APIC&quot;)</code></dt><dd>header 44 bytes, then records; type 0 = cpu (acpi id, apic id, flags bit0 = enabled); local apic address at offset 36</dd><dt><code>rsdp</code></dt><dd>"RSD PTR " on a 16-byte boundary in 0xE0000-0xFFFFF; rsdt address at offset 16</dd><dt><code>icr 0x300 / 0x310</code></dt><dd>0x310 = destination id &lt;&lt; 24; 0x300 = command; bit 12 = delivery pending</dd><dt><code>INIT</code></dt><dd>icr low 0x4500; wait about 10 ms</dd><dt><code>SIPI | icr low 0x4600</code></dt><dd>page number; AP starts in real mode at page * 4096; send twice if needed</dd><dt><code>trampoline</code></dt><dd>copied below 1 MiB, flat binary, mode switch, esp and entry from a mailbox</dd></dl><h3>local apic registers (base 0xFEE00000)</h3><dl class="man"><dt><code>0x20 id (bits 31:24) | 0xB0 eoi (write 0) | 0xF0 spurious vector (bit 8 = enable) | 0x300/0x310 icr</code></dt><dd>0x320 lvt timer</dd></dl><h3>locking</h3><dl class="man"><dt><code>xchg reg, [mem]</code></dt><dd>implicitly locked atomic swap: the spinlock primitive</dd><dt><code>lock xadd / lock inc / lock cmpxchg</code></dt><dd>atomic add, increment, compare-and-swap</dd><dt><code>pause</code></dt><dd>spin-loop hint: always in a spin loop</dd><dt><code>volatile</code></dt><dd>stops compiler caching only; no cross-CPU guarantee</dd><dt><code>rules</code></dt><dd>no sleeping with a spinlock; irq-disable if a handler takes the lock; short sections; fixed lock order</dd></dl><h3>commands</h3><dl class="man"><dt><code>make run-nox</code></dt><dd>qemu-system-i386 -smp 4 -kernel kernel.elf</dd><dt><code>-smp 4</code></dt><dd>four virtual CPUs</dd><dt><code>-accel tcg,thread=multi</code></dt><dd>one host thread per virtual CPU (needed for real races)</dd><dt><code>info cpus</code></dt><dd>QEMU monitor: list CPUs and where each one is</dd><dt><code>nasm -f bin tramp.asm -o tramp.bin</code></dt><dd>assemble raw code for a fixed address</dd><dt><code>objcopy -I binary -O elf32-i386 -B i386 tramp.bin tramp.o</code></dt><dd>embed it, giving _binary_tramp_bin_start/_end</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>*Intel SDM Vol. 3A* ch. 8 (multiple-processor management) and ch. 10 (APIC); *ACPI Specification* ch. 5.2.12 (MADT); *Intel MultiProcessor Specification 1.4*; <a href="https://wiki.osdev.org/SMP">OSDev Wiki: SMP, APIC, Spinlock</a>; *Is Parallel Programming Hard* (McKenney)</p></section><nav class="pager"><a href="os18-x86_64-uefi.html">&lt; 18: 64-bit and UEFI</a><a href="os20-hardening.html">20: hardening and fuzzing &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -27,6 +27,8 @@ OSDEV = [
     ("os16-network", "16: networking", "ARP, IPv4, ICMP, UDP, a client TCP, sockets as files, ping and http"),
     ("os17-bootloader", "17: your own bootloader", "Two-stage BIOS loader: INT 13h, E820, A20, protected mode, jump to the kernel"),
     ("os18-x86_64-uefi", "18: 64-bit and UEFI", "Long mode, 4-level paging, NX, a 64-bit exception dump, a UEFI application under OVMF"),
+    ("os19-smp", "19: multicore", "ACPI MADT, local APIC, INIT-SIPI trampoline, spinlocks, a data race you can see"),
+    ("os20-hardening", "20: hardening and fuzzing", "Stack canary, read-only kernel code, SMEP, attacks against your own kernel, a syscall and ELF fuzzer"),
 ]
 H.SHEET_DEFAULTS["osdev"] = ("osdev", "Build your own OS: QEMU, real mode, Multiboot, linker scripts, ports, VGA and serial, calling convention")
 
@@ -34,6 +36,6 @@ H.SHEET_DEFAULTS["osdev"] = ("osdev", "Build your own OS: QEMU, real mode, Multi
 def build(page, SHEETS):
     return H.group(page, SHEETS, OSDEV, "osdev", "osdev.html", "osdev", "OS dev",
                    '<p>Build a complete operating system from nothing, in stages. Each stage is a small kernel that boots in QEMU on its own, with the chapter in three levels (<strong>simple, mid, complex</strong>) and exercises at the end. There is no deadline.</p>'
-                   '<p class="callout">Start with <a href="osdev/os0-roadmap.html">0: roadmap</a>. You type the code yourself; the tested reference code is in <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src">os-src/</a> in the repo. Commands and register facts are on the cheatsheet: <a href="man/osdev.html">man osdev</a>. Stages 1 to 18 are built; the rest are in the roadmap and get written in batches.</p>',
+                   '<p class="callout">Start with <a href="osdev/os0-roadmap.html">0: roadmap</a>. You type the code yourself; the tested reference code is in <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src">os-src/</a> in the repo. Commands and register facts are on the cheatsheet: <a href="man/osdev.html">man osdev</a>. All 20 stages are built.</p>',
                    "Build your own operating system in staged chapters with tested starter code: toolchain, boot, kernel in C, output, then interrupts, memory, processes and more.",
                    '<a href="learn.html">~/learn</a>, <a href="ossim.html">~/ossim</a>')

@@ -1,0 +1,163 @@
+tagline: Stage 20. Turn on the kernel's defences, one at a time, and attack them: a stack canary, read-only code, SMEP, and a fuzzer that throws garbage at the system call interface and the ELF loader.
+sheet: osdev
+sources: *Intel SDM Vol. 3A* ch. 4.6 (access rights, WP, SMEP, SMAP); gcc manual (`-fstack-protector`); *Hacking: The Art of Exploitation* (Erickson); *A Guide to Kernel Exploitation* (Perla, Oldani); [Linux kernel self-protection docs](https://docs.kernel.org/security/self-protection.html); [OSDev Wiki: Security](https://wiki.osdev.org/Security); the syzkaller documentation
+:: simple
+> **Goal:** from the shell, run three attacks against your own kernel. With hardening off each one succeeds; with it on, each one is caught. Then run two fuzzers that try to crash the kernel with garbage and fail.
+
+### The idea
+Up to stage 19 the goal was a kernel that works. A kernel also has to survive **someone trying to break it**. Every system call is an attack surface: a program you do not trust gives the kernel numbers and pointers. Hardening is a set of cheap checks that turn a silent corruption into a loud crash, and the crash into something an attacker cannot exploit.
+
+This stage is built on stage 14 (the shell) and adds `harden.c`, a deliberately vulnerable system call (number 30), and the user programs `attack`, `fuzz` and `elffuzz`.
+
+### The three defences
+| Defence | Attack it stops | How |
+| --- | --- | --- |
+| **Stack canary** | stack buffer overflow overwriting the return address | a secret value between buffers and the return address, checked before `ret` |
+| **Read-only code and constants (WP)** | a stray or malicious kernel write changing code or data that should never change | page-table `RW` bit cleared on `.text` and `.rodata`; `CR0.WP` makes ring 0 obey it |
+| **SMEP** | the kernel being tricked into running attacker code in user memory ("ret2usr") | `CR4.SMEP`: ring 0 may not fetch instructions from user pages |
+
+### Do it
+```code
+cd os-src/s20-hardening
+make HARDEN=0 && make disk.img && make run-nox     # defences OFF
+```
+At the shell:
+```code
+0xday:/# attack 1        # write to read-only data
+0xday:/# attack 2 64     # stack overflow: 64 bytes into a 16-byte buffer
+0xday:/# attack 3        # call a function in user memory from ring 0
+```
+With `HARDEN=0`: attack 1 prints `write succeeded`, attack 2 crashes with `eip=41414141` (`AAAA`: the attacker's bytes became the return address), attack 3 prints `user code ran in ring 0`.
+
+Rebuild with defences (`make clean && make && make disk.img`) and rerun:
+- attack 1: page fault, `kernel write while page present (protection violation)`
+- attack 2: `KERNEL PANIC: stack smashing detected`
+- attack 3: page fault with `instruction fetch` at the user address
+
+Each of those panics is the defence **working**. The kernel is dead, but nothing ran that should not have. (A real kernel would kill the offending process or oops and carry on; stopping everything is the safe default.)
+
+Then the fuzzers (use a throwaway disk image, they write to it):
+```code
+0xday:/# fuzz 5000
+fuzz: 5000 calls, 341 succeeded, 3743 rejected. the kernel is still alive.
+0xday:/# elffuzz 30
+elffuzz: 30 mutants, 26 ran, 4 rejected by the loader. the kernel is still alive.
+```
+Checkpoint: with `-cpu max` QEMU offers SMEP. On a CPU model without it, the boot line says `SMEP not supported`.
+:: mid
+### Stack canaries in detail
+```code
+high addresses
+   arguments
+   return address     <- the attacker wants this
+   saved ebp
+   CANARY             <- inserted by the compiler
+   char buf[16]       <- overflow starts here and runs upward
+low addresses
+```
+`-fstack-protector-strong` makes gcc store `__stack_chk_guard` between the locals and the saved registers on function entry, and compare before return; a mismatch calls `__stack_chk_fail`. A linear overflow cannot reach the return address without overwriting the canary. In a kernel you provide both symbols yourself, plus `-mstack-protector-guard=global` (the default expects a thread-local variable in `%gs`).
+
+Points that matter:
+- **The value must be unpredictable.** `harden_init` seeds it from `rdtsc`, which is weak (an attacker who knows roughly when the machine booted can narrow it). Real kernels use `RDRAND`, boot-time entropy, and a different canary per process or task.
+- **Its low byte is zero.** A `strcpy` overflow stops at a NUL byte, so it cannot write the canary's low byte and carry on past it.
+- **It only protects returns.** Overwriting a function pointer or a data variable *before* the canary is not caught. Neither is a leak that reveals the canary first.
+- **`__stack_chk_fail` must not use the stack that is corrupt**: it prints and halts.
+- **Change the guard before any protected function that will return is running.** `harden_init` is called from `kmain`, which never returns, and is compiled without the protector itself.
+The vulnerable function is intentionally the classic one: `memcpy(buf, src, n)` where `n` comes from user mode and is never checked against `sizeof buf`.
+
+### Read-only kernel memory
+The identity map from stage 7 is built from 4 KiB pages, so each page has its own flags. After boot, `vmm_protect_ro(text_start, data_start)` clears the `RW` bit on every page of `.text` and `.rodata`. Two things make it hold:
+- **`CR0.WP`** (write protect). Without it ring 0 ignores the `RW` bit and can write anywhere. It was set in stage 7 for copy-on-write later; here it earns its keep.
+- **The tables are shared.** Every process directory points to the same kernel page tables, so one change covers all address spaces.
+A write to `.rodata` now faults with error code 3 (present, write). `data_start` and `text_start` come from the linker script: the sections are page-aligned precisely so a page never mixes code with data.
+On 32-bit non-PAE paging there is **no NX bit**, so data pages stay executable. That is one of the reasons stage 18 moved to PAE and 64-bit: NX needs the 64-bit page-table entry format.
+
+### SMEP
+`ret2usr` is a kernel exploit technique: the attacker corrupts a function pointer in the kernel so it points at code **in user memory** that they control, then the kernel jumps to it with full ring-0 privilege. SMEP (Supervisor Mode Execution Prevention, `CR4` bit 20, reported by `CPUID` leaf 7, `EBX` bit 7) turns that into a page fault: the CPU refuses to fetch instructions from any page marked user-accessible while in ring 0. The page-fault error code has bit 4 set (instruction fetch): `err=11` in the demo.
+**SMAP** (bit 21) is its sibling for *data*: ring 0 cannot read or write user pages unless the `AC` flag is set (`stac`/`clac` bracket every deliberate copy). It would catch a kernel dereferencing an attacker pointer by mistake. Stage 20 does not enable it because the stage 14 system calls dereference user pointers directly (after validation); turning it on is exercise 4.
+
+### Fuzzing
+A fuzzer feeds a program unexpected input and watches for crashes. For a kernel, the interface is system calls. `fuzz.c` does the simplest useful version:
+1. A deterministic pseudo-random generator (xorshift32), so a failure can be **reproduced with the same seed**: `fuzz 60000 12345`.
+2. For each call: a random system call number between 0 and 33, four arguments from a biased set. The set is mostly **interesting values**: 0, 1, `0xFFFFFFFF`, `0x7FFFFFFF`, `0x80000000`, a kernel heap address, a kernel image address, pointers just inside and just past a real buffer, small numbers, random numbers.
+3. Skip the calls that legitimately block or end the process (exit, sleep, read, wait, poweroff), and never close fds 0-2, which would only silence the report.
+4. The kernel passes if the process keeps running and the final line prints. Rejected calls (a negative result) are the *correct* outcome for most garbage.
+The first run, before system call 30 was excluded, found the intentionally vulnerable test call after a few hundred iterations: the fuzzer finds bugs you put there on purpose too, which is how you know it works.
+
+`elffuzz.c` does the same for the **ELF loader**, whose input is a file: copy `/bin/hello`, change one to four bytes (half of them inside the 128-byte header region), save it as `/tmp/m`, `spawn` it, `wait`, repeat. Most mutants either load and print, or are rejected by the loader's checks, or run and are killed with a user-mode fault ("fault came from ring 3: killing the process"). The kernel must survive all three.
+
+### The bug the fuzzer found
+The first long `elffuzz` run ended with `[init] shell exited. power off.` after about 65 mutants, though nothing had touched the shell. The cause was a design shortcut from stage 13: the table that stores each process's exit status was indexed by `pid % 64`. The 66th process took the slot of pid 2, the shell, overwrote its entry, and `init`'s `wait` on the shell then found no matching entry and returned. The kernel had been correct for every program run by hand, and wrong for any session that spawned more than 64 processes, which is why nobody saw it. The fix: look entries up by pid, reserve a slot before the process is created, reuse only free or finished-and-never-waited slots, and refuse to spawn when all 64 are live children. The same patch went into stages 13 to 16. Notice what found it: not an attack, but **volume**. A fuzzer is a way to run 100 000 sessions in a minute.
+
+### A good fuzzing loop
+- **Seeds**: record the seed on failure; every crash must be reproducible.
+- **Scratch disk**: the fuzzers write junk files. `cp disk.img scratch.img` before a run.
+- **Many runs, many seeds**, with several `-smp` and `-m` values.
+- **Coverage guidance** (what syzkaller and AFL do): keep the inputs that reach new code. This fuzzer is *blind*, which is why it needs tens of thousands of calls.
+- **Triage**: a panic is a bug. Find the missing check, fix it, add a regression test.
+:: complex
+### Defences compared
+| Defence | Stops | Does not stop | Cost |
+| --- | --- | --- | --- |
+| Stack canary | linear stack overflow into the return address | overwrite of other data or pointers; info leaks; arbitrary-index writes | a few instructions per call |
+| W^X / RO code | code injection into kernel pages; patching kernel code | data-only attacks; ROP | none at run time |
+| NX | executing the stack or heap | ROP, JOP | none |
+| SMEP | ret2usr (kernel runs user code) | ROP in kernel code | none |
+| SMAP | kernel accidentally using attacker pointers | bugs using valid user pointers | `stac`/`clac` in copy routines |
+| KASLR | exploits with hard-coded addresses | info leaks | a randomised layout |
+| Kernel stack guard pages | stack overflow into other memory | within-frame overflow | one unmapped page per stack |
+| CFI / shadow stack (CET) | ROP and corrupted function pointers | data-only attacks | compile and hardware support |
+| Fuzzing | bugs of the kinds it can reach | bugs it never generates input for | CPU time |
+The pattern: each defence removes one *step* from an exploit chain, and attackers rearrange the chain. That is **defence in depth**. Real exploits chain a bug (overflow), a leak (defeating ASLR), and a technique (ROP) to get around all of them.
+
+### What this kernel still lacks
+- **Stack guard pages**: kernel stacks are plain heap memory; a deep recursion silently overwrites neighbouring data. Make each stack `n` pages plus one unmapped page below it and watch overflow become a clean page fault.
+- **Address randomisation**: the kernel loads at `0x100000` every time, user programs at `0x40000000`, stacks at fixed addresses. Randomising the user stack base and the heap start is cheap; **KASLR** (relocating the kernel itself) needs a relocatable kernel and a bootloader that picks the address.
+- **SMAP** and `copy_from_user`/`copy_to_user` helpers: one function that validates and copies, so the validation exists in exactly one place. Every `*(u32 *)ptr` on a user pointer in `syscall.c` is a place the check could be forgotten.
+- **Permission model**: there are no users, no file permissions, no capabilities. Any program can read any file and kill any process. Adding user ids and mode bits to the 0xFS inode is a real project.
+- **Resource limits**: a process can allocate frames, file descriptors and processes until the machine runs out. Fuzzing resource exhaustion is the next fuzzer to write.
+- **Real entropy**: `rdtsc` as a canary source.
+- **Integer-overflow checks**: `ptr + len` wrapping around is handled in `vmm_user_ok`, which is the pattern to copy.
+
+### How real exploits get past these
+1. **Leak** a kernel pointer or the canary (a read overflow, a format string, an uninitialised struct copied to user space: `copy_to_user` of padding).
+2. **Build a ROP chain** of existing kernel code fragments, which NX, W^X and SMEP do not forbid, to call something like `commit_creds(prepare_kernel_cred(0))` in Linux.
+3. **Return to user mode** (`iret`/`sysret`) cleanly and now run as root.
+Look at the kernel CVEs in [~/cases](../cases.html) with this list in hand: most of them are a missing length check, a race, or a use after free, and the mitigations only made them harder, not impossible.
+
+### Exercises
+1. **Break the canary.** In `attack 2`, send exactly 16 bytes, then 17, 20, 24, 28, 32. Where is the first byte that panics? Draw the stack from that.
+2. **A real leak.** Add a system call that prints a kernel stack buffer back to user mode without clearing it. See what the stack leaks, then fix it with `memset`.
+3. **Guard pages.** Allocate kernel stacks with an unmapped page below them; recurse on purpose and watch the fault.
+4. **SMAP.** Enable it (`CR4` bit 21), find every direct user-pointer access, wrap them in `stac`/`clac`. Then centralise into `copy_from_user`/`copy_to_user`.
+5. **Randomise the user stack.** Pick the top of stack from the tick counter, rounded to 16 bytes, within the user region. Run `sh` twice and print the address.
+6. **Canary per task.** Swap `__stack_chk_guard` in the context switch so each task has its own.
+7. **Coverage-lite.** Count how many distinct system call numbers returned success in the fuzz run. Which syscalls are never reached with valid arguments? Improve the generator for those.
+8. **Differential fuzz.** Run the same syscall sequence twice with the same seed on a reset disk, and compare results. Differences mean uninitialised data or nondeterminism.
+9. **Remove a check.** Delete the `fsz > msz` test in the ELF loader and run `elffuzz` with 2000 rounds. What breaks, and how does the failure look? Restore it.
+10. **Write a kernel exploit.** With defences off, put shellcode in a user buffer and make `attack 3` run something useful in ring 0. Then, defences on, explain why it fails and what you would need.
+:: ref
+### defences and the registers that enable them
+CR0.WP (bit 16) | ring 0 obeys the page RW bit
+CR4.SMEP (bit 20) | ring 0 cannot execute user pages; cpuid leaf 7 ebx[7]
+CR4.SMAP (bit 21) | ring 0 cannot touch user pages unless EFLAGS.AC; cpuid leaf 7 ebx[20]; stac / clac
+EFER.NXE | NX needs PAE or 64-bit paging (stage 18)
+page fault err | bit0 present, bit1 write, bit2 user, bit3 reserved, bit4 instruction fetch
+### stack protector (gcc)
+-fstack-protector-strong | canary for functions with arrays or address-taken locals
+-mstack-protector-guard=global | read the guard from the symbol __stack_chk_guard
+__stack_chk_guard / __stack_chk_fail | the two symbols the kernel must define
+### this os: commands
+make HARDEN=0 | build with defences off (for the demos)
+attack 1 / attack 2 N / attack 3 | write to .rodata / N bytes into a 16-byte kernel buffer / run user code in ring 0
+fuzz [calls] [seed] | random system calls with nasty arguments
+elffuzz [rounds] | mutate /bin/hello, spawn it, repeat
+-cpu max | let QEMU offer SMEP and SMAP
+### vocabulary
+canary | secret value that detects a stack overflow
+W^X | no page is both writable and executable
+ASLR / KASLR | random layout for user / kernel
+ROP | chain of existing code ending in ret
+ret2usr | kernel jumps into attacker-controlled user memory
+fuzzing | automatic garbage input, watch for crashes
+defence in depth | many weak barriers instead of one strong one

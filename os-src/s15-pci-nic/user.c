@@ -12,23 +12,44 @@
 static volatile int alive;
 int proc_alive(void) { return alive; }
 
-/* Exit statuses for wait(). pid % 64 indexes the table, so at most 64 recent pids are tracked. */
-static struct { u32 pid; int done, code; } ptab[64];
+/* Exit statuses for wait(): a small table searched by pid. (An earlier version indexed it by
+ * pid % 64, so the 66th process silently took over the shell's slot; stage 20's fuzzer found that.) */
+#define NPTAB 64
+#define PID_RESERVED 0xFFFFFFFFu
+static struct { u32 pid; int done, code; } ptab[NPTAB];
+
+static int ptab_find(u32 pid)
+{
+    for (int i = 0; i < NPTAB; i++) if (ptab[i].pid == pid) return i;
+    return -1;
+}
+
+/* Claim a slot: a free one, else one whose process finished and was never waited for. */
+static int ptab_reserve(void)
+{
+    u32 f = irq_save();
+    int slot = -1;
+    for (int i = 0; i < NPTAB && slot < 0; i++) if (!ptab[i].pid) slot = i;
+    for (int i = 0; i < NPTAB && slot < 0; i++) if (ptab[i].pid != PID_RESERVED && ptab[i].done) slot = i;
+    if (slot >= 0) { ptab[slot].pid = PID_RESERVED; ptab[slot].done = 0; }
+    irq_restore(f);
+    return slot;
+}
 
 int proc_wait(u32 pid)
 {
-    if (!pid) return -1;
+    if (!pid || pid == PID_RESERVED) return -1;
     for (;;) {
         u32 f = irq_save();
-        if (ptab[pid % 64].pid == pid && ptab[pid % 64].done) {
-            int c = ptab[pid % 64].code;
-            ptab[pid % 64].pid = 0;
+        int i = ptab_find(pid);
+        if (i >= 0 && ptab[i].done) {
+            int c = ptab[i].code;
+            ptab[i].pid = 0;
             irq_restore(f);
             return c;
         }
-        int known = ptab[pid % 64].pid == pid;
         irq_restore(f);
-        if (!known) return -1;
+        if (i < 0) return -1;
         task_sleep(1);
     }
 }
@@ -39,8 +60,8 @@ static void teardown(int code)
     for (int i = 0; i < NFD; i++) if (t->fds[i]) { file_close(t->fds[i]); t->fds[i] = 0; }
     vmm_switch(vmm_kernel_dir());          /* leave the address space before destroying it */
     if (t->dir) { vmm_free_dir(t->dir); t->dir = 0; }
-    ptab[t->id % 64].done = 1;
-    ptab[t->id % 64].code = code;
+    int i = ptab_find(t->id);
+    if (i >= 0) { ptab[i].done = 1; ptab[i].code = code; }
     alive--;
     task_exit();
 }
@@ -86,7 +107,7 @@ static u32 build_stack(u32 frame, int argc, char argv[][64])
     return sp;
 }
 
-u32 proc_spawn(const char *path, int argc, char argv[][64], struct file *in, struct file *out, struct file *err)
+static u32 spawn_inner(int slot, const char *path, int argc, char argv[][64], struct file *in, struct file *out, struct file *err)
 {
     int ino = fs_lookup(path);
     struct stat st;
@@ -114,8 +135,17 @@ u32 proc_spawn(const char *path, int argc, char argv[][64], struct file *in, str
     t->fds[1] = file_dup(out);
     t->fds[2] = file_dup(err);
     memcpy(t->cwd, task_current()->cwd, sizeof t->cwd);   /* inherit the working directory */
-    ptab[t->id % 64].pid = t->id; ptab[t->id % 64].done = 0;
+    ptab[slot].pid = t->id; ptab[slot].done = 0;
     alive++;
     irq_restore(f);
     return t->id;
+}
+
+u32 proc_spawn(const char *path, int argc, char argv[][64], struct file *in, struct file *out, struct file *err)
+{
+    int slot = ptab_reserve();
+    if (slot < 0) return 0;                      /* 64 unreaped children: refuse instead of corrupting */
+    u32 pid = spawn_inner(slot, path, argc, argv, in, out, err);
+    if (!pid) { u32 f = irq_save(); ptab[slot].pid = 0; irq_restore(f); }
+    return pid;
 }
