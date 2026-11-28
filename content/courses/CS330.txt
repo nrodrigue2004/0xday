@@ -234,35 +234,6 @@ Q: Which is a data leakage example?
 - Scaling after splitting
 ? Ask of every feature: will I know this at prediction time?
 
-## 7
-Q: Why is a scikit-learn Pipeline safer than scaling the whole dataset first and then splitting?
-* The scaler is fitted on the training data only, so nothing from the test set leaks in
-- It makes the model train faster
-- It removes the need for a test set
-- It picks the best model automatically
-? Preprocessing fitted on all rows lets test-set information shape the training, which inflates scores.
-
-Q: A model scores 100 percent on the test set. What should you suspect first?
-* Leakage, such as a column that is the label in disguise
-- That the model is perfect
-- That the learning rate is too low
-- That you need more features
-? A near-perfect score on a real security problem almost always means a leak or duplicate rows across the split.
-
-Q: What does an isolation forest flag?
-* Rows that are rare or unlike the rest, which is not the same as malicious
-- Rows that are certainly malware
-- Rows with missing values
-- Rows that belong to the largest cluster
-? Anomaly means unusual. A new backup job is an anomaly too, so a human still has to judge it.
-
-Q: Why is loading a model file you downloaded a security risk?
-* Joblib and pickle files can run arbitrary code when loaded
-- Model files always contain malware
-- Loading is slow and can time out
-- It overwrites your training data
-? Treat model files like any downloaded binary: trust the source, or use formats such as safetensors that hold weights only.
-
 ## 5
 Q: What does a neuron compute?
 * A weighted sum of its inputs plus a bias, passed through an activation function
@@ -363,6 +334,35 @@ Q: What makes a coding agent able to fix its own first draft?
 - It reads the author's mind about intent
 ? The model only emits text. The harness runs tools and appends the observation, and the next prediction is conditioned on it.
 
+## 7
+Q: Why is a scikit-learn Pipeline safer than scaling the whole dataset first and then splitting?
+* The scaler is fitted on the training data only, so nothing from the test set leaks in
+- It makes the model train faster
+- It removes the need for a test set
+- It picks the best model automatically
+? Preprocessing fitted on all rows lets test-set information shape the training, which inflates scores.
+
+Q: A model scores 100 percent on the test set. What should you suspect first?
+* Leakage, such as a column that is the label in disguise
+- That the model is perfect
+- That the learning rate is too low
+- That you need more features
+? A near-perfect score on a real security problem almost always means a leak or duplicate rows across the split.
+
+Q: What does an isolation forest flag?
+* Rows that are rare or unlike the rest, which is not the same as malicious
+- Rows that are certainly malware
+- Rows with missing values
+- Rows that belong to the largest cluster
+? Anomaly means unusual. A new backup job is an anomaly too, so a human still has to judge it.
+
+Q: Why is loading a model file you downloaded a security risk?
+* Joblib and pickle files can run arbitrary code when loaded
+- Model files always contain malware
+- Loading is slow and can time out
+- It overwrites your training data
+? Treat model files like any downloaded binary: trust the source, or use formats such as safetensors that hold weights only.
+
 ## 8
 Q: Why can an observer learn about a streamed chatbot reply without decrypting it?
 * Each streamed piece produces an encrypted record whose size and timing still reflect the text
@@ -400,6 +400,49 @@ Q: A side-channel classifier has 99 percent recall and a 1 percent false positiv
 ? This is the base-rate trap from the evaluation chapter.
 
 ## 9
+Q: At step 0 a randomly initialized character-level GPT with 65 tokens should show a loss of about what?
+* ln 65, roughly 4.2
+- 0
+- 65
+- 0.5
+? A model guessing uniformly over V tokens has cross-entropy ln V. A very different first number signals a bug or a leak.
+
+Q: Training loss keeps falling but validation loss starts rising. What is happening?
+* Overfitting: the model is memorizing the training text
+- The learning rate is too low
+- The validation set is broken
+- The model is underfitting
+? Keep the checkpoint where validation loss was lowest, or add data and regularization.
+
+Q: What does the causal mask in self-attention prevent?
+* A position looking at later tokens, which would let it read the answer
+- Padding tokens being counted
+- Overfitting
+- The loss from reaching zero
+? Without the mask the model cheats in training and fails at generation time.
+
+Q: A RAG system returns the right chunk in the top 3 for 7 of 10 test questions. What is recall at 3?
+* 70 percent
+- 30 percent
+- 7 percent
+- 100 percent
+? Recall at k is the share of questions whose correct chunk appears in the top k results.
+
+Q: Why measure retrieval separately from the final answer in a RAG system?
+* If the right text is never retrieved, no prompt can fix the answer, and a final-answer grade hides that
+- Retrieval is always perfect
+- Answers cannot be graded
+- It is faster
+? Fix recall first, then generation.
+
+Q: Which design rule matters most for an agent that reads untrusted documents and can send email?
+* Add a human approval step, because private data, untrusted input and an outbound channel should not meet unchecked
+- Give it admin credentials so it never fails
+- Tell it in the prompt to ignore bad instructions
+- Remove logging to save cost
+? A prompt is a nudge, not a boundary. Enforce limits in code.
+
+## 10
 Q: In the ML playground, what happens when you train logistic regression on the rings dataset?
 * It stays poor, because a straight line cannot separate the rings
 - It reaches 100 percent

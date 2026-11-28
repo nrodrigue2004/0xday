@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAG and agents :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, RAG and agents: Chunking, embeddings, hybrid search, reranking, tool loops and evaluation. Lab: compute recall at k.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter rag-agents</p>
+<h1>~/ai/rag-agents</h1>
+<p>Retrieval-augmented generation and agents in depth: chunking, embeddings, hybrid search, reranking, tool loops, evaluation and the failure modes. Lab: compute recall at k for a retrieval system.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="rag-agents">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>A language model only knows what was in its training data and what you put in the prompt. Two techniques fix that, and most "AI products" are one of them:</p>
+<p><strong>RAG (retrieval-augmented generation).</strong> Before asking the model, search your own documents, paste the best passages into the prompt, and tell the model to answer from them. The model reads fresh, private material it was never trained on, and can cite it. The original idea is Lewis et al., 2020 (see the <a href="ai-path.html">research path</a> list).</p>
+<p><strong>Agents.</strong> Let the model take actions. It outputs a structured request (search this, run that query, open this file), a program runs it and returns the result, and the loop repeats until the task is done. An agent is a model, some tools and a loop.</p>
+<p>The short version of why they fail:</p>
+<ul><li>RAG fails when <strong>retrieval</strong> returns the wrong passages. The model then answers confidently from the wrong text. Most RAG quality is search quality.</li><li>Agents fail when an early mistake gets carried through many steps, or when untrusted text makes them do something you did not intend (<a href="attacking-ai.html">attacking AI</a>).</li></ul>
+<p class="callout">Measure the retrieval step separately from the generation step. If you only grade the final answer, you cannot tell which half is broken.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The RAG pipeline</h4>
+<ol><li><strong>Ingest:</strong> load documents, clean them, split them into <strong>chunks</strong>.</li><li><strong>Embed:</strong> turn each chunk into a vector with an embedding model, so similar meanings land close together.</li><li><strong>Index:</strong> store the vectors (plus the original text and metadata such as source and date) in a vector index or database.</li><li><strong>Retrieve:</strong> embed the question, find the nearest chunks, take the top k.</li><li><strong>Generate:</strong> put the chunks and the question in a prompt, ask for an answer with citations.</li></ol>
+<pre class="ex ex--code"><code>import numpy as np
+
+def cosine(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+def retrieve(question, chunks, vectors, embed, k=4):
+    q = embed(question)                                   # embed() is your embedding model
+    scores = [cosine(q, v) for v in vectors]
+    top = np.argsort(scores)[::-1][:k]
+    return [(chunks[i], scores[i]) for i in top]</code></pre>
+<p>The prompt then looks like: instructions, <code>&lt;context&gt;</code> with the retrieved chunks and their sources, then the question, and a rule such as "answer only from the context; if it is not there, say you do not know."</p>
+<h4>Chunking is the first thing to tune</h4>
+<ul><li>Too big: chunks hold several topics, the match is blurry and you waste context.</li><li>Too small: a chunk loses the context that makes it mean something.</li><li>Start with 200 to 500 tokens with a little overlap, split on headings or paragraphs where you can, and keep the document title and section name with every chunk.</li></ul>
+<h4>Search that works better</h4>
+<ul><li><strong>Hybrid search:</strong> combine keyword search (BM25, good at exact terms like error codes and hostnames) with vector search (good at paraphrase). Merge the rankings.</li><li><strong>Reranking:</strong> retrieve 30, then let a stronger model reorder them and keep the best 5.</li><li><strong>Query rewriting:</strong> let a model turn a chatty question into a good search query, or into several.</li><li><strong>Metadata filters:</strong> restrict by product, date or team before searching.</li></ul>
+<h4>Agents: the loop</h4>
+<pre class="ex ex--code"><code>messages = [system_prompt, user_task]
+for step in range(MAX_STEPS):
+    reply = model(messages, tools=TOOLS)
+    if reply.is_final: break
+    result = run_tool(reply.tool_call)          # your code; validate and permission-check here
+    messages += [reply, tool_result(result)]</code></pre>
+<p>Key design points: a <strong>tool schema</strong> (name, description, typed arguments), a <strong>step limit</strong> so a confused agent stops, <strong>validation</strong> of every argument in code, a <strong>log</strong> of every call, and <strong>human approval</strong> before anything with side effects (send, delete, pay, deploy). The ReAct paper (Yao et al., 2022) is the origin of the think-act-observe pattern. <strong>MCP</strong> (Model Context Protocol) is an open standard for exposing tools to agents, covered in <a href="ai-coding.html">coding with AI</a>.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Evaluating RAG</h4>
+<p>Build a small <strong>eval set</strong>: 30 to 100 real questions, each with the document or chunk that contains the answer.</p>
+<div class="tbl"><table><thead><tr><th>Metric</th><th>Question it answers</th></tr></thead><tbody><tr><td><strong>Recall@k</strong></td><td>for what share of questions is the right chunk in the top k?</td></tr><tr><td><strong>MRR</strong> (mean reciprocal rank)</td><td>how high does the right chunk rank on average?</td></tr><tr><td><strong>Faithfulness</strong></td><td>is every claim in the answer supported by the retrieved text?</td></tr><tr><td><strong>Answer correctness</strong></td><td>does it match the reference answer?</td></tr><tr><td><strong>Abstention</strong></td><td>when the answer is not in the documents, does it say so?</td></tr></tbody></table></div>
+<p>Fix retrieval first. If recall@5 is 60 percent, no prompt will lift answer quality above that. Include "trap" questions whose answer is not in the corpus, and questions where two documents disagree or one is outdated.</p>
+<h4>Failure modes</h4>
+<ul><li><strong>Right chunk, wrong answer:</strong> the model ignored it or mixed it with its own memory. Tighten the instructions, require quotes.</li><li><strong>Stale or duplicate documents:</strong> version and date the index, drop superseded files.</li><li><strong>Access control:</strong> the index must enforce who may see what <strong>in the query</strong>, not in the prompt. Otherwise a user can retrieve other people's documents. This is also the RAG version of data leakage in <a href="attacking-ai.html">attacking AI</a>.</li><li><strong>Poisoned documents:</strong> anyone who can write into the corpus can plant instructions or false facts that retrieval will deliver. Treat retrieved text as untrusted.</li><li><strong>Lost in the middle:</strong> models use the start and end of a long context better than the middle. Put the best chunks first and keep context short.</li></ul>
+<h4>Evaluating agents</h4>
+<p>Score the <strong>trajectory</strong>, not just the result: did it use the right tools, in a sensible order, within the step budget, without side effects it should not have had? Keep a set of tasks with known outcomes, run each several times (agents are non-deterministic), and report success rate, steps and cost. Record failures by category: wrong tool, bad arguments, stopped early, looped, obeyed text it should not have.</p>
+<h4>Design rules that survive contact with reality</h4>
+<ul><li>Smallest set of tools that does the job; each tool narrow and typed.</li><li>Least privilege: read-only credentials by default, scoped tokens, no production keys.</li><li>Never combine private data, untrusted input and an outbound channel in one agent without a human gate.</li><li>Deterministic steps belong in code; use the model only for the judgment parts.</li><li>Log everything, make runs reproducible (seed, versions, prompts), and keep a kill switch.</li></ul>
+<h4>Build it, then measure it</h4>
+<p>A good project for your portfolio: a RAG assistant over this site's own pages, with an eval set of 40 questions, a table of recall@k for chunk sizes and for keyword vs vector vs hybrid search, and a short write-up of failures. The numbers matter more than the demo.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>You ran 10 test questions through your RAG retriever. <code>~/rag/results.csv</code> records, for each question, the <strong>rank</strong> at which the correct chunk was returned (columns <code>query_id,correct_rank</code>; <code>99</code> means it was not retrieved at all).</p>
+<p>What is <strong>recall@3</strong>, the percentage of questions whose correct chunk appeared in the top 3? Answer as a whole-number percent, for example <code>40</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="gpt-from-scratch.html">&lt; build a small GPT</a><a href="ai-chatbot.html">the chatbot &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "rag-agents", "title": "RAG and agents", "user": "analyst", "host": "rag-box", "brief": "You ran 10 test questions through your RAG retriever. <code>~/rag/results.csv<\/code> records, for each question, the <strong>rank<\/strong> at which the correct chunk was returned (columns <code>query_id,correct_rank<\/code>; <code>99<\/code> means it was not retrieved at all).\n\nWhat is <strong>recall@3<\/strong>, the percentage of questions whose correct chunk appeared in the top 3? Answer as a whole-number percent, for example <code>40<\/code>.", "hints": ["Count rows where <code>correct_rank<\/code> is 3 or less: <code>awk -F, &#x27;NR&gt;1 &amp;&amp; $2 &lt;= 3 {n++} END {print n}&#x27; ~/rag/results.csv<\/code>.", "Divide that count by 10 questions and multiply by 100."], "answers": ["ff5a1ae012afa5d4c889c50ad427aaf545d31a4fac04ffc1c4d03d403ba4250a"], "solution": "U2V2ZW4gb2YgdGVuIHF1ZXN0aW9ucyAoMSwgMiwgNCwgNiwgNywgOSwgMTApIGhhdmUgdGhlIGNvcnJlY3QgY2h1bmsgaW4gdGhlIHRvcCAzLCBzbyByZWNhbGxAMyBpcyA8c3Ryb25nPjcwIHBlcmNlbnQ8L3N0cm9uZz4uIFF1ZXN0aW9ucyAzIGFuZCA4IHdlcmUgbmV2ZXIgcmV0cmlldmVkIGFuZCBxdWVzdGlvbiA1IG9ubHkgYXQgcmFuayA1LCBzbyB0aGUgZ2VuZXJhdG9yIG5ldmVyIGV2ZW4gc2VlcyB0aGUgcmlnaHQgdGV4dCBmb3IgMyBvZiAxMCBxdWVzdGlvbnMuIEZpeCBjaHVua2luZywgaHlicmlkIHNlYXJjaCBvciByZXJhbmtpbmcgYmVmb3JlIHRvdWNoaW5nIHRoZSBwcm9tcHQuCg==", "fs": {"/home/analyst/rag/results.csv": "query_id,correct_rank\n1,1\n2,2\n3,99\n4,1\n5,5\n6,3\n7,1\n8,99\n9,2\n10,1\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/analyst", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -23,6 +23,8 @@ CHAPTERS = [
     ("ml-classifiers", "classifiers", "Logistic regression, trees, forests, naive Bayes and a small neural net"),
     ("ml-evaluation", "evaluating models", "Confusion matrix, precision and recall, the base-rate trap. Lab: read a classifier honestly"),
     ("ml-sklearn", "scikit-learn workflow", "Features, pipelines, cross-validation, clustering, anomalies, leakage. Lab: find the feature that leaks the answer"),
+    ("gpt-from-scratch", "build a small GPT", "A character-level GPT in PyTorch, the sanity checks and experiments. Lab: pick the checkpoint from a training log"),
+    ("rag-agents", "RAG and agents", "Chunking, embeddings, hybrid search, reranking, tool loops and evaluation. Lab: compute recall at k"),
     ("ai-chatbot", "the chatbot", "How ~/ai/chat works: search over this site, optional local model, and why it can still be wrong"),
     ("pe-basics", "prompts: basics", "What a prompt is, the five parts of a good one, and why vague ones fail. Lab: grade three versions"),
     ("pe-patterns", "prompts: patterns", "Few-shot examples, roles and structured output. Lab: find the answer that breaks the schema"),
