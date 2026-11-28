@@ -27,6 +27,9 @@ CHAPTERS = [
     ("ai-for-defense", "AI for defense", "Where AI helps a SOC, how to run it safely. Lab: audit an AI triage summary"),
     ("ai-for-attackers", "AI for attackers", "Phishing, deepfakes, recon, and what to change in your defenses"),
     ("attacking-ai", "attacking AI", "Prompt injection, poisoning, leaks, agents. Lab: trace a hijacked assistant"),
+    ("mlsec-path", "ML security path", "The four-step path to ML security engineer: foundations, ML attacks, attacking LLMs, staying current. Tools, frameworks, the job, and how a web security background fits"),
+    ("mlsec-attacks", "attacking ML models", "Poisoning and backdoors, adversarial examples, extraction. ART, Foolbox, TextAttack. Lab: craft an adversarial example against a toy model"),
+    ("llm-red-team", "red-teaming LLMs", "Prompt injection, RAG poisoning, image scaling, interception, jailbreaks; Garak, PyRIT, Promptfoo, HackAPrompt. Lab: find the poisoned document in a scan"),
     ("llm-side-channels", "LLM side channels", "How packet sizes and timing of streamed replies leak, the published research, and the defenses. Lab: read token lengths off a capture"),
     ("ai-jobs", "AI and tech jobs", "What the studies say about which tasks automate and which roles shift, and a strategy that survives most scenarios. Lab: audit a week of tasks"),
     ("ai-security-work", "AI across the security job", "Detection engineering, threat intel, malware, vuln research, incident response, real attacker cases. Lab: find what an AI-written rule misses"),
@@ -110,6 +113,7 @@ def build(page):
 <a class="tile" href="ai/pe-basics.html"><span class="tile__k">./prompts</span><span class="tile__v">prompt engineering, simple to advanced</span><span class="tile__n">4 chapters, 4 labs</span></a>
 <a class="tile" href="ai/ai-path.html"><span class="tile__k">./path</span><span class="tile__v">the road to research-engineer level</span><span class="tile__n">roadmap + reading list</span></a>
 <a class="tile" href="ai/llm-side-channels.html"><span class="tile__k">./side-channel</span><span class="tile__v">what packets leak about a chat</span><span class="tile__n">capture lab</span></a>
+<a class="tile" href="ai/mlsec-path.html"><span class="tile__k">./ml-security</span><span class="tile__v">the ML security engineer path</span><span class="tile__n">3 chapters, 2 labs</span></a>
 <a class="tile" href="ai/ai-jobs.html"><span class="tile__k">./jobs</span><span class="tile__v">AI and tech jobs, with the studies</span><span class="tile__n">evidence + task audit</span></a>
 <a class="tile" href="ai/ai-security-work.html"><span class="tile__k">./sec-work</span><span class="tile__v">AI across the security job</span><span class="tile__n">rule-testing lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
