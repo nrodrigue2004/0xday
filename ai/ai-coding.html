@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>coding with AI :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, coding with AI: Terminal agents, rules files, skills, harnesses, MCP and local models. Lab: fix a stale rules file.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter ai-coding</p>
+<h1>~/ai/ai-coding</h1>
+<p>Coding with an AI agent without letting it drive blind. Terminal agents, project rules files, skills, harnesses, MCP and local models. Lab: find the rule in a rules file that is wrong.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="ai-coding">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>An AI coding agent is a model plus a loop: it reads your files, runs commands, edits code and checks the result, on its own, until the task is done or it gets stuck. That is different from pasting code into a chat box. The agent can see the whole project, so what you give it matters more than how cleverly you word a single prompt.</p>
+<h4>The short version</h4>
+<ul><li><strong>Use a terminal agent.</strong> Claude Code, Codex CLI and Cursor's agent mode all work this way: they run against your repo and edit files directly. Pick one and learn it well.</li><li><strong>Know the model tiers.</strong> Each vendor ships a big, slow, careful model and smaller, faster, cheaper ones. Use the big one to plan and to untangle hard bugs, the small one for mechanical edits. Cursor also ships its own model, Composer, tuned for fast edits in its editor. Model names change every few months, so read the vendor's current model page instead of memorizing a list.</li><li><strong>Write the project down.</strong> Every project gets a rules file in its root: <code>AGENTS.md</code> (read by Codex and a growing list of other agents) or <code>CLAUDE.md</code> (Claude Code). Say what the project is, how to build and test it, and what not to touch. Without it, the agent guesses.</li><li><strong>Use skills for repeatable know-how.</strong> A skill is a small folder of instructions the agent loads only when the task needs it, so it does not sit in the context window all day.</li><li><strong>Connect it to real data with MCP.</strong> An MCP server gives the agent tools for GitHub, a database, a browser and so on.</li><li><strong>Run models locally when you want free or private.</strong> Ollama runs open models on your own machine. ComfyUI does the same for images.</li></ul>
+<h4>Don't prompt blind</h4>
+<p>"Make me a login page" gets you a login page, but not yours. Compare:</p>
+<pre class="ex"><code><span class="o">Vague:   add a login page</span>
+<span class="o">Better:  add a login page in src/pages, using the existing Form component and</span>
+<span class="o">         the /api/session endpoint. Do not add a new dependency. Run npm test.</span></code></pre>
+<p>The second one only works because the project has conventions the agent can read. That is what the rules file is for.</p>
+<h4>Verify, always</h4>
+<p>The agent will tell you it is done when it is not. Read the diff, run the tests yourself, and treat its summary as a claim to check. Same rule as the rest of ~/ai: the model drafts, you decide.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The rules file</h4>
+<p>Keep it short and concrete. A good one answers five questions:</p>
+<ul><li>What is this project, in two sentences?</li><li>How do I install, build, run and test it (exact commands)?</li><li>Where does code live, and what are the conventions (naming, error handling, style)?</li><li>What must never happen (never edit generated files, never commit secrets, never touch <code>prod/</code>)?</li><li>What does "done" mean (tests pass, lint clean, changelog line)?</li></ul>
+<pre class="ex"><code><span class="cm"># AGENTS.md</span>
+<span class="o">Static site, Python build script. Run `python3 build.py` after editing content/.</span>
+<span class="o">Tests: `python3 -m pytest -q`. Never edit generated .html by hand.</span>
+<span class="o">Style: standard library only, no new dependencies without asking.</span>
+<span class="o">Done = build succeeds, tests pass, summary of changed files.</span></code></pre>
+<p>Different tools read different file names: Claude Code reads <code>CLAUDE.md</code>, Codex and several others read <code>AGENTS.md</code>, Cursor uses its own rules folder. If you use more than one, keep one source of truth and point the others at it. Check each tool's docs for the current file names, they change.</p>
+<p>Rules rot. A rules file that names a command that no longer exists is worse than none, because the agent follows it confidently. Update it in the same commit that changes the build.</p>
+<h4>Context is a budget</h4>
+<p>The model only sees what is in its context window, and everything in there costs tokens and competes for attention. So:</p>
+<ul><li>Keep the always-loaded rules file small. Put detail elsewhere and link it.</li><li>Start a fresh session for each task. Long sessions drift.</li><li>Point at files instead of pasting them. The agent can read them.</li><li>Ask for terse output when you do not need prose. Some people use a "terse" skill for this (the popular "caveman" style: short words, no filler). It saves output tokens, but never use it where you need the reasoning written out.</li></ul>
+<h4>Skills</h4>
+<p>A skill is a folder with a <code>SKILL.md</code> (a description of when to use it, then the instructions) and optional scripts. The agent sees only the short description until it decides the skill is relevant, then loads the rest. Good uses: a house style for front-end work (spacing, color, accessibility rules so the UI does not come out as generic filler), a release checklist, how to write a database migration in your project.</p>
+<h4>MCP servers</h4>
+<p><strong>MCP</strong> (Model Context Protocol) is an open standard for connecting an agent to tools. A server exposes a set of actions; the agent decides when to call them. Common ones for coding: GitHub (issues, pull requests), a database server (inspect a schema, run read-only queries), a browser automation server such as Playwright (open the page, click, read the console), and design tools such as Figma.</p>
+<p>Rule: every MCP server is access you are handing to a model that can be fooled by text it reads. Give it the least privilege: a read-only database role, a token scoped to one repo, no production credentials.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Harnesses</h4>
+<p>The <strong>harness</strong> is everything around the model: the system prompt, the tool definitions, how files are read and edited, memory, permissions and the loop that runs it. Claude Code and Codex CLI are vendor harnesses, built to work for everyone, so they ship with a lot of tools and instructions. Some people prefer a minimal or customizable one: <strong>Aider</strong> is a long-standing open-source terminal pair programmer that works with git and many model providers, and <strong>Pi</strong> (pi.dev) is a deliberately small agent with a short system prompt and a handful of tools that you extend yourself. The argument for a custom harness: fewer tools means a smaller prompt, so more of the context window is yours, and you control what the agent can do. The argument against: you now maintain it, and vendor harnesses are tuned for their own models. Try one on a side project before you decide.</p>
+<h4>Context engineering</h4>
+<p>Prompt engineering is the wording of one request. <strong>Context engineering</strong> is deciding what goes into the window at all: rules, retrieved files, tool results, history. Most failures with agents are context failures: it did not see the file, it saw a stale one, or the useful line was buried under 50,000 tokens of logs. Habits that help: write a short plan first and have the agent follow it, have it summarize and restart instead of letting a session grow, keep tool output small (filter logs before they enter the window).</p>
+<h4>Plan, then act</h4>
+<p>For anything bigger than a small edit: ask for a plan first and read it. Then let it implement in small steps with tests after each. Agents are good at making a green test suite and bad at noticing when the tests are the problem, so review tests as carefully as code. Commit often, so a bad run is one <code>git restore</code> away.</p>
+<h4>Parallel work and review</h4>
+<p>Agents can run in separate branches or worktrees at the same time. That multiplies throughput and review load equally. A second model reading the diff catches things the author missed, but it is a filter, not a guarantee.</p>
+<h4>Local models</h4>
+<p><strong>Ollama</strong> downloads and serves open-weight models on your own hardware, with a local HTTP API many tools can use. Expect a smaller model than the cloud flagships, so quality on hard multi-file work is lower, but it is free per token, offline and private, which suits code you cannot upload and quick scripts. <strong>ComfyUI</strong> is a node-based tool for running image models locally, useful for placeholder sprites, textures and icons. Check each model's license before shipping what it made. Memory is the limit: a model has to fit in RAM or VRAM, and quantized versions trade a little quality for a lot less memory.</p>
+<h4>Security</h4>
+<ul><li>An agent that can run shell commands can run bad ones. Use the permission prompts, or run it in a container or VM for anything untrusted.</li><li>Anything the agent reads can carry instructions: a README, an issue, a web page, a tool result. That is prompt injection, covered in <a href="pe-security.html">prompts: security</a> and <a href="attacking-ai.html">attacking AI</a>.</li><li>Never put secrets in the rules file or the prompt. Keep them out of the repo, and deny the agent access to <code>.env</code> files.</li><li>Review dependencies it adds. Models sometimes suggest package names that do not exist, and attackers register those names.</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>You inherited a project with an <code>AGENTS.md</code>. The agent keeps failing on the first step because the rules file tells it to run <code>make check</code>. Find the real target in the <code>Makefile</code> that runs the tests and submit the full command, for example <code>make something</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="ai-future.html">&lt; the future</a><a href="ai-use-it-well.html">using it well &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "ai-coding", "title": "coding with AI", "user": "nate", "host": "agentbox", "brief": "You inherited a project with an <code>AGENTS.md<\/code>. The agent keeps failing on the first step because the rules file tells it to run <code>make check<\/code>. Find the real target in the <code>Makefile<\/code> that runs the tests and submit the full command, for example <code>make something<\/code>.", "hints": ["<code>cat AGENTS.md<\/code> shows what the agent was told. Then look at the Makefile: <code>cat Makefile<\/code>.", "Targets are the lines that end in a colon. <code>grep -n &quot;:&quot; Makefile<\/code> lists them.", "Pick the target whose recipe runs pytest."], "answers": ["22cc66aa7d2624b4eb4d5b61658614cd6c32477b123afbf7dbc7fc3d7d0f3713", "173ba1a45167bfb31d685325b47e96424eb9c524d42641d344db84183aaa6ace"], "solution": "VGhlIHJ1bGVzIGZpbGUgd2FzIHN0YWxlOiA8Y29kZT5jaGVjazwvY29kZT4gd2FzIHJlbmFtZWQgdG8gPGNvZGU+dGVzdDwvY29kZT4gd2hlbiBsaW50aW5nIHdhcyBzcGxpdCBvdXQgaW50byBpdHMgb3duIHRhcmdldC4gVGhlIGZpeCBpcyB0byBjaGFuZ2UgdGhlIGxpbmUgaW4gPGNvZGU+QUdFTlRTLm1kPC9jb2RlPiB0byA8Y29kZT5tYWtlIHRlc3Q8L2NvZGU+IGluIHRoZSBzYW1lIGNvbW1pdCB0aGF0IHJlbmFtZWQgaXQsIHNvIHRoZSBuZXh0IGFnZW50IGRvZXMgbm90IGZhaWwgdGhlIHNhbWUgd2F5Lgo=", "fs": {"/home/nate/proj/AGENTS.md": "# AGENTS.md\nStatic site generator in Python.\nBuild: make build\nTest: make check\nNever edit files in dist/ by hand.\n", "/home/nate/proj/Makefile": "build:\n\tpython3 build.py\n\nlint:\n\tpython3 -m flake8 src\n\ntest:\n\tpython3 -m pytest -q\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/proj", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

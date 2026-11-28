@@ -1,0 +1,141 @@
+tagline: Coding with an AI agent without letting it drive blind. Terminal agents, project rules files, skills, harnesses, MCP and local models. Lab: find the rule in a rules file that is wrong.
+:: simple
+An AI coding agent is a model plus a loop: it reads your files, runs commands, edits code and checks the result, on its own, until the task is done or it gets stuck. That is different from pasting code into a chat box. The agent can see the whole project, so what you give it matters more than how cleverly you word a single prompt.
+
+### The short version
+- **Use a terminal agent.** Claude Code, Codex CLI and Cursor's agent mode all work this way: they run against your repo and edit files directly. Pick one and learn it well.
+- **Know the model tiers.** Each vendor ships a big, slow, careful model and smaller, faster, cheaper ones. Use the big one to plan and to untangle hard bugs, the small one for mechanical edits. Cursor also ships its own model, Composer, tuned for fast edits in its editor. Model names change every few months, so read the vendor's current model page instead of memorizing a list.
+- **Write the project down.** Every project gets a rules file in its root: `AGENTS.md` (read by Codex and a growing list of other agents) or `CLAUDE.md` (Claude Code). Say what the project is, how to build and test it, and what not to touch. Without it, the agent guesses.
+- **Use skills for repeatable know-how.** A skill is a small folder of instructions the agent loads only when the task needs it, so it does not sit in the context window all day.
+- **Connect it to real data with MCP.** An MCP server gives the agent tools for GitHub, a database, a browser and so on.
+- **Run models locally when you want free or private.** Ollama runs open models on your own machine. ComfyUI does the same for images.
+
+### Don't prompt blind
+"Make me a login page" gets you a login page, but not yours. Compare:
+
+```
+Vague:   add a login page
+Better:  add a login page in src/pages, using the existing Form component and
+         the /api/session endpoint. Do not add a new dependency. Run npm test.
+```
+
+The second one only works because the project has conventions the agent can read. That is what the rules file is for.
+
+### Verify, always
+The agent will tell you it is done when it is not. Read the diff, run the tests yourself, and treat its summary as a claim to check. Same rule as the rest of ~/ai: the model drafts, you decide.
+:: mid
+### The rules file
+Keep it short and concrete. A good one answers five questions:
+- What is this project, in two sentences?
+- How do I install, build, run and test it (exact commands)?
+- Where does code live, and what are the conventions (naming, error handling, style)?
+- What must never happen (never edit generated files, never commit secrets, never touch `prod/`)?
+- What does "done" mean (tests pass, lint clean, changelog line)?
+
+```
+# AGENTS.md
+Static site, Python build script. Run `python3 build.py` after editing content/.
+Tests: `python3 -m pytest -q`. Never edit generated .html by hand.
+Style: standard library only, no new dependencies without asking.
+Done = build succeeds, tests pass, summary of changed files.
+```
+
+Different tools read different file names: Claude Code reads `CLAUDE.md`, Codex and several others read `AGENTS.md`, Cursor uses its own rules folder. If you use more than one, keep one source of truth and point the others at it. Check each tool's docs for the current file names, they change.
+
+Rules rot. A rules file that names a command that no longer exists is worse than none, because the agent follows it confidently. Update it in the same commit that changes the build.
+
+### Context is a budget
+The model only sees what is in its context window, and everything in there costs tokens and competes for attention. So:
+- Keep the always-loaded rules file small. Put detail elsewhere and link it.
+- Start a fresh session for each task. Long sessions drift.
+- Point at files instead of pasting them. The agent can read them.
+- Ask for terse output when you do not need prose. Some people use a "terse" skill for this (the popular "caveman" style: short words, no filler). It saves output tokens, but never use it where you need the reasoning written out.
+
+### Skills
+A skill is a folder with a `SKILL.md` (a description of when to use it, then the instructions) and optional scripts. The agent sees only the short description until it decides the skill is relevant, then loads the rest. Good uses: a house style for front-end work (spacing, color, accessibility rules so the UI does not come out as generic filler), a release checklist, how to write a database migration in your project.
+
+### MCP servers
+**MCP** (Model Context Protocol) is an open standard for connecting an agent to tools. A server exposes a set of actions; the agent decides when to call them. Common ones for coding: GitHub (issues, pull requests), a database server (inspect a schema, run read-only queries), a browser automation server such as Playwright (open the page, click, read the console), and design tools such as Figma.
+
+Rule: every MCP server is access you are handing to a model that can be fooled by text it reads. Give it the least privilege: a read-only database role, a token scoped to one repo, no production credentials.
+:: complex
+### Harnesses
+The **harness** is everything around the model: the system prompt, the tool definitions, how files are read and edited, memory, permissions and the loop that runs it. Claude Code and Codex CLI are vendor harnesses, built to work for everyone, so they ship with a lot of tools and instructions. Some people prefer a minimal or customizable one: **Aider** is a long-standing open-source terminal pair programmer that works with git and many model providers, and **Pi** (pi.dev) is a deliberately small agent with a short system prompt and a handful of tools that you extend yourself. The argument for a custom harness: fewer tools means a smaller prompt, so more of the context window is yours, and you control what the agent can do. The argument against: you now maintain it, and vendor harnesses are tuned for their own models. Try one on a side project before you decide.
+
+### Context engineering
+Prompt engineering is the wording of one request. **Context engineering** is deciding what goes into the window at all: rules, retrieved files, tool results, history. Most failures with agents are context failures: it did not see the file, it saw a stale one, or the useful line was buried under 50,000 tokens of logs. Habits that help: write a short plan first and have the agent follow it, have it summarize and restart instead of letting a session grow, keep tool output small (filter logs before they enter the window).
+
+### Plan, then act
+For anything bigger than a small edit: ask for a plan first and read it. Then let it implement in small steps with tests after each. Agents are good at making a green test suite and bad at noticing when the tests are the problem, so review tests as carefully as code. Commit often, so a bad run is one `git restore` away.
+
+### Parallel work and review
+Agents can run in separate branches or worktrees at the same time. That multiplies throughput and review load equally. A second model reading the diff catches things the author missed, but it is a filter, not a guarantee.
+
+### Local models
+**Ollama** downloads and serves open-weight models on your own hardware, with a local HTTP API many tools can use. Expect a smaller model than the cloud flagships, so quality on hard multi-file work is lower, but it is free per token, offline and private, which suits code you cannot upload and quick scripts. **ComfyUI** is a node-based tool for running image models locally, useful for placeholder sprites, textures and icons. Check each model's license before shipping what it made. Memory is the limit: a model has to fit in RAM or VRAM, and quantized versions trade a little quality for a lot less memory.
+
+### Security
+- An agent that can run shell commands can run bad ones. Use the permission prompts, or run it in a container or VM for anything untrusted.
+- Anything the agent reads can carry instructions: a README, an issue, a web page, a tool result. That is prompt injection, covered in [prompts: security](pe-security.html) and [attacking AI](attacking-ai.html).
+- Never put secrets in the rules file or the prompt. Keep them out of the repo, and deny the agent access to `.env` files.
+- Review dependencies it adds. Models sometimes suggest package names that do not exist, and attackers register those names.
+:: ref
+### rules and context
+AGENTS.md | project rules file read by Codex and many other agents
+CLAUDE.md | project rules file read by Claude Code
+SKILL.md | a skill: when to use it, then the instructions
+build, test, done | the three things a rules file must state exactly
+plan first | ask for a plan, read it, then implement in small steps
+fresh session per task | long sessions drift and fill the context window
+### agents and tools
+Claude Code | Anthropic's terminal coding agent
+Codex CLI | OpenAI's terminal coding agent
+Cursor | editor with an agent mode; has its own Composer model
+Aider | open-source terminal pair programmer, git aware, many providers
+Pi (pi.dev) | minimal harness you extend yourself
+MCP | open protocol for giving an agent tools (GitHub, Postgres, Playwright, Figma)
+### local models
+ollama pull <model> | download an open model
+ollama run <model> | chat with it in the terminal
+ollama list | show installed models
+ComfyUI | node-based local image generation
+### habits
+read the diff | the summary is a claim, not proof
+run tests yourself | do not trust "all tests pass"
+least privilege | read-only DB role, scoped token, no prod keys
+commit often | a bad run is one git restore away
+:: lab
+style: shell
+host: agentbox
+user: nate
+cwd: /home/nate/proj
+:: brief
+You inherited a project with an `AGENTS.md`. The agent keeps failing on the first step because the rules file tells it to run `make check`. Find the real target in the `Makefile` that runs the tests and submit the full command, for example `make something`.
+:: answer
+make test
+make test-unit
+:: hint
+`cat AGENTS.md` shows what the agent was told. Then look at the Makefile: `cat Makefile`.
+:: hint
+Targets are the lines that end in a colon. `grep -n ":" Makefile` lists them.
+:: hint
+Pick the target whose recipe runs pytest.
+:: solution
+The rules file was stale: `check` was renamed to `test` when linting was split out into its own target. The fix is to change the line in `AGENTS.md` to `make test` in the same commit that renamed it, so the next agent does not fail the same way.
+:: verify
+grep -n test ~/proj/Makefile
+:: file /home/nate/proj/AGENTS.md
+# AGENTS.md
+Static site generator in Python.
+Build: make build
+Test: make check
+Never edit files in dist/ by hand.
+:: file /home/nate/proj/Makefile
+build:
+	python3 build.py
+
+lint:
+	python3 -m flake8 src
+
+test:
+	python3 -m pytest -q

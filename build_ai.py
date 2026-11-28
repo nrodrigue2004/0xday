@@ -26,6 +26,7 @@ CHAPTERS = [
     ("ai-for-attackers", "AI for attackers", "Phishing, deepfakes, recon, and what to change in your defenses"),
     ("attacking-ai", "attacking AI", "Prompt injection, poisoning, leaks, agents. Lab: trace a hijacked assistant"),
     ("ai-future", "the future", "Trends, scenarios and signposts, labeled as opinion"),
+    ("ai-coding", "coding with AI", "Terminal agents, rules files, skills, harnesses, MCP and local models. Lab: fix a stale rules file"),
     ("ai-use-it-well", "using it well", "As a learner and on the job: prompts, verification, data handling"),
 ]
 
