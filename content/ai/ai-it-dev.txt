@@ -1,0 +1,111 @@
+tagline: AI in IT operations and the software lifecycle beyond writing code: help desk, scripting, runbooks, testing, code review, docs, incidents, and the supply-chain traps. Lab: spot the package an AI invented.
+:: simple
+[Coding with AI](ai-coding.html) covers the agent and the editor. This chapter covers the **rest of the job**: the work around the code, and the IT side, where AI mostly writes, summarizes and drafts and a person still owns the result.
+
+### IT and sysadmin
+- **Help desk:** classify tickets, suggest the knowledge-base article, draft the reply. A human sends it.
+- **Scripts:** a model writes a first PowerShell or Bash script for a repeated chore. You read every line before it touches a real machine.
+- **Troubleshooting:** paste an error and the relevant config, get a ranked list of causes and the command to test each one.
+- **Documentation:** turn what you did into a runbook while it is still fresh.
+
+### Software lifecycle
+- **Tests:** generate test cases, edge cases and fixtures.
+- **Code review:** a second pair of eyes that never gets tired, as a first pass before a human.
+- **Docs and commit messages:** summarize a diff, draft a README, keep a changelog.
+- **Incidents:** summarize logs and traces, draft the postmortem.
+
+> The recurring risk is the same in every item: a plausible result that nobody checked. Pick the check *before* you ask.
+:: mid
+### IT operations
+- **Ticket triage.** Classify by category and urgency, extract the affected user and system, link similar past tickets. Measure it: sample 30 tickets a week and compare its label with a human's.
+- **Scripting.** Ask for the script **and** a dry-run mode (`-WhatIf` in PowerShell, `--dry-run`, `set -n`). Test on a throwaway VM. Check for destructive commands, hard-coded credentials and missing quoting. See the shell and PowerShell [cheat sheets](../man.html).
+- **Troubleshooting.** Give it the symptom, what changed, the exact error text and the OS and version. Ask for the cheapest test first. Ask it what evidence would **rule out** each cause.
+- **Infrastructure as code.** Models draft Terraform, Ansible and Dockerfiles well. Always run a plan or `--check` first, and run a scanner (tfsec, Checkov, Trivy) for the permissions they love to over-grant.
+- **Runbooks.** Feed it your commands and notes, get a clean procedure, then **run it** on a test machine. A runbook nobody executed is fiction.
+- **Data handling.** Do not paste customer data, secrets, private keys or internal hostnames into tools your company has not approved. Redact first, or use a local model.
+
+### Software workflows
+- **Tests.** Ask for tests *before* the change (the spec as tests), or for edge cases you did not think of. Warning: models write tests that **pass** and test little. Check with **mutation testing** (break the code on purpose and see whether tests fail) or just delete a line and rerun.
+- **Review.** Use AI as a first-pass reviewer for bugs, missing error handling, and style. Humans review design, security and whether the change is the right one. Never merge on "the AI approved".
+- **Documentation.** Good at API reference, README drafts and "explain this module". Check examples by running them.
+- **Debugging.** Give the failing test, the stack trace and the smallest relevant code. Ask for hypotheses, not a rewrite.
+- **Migrations and refactors.** Strong at mechanical, repeated edits across many files, if you have good tests to catch the one it broke.
+- **Commits and PRs.** Let it draft the description from the diff. You verify that the description matches the diff.
+
+### Incident response and on-call
+- During an incident: summarize the last hour of alerts, list the recent deploys, draft status updates. Do **not** let a model run commands in production without review.
+- After: ask for a timeline and a draft postmortem from the chat log and metrics, then edit. Keep the human parts: what we learned and what we will change.
+:: complex
+### What the data says about AI in delivery
+- **Adoption is nearly universal.** Google's DORA 2025 report found about 90% of software professionals using AI, 14 points above the year before, and a "trust paradox": use is high while many (about 30%) trust it only a little or not at all.
+- **It amplifies the system around it.** The DORA findings read as: AI makes strong teams with good tests, small changes and fast feedback faster, and makes weak processes fail faster. More code per day is a cost if review, testing and deploys do not keep up.
+- **Experts may not speed up on familiar code.** METR's 2025 randomized trial of experienced open-source developers measured a slowdown, and its 2026 update was less clear. The honest summary: gains are task-dependent, so measure your own team.
+
+### Supply-chain and security traps
+- **Hallucinated packages ("slopsquatting").** A USENIX Security 2025 study of 16 models and 576,000 code samples found at least 5.2% of the packages suggested by commercial models and 21.7% by open-source models did not exist. Attackers can register those names. If you install what the model said, you run their code. Check every new dependency: does it exist, how old is it, who maintains it, how many users?
+- **Insecure code.** An early study of GitHub Copilot (Pearce et al., 2021) found about 40% of generated programs in security-relevant scenarios were vulnerable. Newer models are better, but test with SAST, secret scanning and dependency checks anyway.
+- **Secrets and data.** Agents read your environment. Keep production credentials out of reach, and use read-only roles.
+- **Prompt injection through code and docs.** A README, issue or web page an agent reads can hold instructions. Keep human approval on commands, network calls and anything that publishes.
+- **License and provenance.** Know your company's policy on generated code, and keep a record of what was generated.
+
+### A pipeline that makes AI safe to use
+1. Pre-commit: formatter, linter, secret scan.
+2. CI: tests, type check, SAST, dependency scan with an allow-list of registries.
+3. PR: AI first-pass review plus a human who owns the merge.
+4. Deploy: staged rollout, feature flags, automatic rollback.
+5. Observe: dashboards and alerts that tell you when something generated is wrong in production.
+The rule: **the pipeline is what you trust, not the author**, whether the author is human or a model.
+
+### Make it a habit, then a portfolio
+Keep a log of where AI saved time and where it wasted it. Pick one workflow each month (tests, reviews, runbooks) and measure before and after. A short write-up with numbers and failures beats a claim of "proficient with AI tools" on a résumé. See [using it well](ai-use-it-well.html) and [coding with AI](ai-coding.html).
+:: ref
+### dependency checks
+pip index versions NAME | does the package exist, which versions
+pip download NAME --no-deps | fetch without installing
+npm view NAME time.created maintainers dist.tarball | age, owners, files
+pip-audit | known-vulnerable Python dependencies
+npm audit | known-vulnerable npm dependencies
+### dry runs
+terraform plan | preview infrastructure changes
+ansible-playbook --check | simulate a run
+Set-Item -WhatIf | PowerShell: show what would happen
+rsync -n | rsync dry run
+### scanners
+gitleaks detect | find secrets in a repo
+semgrep scan | pattern-based static analysis
+trivy fs . | vulnerabilities and misconfigurations in a project
+mutmut run | mutation testing for Python
+:: lab
+style: shell
+host: devbox
+user: nate
+cwd: /home/nate/proj
+:: brief
+You asked an assistant to add JWT login to a small Flask app. It added six packages to `~/proj/requirements.txt`. Before anyone runs `pip install`, you looked each one up in the registry and saved the results as `~/proj/registry_check.csv` with columns `name,exists,first_release,downloads_month`.
+
+One package is a **supply-chain trap**: it exists, but it was registered only days ago and almost nobody uses it, which fits a name an attacker registered after seeing models invent it. Another name does not exist at all (annoying, but not dangerous). Submit the name of the **trap**.
+:: answer
+fastjson-utils-ng
+:: hint
+`cat ~/proj/registry_check.csv`. Ignore the rows where `exists` is `no`.
+:: hint
+Filter for existing packages with tiny download counts: `awk -F, '$2=="yes" && $4<100' ~/proj/registry_check.csv`.
+:: solution
+`fastjson-utils-ng` exists, first released on 2026-11-24 (four days before the review), with only 31 downloads a month. The long-lived packages (flask, pyjwt, cryptography, requests) have millions. `pytest-autofixture-gen` does not exist, so `pip install` would fail, which is safe. A name that exists *because someone registered it after models started suggesting it* is the dangerous case. Remove it, ask the assistant to use the maintained PyJWT instead, and add a CI check that rejects new dependencies younger than a set age or below a download floor, plus a human look at any new package.
+:: verify
+awk -F, '$2=="yes" && $4<100' ~/proj/registry_check.csv
+:: file /home/nate/proj/requirements.txt
+flask==3.0.3
+pyjwt==2.8.0
+cryptography==42.0.5
+requests==2.32.3
+fastjson-utils-ng==0.1.0
+pytest-autofixture-gen==0.2.1
+:: file /home/nate/proj/registry_check.csv
+name,exists,first_release,downloads_month
+flask,yes,2010-04-06,60000000
+pyjwt,yes,2011-07-09,90000000
+cryptography,yes,2013-08-22,120000000
+requests,yes,2011-02-13,250000000
+fastjson-utils-ng,yes,2026-11-24,31
+pytest-autofixture-gen,no,,0

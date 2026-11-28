@@ -1,0 +1,116 @@
+tagline: AI across the security job: detection engineering, threat intel, malware analysis, vulnerability research and pentest help, incident response, and how attackers use it. Lab: test an AI-written detection rule against real events.
+:: simple
+The earlier chapters cover the basics: [AI for defense](ai-for-defense.html) is the SOC triage view and [AI for attackers](ai-for-attackers.html) is the threat view. This chapter follows AI through the **whole security job**, one role at a time, with real cases and one rule that holds everywhere:
+
+> AI drafts. Evidence decides. Anything that detects, blocks or reports gets tested against data before you rely on it.
+
+### Where it helps most today
+- **Detection engineering:** turn a description of attacker behavior into a first draft of a rule (Sigma, KQL, Splunk SPL, YARA).
+- **Threat intel:** summarize long reports, extract indicators and techniques, map them to MITRE ATT&CK.
+- **Malware analysis and reverse engineering:** explain a decompiled function, deobfuscate a script, suggest names for things.
+- **Vulnerability research:** read code and spot suspicious patterns, write a proof-of-concept for a bug you already confirmed.
+- **Incident response:** build a timeline from messy logs, draft the report, write the customer notice.
+- **GRC:** fill questionnaires, map controls, summarize policy gaps.
+
+### What attackers get from it
+Better phishing text in any language, voice and video fakes, faster recon and scripting. The shift is **cost and scale**, not new magic. A short list of real cases is in the next section.
+:: mid
+### Detection engineering with AI
+A model is a fast first-draft machine for rules. The workflow that works:
+1. Describe the behavior in plain words: "PowerShell launched with an encoded command by a non-admin user".
+2. Ask for the rule in your SIEM's format **and** a list of the variants it should catch.
+3. Run it on a day of normal logs: count hits. A rule that fires 4,000 times is noise.
+4. Run it on a known-bad sample you control (a lab VM, an Atomic Red Team test). Does it fire?
+5. Read the logic. Check the **evasion variants**: case, abbreviated flags, different binary names, different paths.
+6. Add a note explaining what it does not cover. Ship with an owner and a review date.
+The lab at the end of this chapter is step 5: the AI's rule misses variants a real attacker would use.
+
+### Threat intel
+Models are good at reading a 30-page report and giving you the techniques, tools and indicators as a table. They are bad at knowing which of those apply to *you*, and they invent details when the source is thin. Always ask for a quote or page number for each item, and check indicators in a real feed before blocking anything.
+
+### Malware analysis and reverse engineering
+Useful for: explaining what a block of decompiled code or a deobfuscated script appears to do, proposing function and variable names, spotting known crypto constants. Risky for: trusting the explanation as fact. Confirm in a sandbox or debugger. And never paste samples into a public chatbot if the sample or its victim data is confidential. Use an approved tool or a local model.
+
+### Vulnerability research and pentesting
+- **Google's Big Sleep** (Project Zero and DeepMind) reported an exploitable stack buffer underflow in SQLite in late 2024, found before an official release, in a case where ordinary fuzzing had not found it.
+- **DARPA's AI Cyber Challenge** finals (August 2025) had automated systems find about 86% of the synthetic vulnerabilities planted in the test projects and patch about 68%, at roughly $152 average cost per competition task. Teams also found 18 previously unknown real bugs along the way. Team Atlanta won.
+- These are results on **specific benchmarks** with funding behind them. They show a direction, not that a chatbot can replace an engagement.
+For you as a tester: use AI to write recon scripts, parse tool output, draft reports and explain unfamiliar protocols, on targets you are **authorized** to test. It does not remove the need to understand what you are doing, and it can be confidently wrong about exploit details.
+
+### Incident response
+Good: timelines, summaries, translating between teams, drafting comms. Dangerous: anything that changes a system without a human reviewing the exact command. Keep the evidence trail: what you pasted, what it said, what you did with it.
+
+### What attackers do with it, with cases
+- **Deepfake fraud.** In early 2024 an employee at the engineering firm Arup's Hong Kong office joined a video call full of faked colleagues, including the CFO, and made 15 transfers worth about $25.6 million. No system was hacked. Process (a callback on a known number, a second approver) was what was missing.
+- **Agentic intrusion.** In November 2025 Anthropic published a report on a state-linked campaign that used an AI coding agent to do an estimated **80-90%** of the work against roughly thirty targets, with humans making only a handful of decisions per campaign. The same report notes the model sometimes hallucinated, claiming results that were public information or credentials that did not work. Success was limited to a small number of targets.
+- **Cost of the other side.** IBM's 2025 *Cost of a Data Breach* report found organizations using AI and automation extensively in security saved about $1.9 million per breach and shortened the lifecycle by about 80 days on average, while high "shadow AI" use (unapproved tools) added about $670,000. Among organizations with AI-related breaches, 97% lacked proper AI access controls.
+:: complex
+### A review checklist for any AI-written security artifact
+- **Coverage:** list the variants of the behavior (flags, case, paths, aliases, encodings). Which does it catch?
+- **Noise:** how many hits on a normal week? Who will triage them?
+- **Fail-open or closed?** What happens when the rule errors or the field is missing?
+- **Data:** was a real indicator, hostname or customer detail pasted into a third-party tool?
+- **Attribution:** does the output quote the source it used? Check at least one.
+- **Reproducibility:** save the prompt, the model name, the date and the test results next to the rule.
+
+### Defending the AI itself
+When your SOC uses an agent that reads email bodies, alerts and web pages, those are **attacker-controlled inputs**. Give the agent the least privilege it needs, no standing credentials, a human gate for state-changing actions, and a log of every tool call. See [attacking AI](attacking-ai.html) and [prompts: security](pe-security.html).
+
+### Defending against AI-enabled attackers
+- **Verify out of band** for money, credentials and access changes, so a perfect voice or video does not matter.
+- **Phishing-resistant authentication** (FIDO2 passkeys) removes the value of a perfect lure.
+- **Shorter patch windows** for internet-facing systems, since exploit development is getting cheaper.
+- **Detection of behavior** over detection of text: stop relying on spotting bad grammar.
+- **Training that matches the new reality:** no more "look for typos". Teach process and verification.
+
+### A learning path that uses the tools
+Write a rule by hand, then ask a model for one and diff them. Run both against the same logs. Keep a notebook of where the model was wrong. That notebook is both your study aid and a good interview story. See [prompts: reasoning and testing](pe-reasoning.html) for the eval-set habit.
+
+### Limits of what I can tell you
+The attacker side is reported by the vendors who see it, and incentives differ: vendors may stress threats they sell protection against. Read primary reports, note the sample size, and treat counts like "80-90%" as the author's estimate. Threat reports on the [reading list](news.html) are the way to stay current.
+:: ref
+### rule-writing helpers
+grep -E 'a|b' file | test an alternation, the base of a quick detection
+grep -iE '-(e|ec|enc|encodedcommand) ' file | match every legal spelling of the flag, any case
+grep -c PATTERN file | count hits, the noise check
+grep -v PATTERN file | everything the rule did not match
+sort | uniq -c | sort -nr | rank by frequency
+### mapping
+T1059.001 | ATT&CK: Command and Scripting Interpreter, PowerShell
+T1566 | ATT&CK: Phishing
+T1204 | ATT&CK: User Execution
+Sigma | vendor-neutral rule format that converts to many SIEM languages
+YARA | pattern rules for files and memory
+Atomic Red Team | small safe tests of ATT&CK techniques for checking rules
+:: lab
+style: shell
+host: soc-workstation
+user: analyst
+cwd: /home/analyst
+:: brief
+An AI assistant drafted a detection for encoded PowerShell. Its rule is in `~/rules/ai_rule.txt` and Windows process events are in `~/rules/proc.log`.
+
+Run the rule's pattern with `grep -E` on the log and compare it with every event that really contains an encoded command (PowerShell accepts `-e`, `-ec`, `-enc` and `-EncodedCommand`, in any case). **How many encoded-command events does the AI's rule miss?** Submit the number.
+:: answer
+3
+:: hint
+`cat ~/rules/ai_rule.txt` shows the pattern. Use it as `grep -E 'PATTERN' ~/rules/proc.log` and count the lines.
+:: hint
+For the real count, match every spelling: `grep -iE ' -(e|ec|enc|encodedcommand) ' ~/rules/proc.log`.
+:: hint
+Compare the two counts. Also ask which hosts are in one list and not the other.
+:: solution
+The rule requires the lowercase flag `-enc` after `powershell.exe`, so it catches two events (WS-014 and WS-047). The log has five encoded-command events. The misses: **WS-022** uses `-EncodedCommand` (capital letters), **WS-031** runs `pwsh.exe` with `-e` (different binary and flag) and **WS-052** uses `-ec`. All three are legal and common. An attacker only needs one of them. The benign `-ep bypass` backup script is rightly ignored. Fix: match the binary name loosely, match any legal flag spelling, ignore case, then test again on a normal day of logs for false positives. The lesson: an AI-written rule reflects the most common phrasing it has seen, and evasions live in the rest.
+:: verify
+grep -iE ' -(e|ec|enc|encodedcommand) ' ~/rules/proc.log
+:: file /home/analyst/rules/ai_rule.txt
+# drafted by assistant, prompt: "detect encoded PowerShell"
+powershell.exe .*-enc 
+:: file /home/analyst/rules/proc.log
+2026-11-20 09:01:12 WS-014 powershell.exe -NoProfile -enc SQBFAFgAIAAoAG4AZQB3AA==
+2026-11-20 09:07:40 WS-022 powershell.exe -NoP -EncodedCommand VwByAGkAdABlAC0ASABvAHMAdAAgAGgAaQA=
+2026-11-20 09:11:03 WS-040 powershell.exe -ep bypass -File C:\scripts\backup.ps1
+2026-11-20 09:15:55 WS-031 pwsh.exe -e VwByAGkAdABlAC0ASABvAHMAdAAgAHQAZQBzAHQA
+2026-11-20 09:22:18 WS-047 powershell.exe -nop -w hidden -enc UwB0AGEAcgB0AC0AUwBsAGUAZQBwAA==
+2026-11-20 09:30:02 WS-052 powershell.exe -ec RwBlAHQALQBQAHIAbwBjAGUAcwBzAA==
+2026-11-20 09:41:29 WS-009 cmd.exe /c ipconfig /all
