@@ -1,0 +1,158 @@
+tagline: The scikit-learn workflow end to end: features, splits, pipelines, cross-validation, clustering, anomaly detection and the mistakes that fake good results. Lab: find the feature that leaks the answer.
+:: simple
+The earlier ML chapters explained the ideas. This one is the daily workflow, using **scikit-learn**, the standard Python library for classical machine learning. Almost every project is the same six steps:
+1. **Frame the question.** What is one row? What is the label? "Is this login malicious?" has one row per login and a yes/no label.
+2. **Build features.** Turn each row into numbers: failed logins in the last hour, bytes sent, hour of day, whether the country is new.
+3. **Split the data** into a training set and a test set *before* you look at anything else. The test set is a sealed envelope.
+4. **Fit** a model on the training set. In scikit-learn that is one line: `model.fit(X_train, y_train)`.
+5. **Evaluate** on the test set with the metrics from [evaluating models](ml-evaluation.html).
+6. **Compare to a dumb baseline.** If "always say benign" scores the same, your model learned nothing.
+
+Two families of learning show up constantly:
+- **Supervised**: you have labels. The model learns to predict them (spam or not, malware family, house price).
+- **Unsupervised**: no labels. The model finds structure on its own: groups of similar rows (**clustering**) or rows that look unlike the rest (**anomaly detection**).
+
+> The model is the easy part. Most of the work, and most of the mistakes, are in the features and the split.
+:: mid
+### The smallest complete example
+```code
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report
+
+df = pd.read_csv("logins.csv")
+X = df.drop(columns="label")
+y = df["label"]
+
+X_tr, X_te, y_tr, y_te = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42)
+
+model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced"))
+model.fit(X_tr, y_tr)
+print(classification_report(y_te, model.predict(X_te)))
+```
+Things worth noticing: `stratify=y` keeps the same share of attacks in both splits, `random_state` makes the split repeatable, and the **pipeline** bundles the scaler with the model so the scaler is fitted on training data only. Scaling the whole dataset first and splitting afterwards is a classic leak.
+
+### Baselines first
+```code
+from sklearn.dummy import DummyClassifier
+base = DummyClassifier(strategy="most_frequent").fit(X_tr, y_tr)
+print(base.score(X_te, y_te))
+```
+If the baseline gets 99 percent because attacks are 1 percent of the data, accuracy is the wrong metric. Look at precision and recall.
+
+### Cross-validation
+One split can be lucky. **k-fold cross-validation** trains k times, each time holding out a different fifth (for k=5), and gives you a mean and a spread.
+```code
+from sklearn.model_selection import cross_val_score
+scores = cross_val_score(model, X, y, cv=5, scoring="f1")
+print(scores.mean(), scores.std())
+```
+A large spread means the result depends on which rows you happened to hold out.
+
+### Features are most of the job
+| Raw data | Features you might build |
+| --- | --- |
+| Login logs | failures in last hour, distinct IPs per user, impossible-travel flag, hour of day |
+| Network flows | bytes in/out, packet count, mean packet size, mean gap between packets, duration |
+| Strings (URLs, filenames) | length, digit ratio, entropy, count of special characters |
+| Text (emails) | word counts (`CountVectorizer`), TF-IDF weights |
+| Categories (protocol, country) | one-hot encoding (`OneHotEncoder`), never 1, 2, 3 |
+
+The network-flow row matters later: [LLM traffic side channels](llm-side-channels.html) is exactly this table applied to encrypted traffic.
+
+### Unsupervised: clustering, PCA, anomalies
+```code
+from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.ensemble import IsolationForest
+
+groups = KMeans(n_clusters=4, n_init="auto", random_state=0).fit_predict(X_scaled)
+X2 = PCA(n_components=2).fit_transform(X_scaled)      # squash to 2 dimensions to plot
+odd = IsolationForest(contamination=0.01, random_state=0).fit_predict(X_scaled)  # -1 = anomaly
+```
+- **K-means** needs you to choose k and assumes round, similar-sized groups. It always returns clusters, even when there are none.
+- **PCA** rotates the data onto the directions with the most spread. Useful for plotting and for removing redundant features.
+- **Isolation forest** isolates rows with few random cuts; weird rows are isolated quickly. "Anomalous" means rare, not malicious: a new backup job is an anomaly too.
+
+### Saving a model, and the pickle trap
+`joblib.dump(model, "m.joblib")` saves it and `joblib.load` restores it. Both use **pickle**, and loading a pickle can run arbitrary code. Only load model files you made or from a source you trust, which is the same supply-chain rule as any downloaded binary. Safer interchange formats exist (ONNX, safetensors for weights).
+:: complex
+### Imbalance
+When attacks are 0.1 percent of rows, accuracy lies. Options, roughly in order of how often they are the right call: use the right metric (precision-recall, not accuracy), set `class_weight="balanced"`, tune the **decision threshold** instead of using 0.5, collect more positives, and only then try resampling. Resample **inside** the training folds only (the `imblearn` pipeline does this), never before splitting, or copies of one row land on both sides of the split.
+
+### Leakage, the way results become fiction
+A model that scores 99.9 percent on an honest-looking problem is leaking until proven otherwise. Common sources:
+- A feature that is the answer in disguise (`analyst_verdict`, `blocked`, `ticket_closed_as`) or that only exists after the event.
+- Preprocessing (scaling, imputing, feature selection, PCA) fitted on all data before the split.
+- Near-duplicates across the split: same malware family, same user, same campaign. Use `GroupKFold` with the family or user as the group.
+- Random splits on time-ordered data. Use `TimeSeriesSplit` or a date cutoff: train on the past, test on the future.
+- Tuning against the test set until it looks good. Keep a final **holdout** you score exactly once.
+
+### Tuning without fooling yourself
+```code
+from sklearn.model_selection import GridSearchCV
+from sklearn.ensemble import RandomForestClassifier
+search = GridSearchCV(RandomForestClassifier(random_state=0),
+                      {"n_estimators": [100, 300], "max_depth": [None, 8, 16]},
+                      cv=5, scoring="average_precision")
+search.fit(X_tr, y_tr)          # test set stays sealed
+print(search.best_params_, search.best_score_)
+```
+Report the cross-validated score and the single holdout score separately. If they disagree a lot, suspect leakage or drift.
+
+### Looking inside a model
+- `permutation_importance` shuffles one feature at a time and measures the damage. It works on any model and is more honest than a tree's built-in importances, which favor high-cardinality features.
+- Read the **errors** by hand: print the 20 worst false negatives. Patterns there are your next features.
+- `CalibratedClassifierCV` fixes models whose "0.9" does not mean 90 percent, which matters when thresholds drive alerts.
+
+### Reproducibility habits
+Pin library versions (`pip freeze > requirements.txt`), set every `random_state`, log the data version or hash, the feature list, the split method and the metrics for each run, and keep a short model card. This is the habit that separates a notebook from an experiment, and it carries straight into the [research path](ai-path.html).
+:: lab
+style: shell
+host: soc-ml
+user: analyst
+cwd: /home/analyst
+:: brief
+A teammate's login-risk model scores a suspiciously perfect 100 percent on the test set. The training script is `~/ml/train.py` and the data is `~/ml/features.csv`. One column is not a real feature: it is the label in disguise, something a human fills in only after investigating.
+
+Which column leaks the answer? Answer with the column name.
+:: answer
+analyst_verdict
+:: hint
+Look at the header with `head -1 ~/ml/features.csv`, and at `~/ml/train.py` to see which column is the label.
+:: hint
+A leaking column matches the label on every row. Print the last two columns together: `awk -F, '{print $5, $6}' ~/ml/features.csv`.
+:: solution
+`analyst_verdict` equals `label` in every row, because analysts set it after reviewing the alert. In production that value does not exist when the model has to decide, so the 100 percent score is fiction. Drop the column, re-run, and expect a much lower and more honest score. The other columns are real signals known at login time.
+:: verify
+awk -F, '{print $5, $6}' ~/ml/features.csv
+:: file /home/analyst/ml/train.py
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+
+df = pd.read_csv("features.csv")
+X = df.drop(columns="label")
+y = df["label"]
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=1)
+
+model = RandomForestClassifier(random_state=1).fit(X_tr, y_tr)
+print("test accuracy:", model.score(X_te, y_te))   # prints 1.0
+:: file /home/analyst/ml/features.csv
+failed_logins,bytes_out_mb,hour,new_country,analyst_verdict,label
+0,12,9,0,benign,benign
+1,3,14,0,benign,benign
+7,240,3,1,malicious,malicious
+0,8,11,0,benign,benign
+2,15,16,0,benign,benign
+9,310,2,1,malicious,malicious
+1,5,10,1,benign,benign
+5,95,4,1,malicious,malicious
+0,20,13,0,benign,benign
+3,180,23,0,malicious,malicious
+0,6,15,0,benign,benign
+4,40,1,1,benign,benign

@@ -235,6 +235,71 @@ Q: Which is a data leakage example?
 ? Ask of every feature: will I know this at prediction time?
 
 ## 5
+Q: Why is a scikit-learn Pipeline safer than scaling the whole dataset first and then splitting?
+* The scaler is fitted on the training data only, so nothing from the test set leaks in
+- It makes the model train faster
+- It removes the need for a test set
+- It picks the best model automatically
+? Preprocessing fitted on all rows lets test-set information shape the training, which inflates scores.
+
+Q: A model scores 100 percent on the test set. What should you suspect first?
+* Leakage, such as a column that is the label in disguise
+- That the model is perfect
+- That the learning rate is too low
+- That you need more features
+? A near-perfect score on a real security problem almost always means a leak or duplicate rows across the split.
+
+Q: What does an isolation forest flag?
+* Rows that are rare or unlike the rest, which is not the same as malicious
+- Rows that are certainly malware
+- Rows with missing values
+- Rows that belong to the largest cluster
+? Anomaly means unusual. A new backup job is an anomaly too, so a human still has to judge it.
+
+Q: Why is loading a model file you downloaded a security risk?
+* Joblib and pickle files can run arbitrary code when loaded
+- Model files always contain malware
+- Loading is slow and can time out
+- It overwrites your training data
+? Treat model files like any downloaded binary: trust the source, or use formats such as safetensors that hold weights only.
+
+## 6
+Q: Why can an observer learn about a streamed chatbot reply without decrypting it?
+* Each streamed piece produces an encrypted record whose size and timing still reflect the text
+- TLS is broken for chat traffic
+- The observer reads the server's memory
+- The chatbot sends the plaintext in headers
+? Encryption hides content, not length or timing. That leftover is the side channel.
+
+Q: Which defense does NOT change record sizes or timing?
+* Using a VPN
+- Random padding on each chunk
+- Batching several tokens per record
+- Returning the whole reply at once
+? A VPN hides addresses but still carries one record per chunk, so the pattern remains.
+
+Q: In this chapter's lab, packet sizes of 63, 62, 69 with a 60-byte overhead mean which token lengths?
+* 3, 2 and 9
+- 63, 62 and 69
+- 123, 122 and 129
+- 6, 6 and 6
+? Token length is the packet size minus the constant overhead.
+
+Q: What is the rule for practicing traffic analysis in this section?
+* Only on your own traffic, on your own network, with your own accounts
+- On any public Wi-Fi you can reach
+- On a classmate's laptop with permission assumed
+- Only on traffic you are sure is unencrypted
+? Capturing other people's traffic is illegal in most places and is not the point of the lab.
+
+Q: A side-channel classifier has 99 percent recall and a 1 percent false positive rate. Why can most of its alerts still be wrong?
+* When the topic is rare, false alarms from the huge benign majority outnumber true hits
+- Recall and false positive rate are the same thing
+- A classifier cannot have both numbers
+- Alerts are always right when recall is high
+? This is the base-rate trap from the evaluation chapter.
+
+## 7
 Q: In the ML playground, what happens when you train logistic regression on the rings dataset?
 * It stays poor, because a straight line cannot separate the rings
 - It reaches 100 percent

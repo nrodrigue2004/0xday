@@ -1,0 +1,134 @@
+tagline: How an observer can learn about a streaming chatbot conversation from the size and timing of encrypted packets, how researchers measured it, and how providers defend. Defensive and academic. Lab: read token lengths off a capture of your own traffic.
+:: simple
+Encryption hides **what** you send. It does not hide **that** you sent something, **how much**, or **when**. Those leftovers are called a **side channel**: information that leaks through the shape of a system instead of through its content.
+
+A chatbot makes this easy to see. Most assistants **stream** their answer: instead of waiting until the whole reply is ready, the server sends it a few characters at a time, so the text appears as it is written. Each piece goes out as its own small encrypted packet. An observer on the path, such as the Wi-Fi owner, an ISP or a network admin, cannot read the packets. But they can see two things for every one:
+- **Size**: roughly how long that piece of text was.
+- **Timing**: how long after the previous piece it arrived.
+
+A string of sizes and gaps is a **fingerprint** of the reply, and the reply depends on what you asked. Researchers have shown that this is enough to learn something real about the conversation, in the best published cases the **topic** of a prompt or part of its wording, without breaking the encryption at all.
+
+This chapter is the defender's view: why it happens, how the research is done, what the real limits are, and what fixes work. The lab is on a capture of your own traffic, which is the only place to practice this.
+
+> Rule of this chapter: measure your own traffic, on your own network, with your own accounts. Watching other people's traffic is illegal in most places and not what this is for.
+:: mid
+### Why streaming leaks
+TLS protects data in **records**. With the common modern ciphers (AES-GCM and ChaCha20-Poly1305) a record is the same length as the plaintext plus a fixed overhead, because these ciphers do not pad. A server that streams one token per record therefore produces a ciphertext whose length is `overhead + token length`. Subtract the overhead and you have the length of every token, in order.
+
+```code
+plaintext token   " password"   ->  9 bytes
+TLS record        9 + ~22 overhead
+TCP/IP headers    + 40..60
+observer sees     one packet of about 70 to 90 bytes
+```
+The exact overhead depends on the protocol (HTTP/2 or HTTP/3 framing, server-sent events formatting) and is **constant**, so it can be measured on your own traffic and subtracted. TLS 1.3 allows padding but servers rarely use it by default.
+
+### Two signals
+| Signal | What carries it | What it can reveal |
+| --- | --- | --- |
+| **Packet sizes** | one record per token or chunk | the sequence of token lengths of the reply, so its shape and length |
+| **Inter-packet timing** | gaps between chunks | model speed, pauses at punctuation and paragraphs, and with some serving optimizations (caching, speculative decoding) which tokens were cheap to produce |
+
+Different replies have different token-length sequences and different rhythms. The reply depends on the prompt. That chain is the whole attack surface.
+
+### The related work (all real, all worth reading)
+- **Token-length side channel.** Weiss, Ayzenshteyn, Amit and Mirsky, *What Was Your Prompt? A Remote Keylogging Attack on AI Assistants*, USENIX Security 2024 ([paper](https://www.usenix.org/conference/usenixsecurity24/presentation/weiss), [arXiv 2403.09751](https://arxiv.org/abs/2403.09751)). Showed that the sequence of token lengths recovered from encrypted streaming traffic can be turned back into plausible text by a second model. Several assistants were affected.
+- **Cloudflare's response.** [Mitigating a token-length side-channel attack in our AI products](https://blog.cloudflare.com/ai-side-channel-attack-mitigated) (2024): add random padding so record sizes stop tracking token lengths.
+- **Timing, not just size.** Carlini and Nasr, *Remote Timing Attacks on Efficient Language Model Inference* ([arXiv 2410.17175](https://arxiv.org/abs/2410.17175)). Efficiency tricks such as caching and speculative decoding make response time depend on the content, which an observer can use.
+- **Topic inference from size and timing.** Microsoft's *Whisper Leak* ([blog](https://www.microsoft.com/en-us/security/blog/2025/11/07/whisper-leak-a-novel-side-channel-cyberattack-on-remote-language-models/), [arXiv 2511.03675](https://arxiv.org/abs/2511.03675), Nov 2025) trained classifiers on packet sizes and timings to tell whether a prompt was about a chosen sensitive topic, and tested mitigations. Several providers changed their streaming as a result.
+- **The older idea.** This is traffic analysis, with a long history: Song, Wagner and Tian, *Timing Analysis of Keystrokes and Timing Attacks on SSH* (USENIX Security 2001); Chen, Wang, Wang and Zhang, *Side-Channel Leaks in Web Applications* (IEEE S&P 2010); Wright et al., *Spot Me if You Can: Uncovering Spoken Phrases in Encrypted VoIP Conversations* (IEEE S&P 2008). Variable-bit-rate audio leaked phrases the same way token streams leak sentences.
+
+Read the abstracts before the details. Each paper states its own threat model and accuracy numbers, and those numbers apply to that setup, not to everything.
+
+### The method, at lab level
+This is the standard shape of a traffic-analysis experiment, and it is just the supervised-learning workflow from [scikit-learn](ml-sklearn.html):
+1. **Define the question.** For example: which of these 5 topics was the prompt about? Keep it narrow and measurable.
+2. **Generate labeled traffic on your own account.** Send many prompts per topic through a streaming client on your own machine, and record the label for each.
+3. **Capture.** Wireshark or `tshark` on your own interface. Filter to the provider's connection and keep only the server-to-client direction.
+4. **Extract per-packet fields:** time, packet length, TLS record length.
+```code
+tshark -r chat.pcapng -Y "tls.record.content_type == 23 && ip.src == <server>" \
+  -T fields -e frame.time_relative -e frame.len -e tls.record.length -E separator=,
+```
+5. **Turn each conversation into features:** the list of sizes, the gaps, and summaries (count, mean, max, a histogram of sizes, a histogram of gaps). Pad or truncate to a fixed length.
+6. **Train and evaluate honestly:** split by session so one conversation never lands in both sets, compare to a majority-class baseline, and read precision and recall, not accuracy ([evaluating models](ml-evaluation.html)).
+
+Everything in step 6 is where such studies succeed or quietly fail. Tools like Wireshark show you the packets; the science is in the split and the baseline.
+
+### Reading the result honestly
+- The observer needs to know **which provider and client** the victim uses, and to have collected training data from a similar setup.
+- What leaks is usually **a topic or a shape**, not a transcript. Different words can have identical lengths.
+- Accuracy against a few topics is not accuracy against everything people ask. With a realistic **base rate**, most alerts from such a classifier would be false ones ([the base-rate trap](ml-evaluation.html)).
+- Real-world noise (other tabs, VPN framing, retransmissions, network jitter) lowers accuracy compared with a clean lab.
+:: complex
+### Threat model, stated properly
+- **Who:** a passive observer on the path (shared Wi-Fi, ISP, enterprise network, a compromised router). Not the provider, who sees the plaintext anyway, and not someone who can break TLS.
+- **What they hold:** captures of the victim's traffic, plus the ability to generate their own labeled traffic to the same service.
+- **What they want:** topic, language, length, sometimes partial text.
+- **What they cannot do:** decrypt anything. This is a leak of metadata that the protocol never promised to hide.
+
+A VPN does **not** fix it, since it hides addresses and adds its own framing but still carries one record per chunk. Tor adds more noise and delay, which hurts the attacker, but is not a documented fix.
+
+### Mitigations and their costs
+| Defense | How it works | Cost and limits |
+| --- | --- | --- |
+| **Random padding** | add a random-length filler field to every streamed chunk so the record length no longer tracks token length | extra bandwidth, small; weaker against timing; the main mitigation providers shipped |
+| **Fixed-size buckets** | round every record up to a multiple of N bytes | simple; leaks less but still leaks, since bucket changes mark real length changes |
+| **Token batching** | send several tokens per record, or flush on a fixed schedule | hides per-token lengths; adds a little latency; coarse timing remains |
+| **Fixed-rate emission** | emit a record every N ms, real or dummy | removes most timing signal; wastes bandwidth and adds latency |
+| **Non-streaming mode** | return the whole reply at once | only total size and delay leak; gives up the responsive feel |
+| **Cover traffic** | dummy packets and decoy requests | expensive, and weak if the dummies are distinguishable |
+| **Pick the slow path where it matters** | for sensitive use, enable the provider's padding or batching option, or use a local model | needs the provider to offer it |
+
+There is no free option. Every defense trades bandwidth or latency for less leakage, and the right amount depends on how sensitive the conversations are. Most of these are the same ideas as defenses against website fingerprinting, which has a decade of results to learn from.
+
+### What a defender should do
+- If you **operate** an LLM service: pad or batch streamed output, keep padding independent of token length, and test with the same classifier an attacker would use. Run your own capture-and-classify experiment before and after, and report the drop.
+- If you **use** one: assume the length and timing of your sessions is visible to the network. Avoid sensitive prompts on untrusted networks, prefer providers that document side-channel mitigations, and use local models for the most sensitive material.
+- If you **assess** one: treat it like any other finding. Describe the threat model, the measured accuracy against a baseline, the mitigation, and the residual risk. This also maps to the OWASP LLM Top 10 category on sensitive information disclosure, covered in [attacking AI](attacking-ai.html).
+
+### Turning it into research
+This topic is a good first research project because the pieces are small and the evaluation is measurable:
+1. Reproduce a published result on a smaller scale and compare your numbers to theirs.
+2. Ablate: which features carry the signal (sizes only, timings only, both)?
+3. Test a mitigation and measure the leftover accuracy.
+4. Write it up with the threat model, the split method, the baseline and the failures. See the write-up habit in the [research path](ai-path.html).
+:: lab
+style: shell
+host: capture-box
+user: analyst
+cwd: /home/analyst
+:: brief
+You captured your own assistant's streamed reply on your own network. The capture is `~/capture/stream.csv` (columns `pkt,dir,size,gap_ms`; all packets are server to client). From earlier captures of the same client you measured a constant per-packet overhead of 60 bytes (`~/capture/notes.txt`), so **token length = size - 60**.
+
+You also have four guesses at what the reply said in `~/capture/candidates.txt`. A token here is a word with its leading space (so `" a"` has length 2). Which candidate has exactly the same token-length sequence as the capture? Answer with its letter.
+:: answer
+a
+:: hint
+Print just the sizes: `awk -F, 'NR>1 {print $3}' ~/capture/stream.csv`. Subtract 60 from each.
+:: hint
+You should get eight lengths starting 3, 2, 9. Count the characters of each word in the candidates, counting the leading space for every word except the first.
+:: solution
+The sizes are 63, 62, 69, 68, 64, 65, 63, 64, so the token lengths are 3, 2, 9, 8, 4, 5, 3, 4. Candidate **A** ("Use a password manager and turn on MFA") matches exactly. B has " off" (4) where A has " on" (3), C has a different token count, and D has " passkey" (8) where A has " password" (9). Notice the limit: "Use a password manager and turn on 2FA" has the same lengths as A, so sizes alone cannot tell MFA from 2FA. A size sequence narrows the possibilities, it does not hand over the text, and padding would have broken the match entirely.
+:: verify
+awk -F, 'NR>1 {print $3}' ~/capture/stream.csv
+:: file /home/analyst/capture/stream.csv
+pkt,dir,size,gap_ms
+1,s2c,63,412
+2,s2c,62,38
+3,s2c,69,41
+4,s2c,68,40
+5,s2c,64,39
+6,s2c,65,44
+7,s2c,63,37
+8,s2c,64,42
+:: file /home/analyst/capture/notes.txt
+Capture of my own streamed reply, my own network, my own account.
+Per-packet overhead (framing + TLS), measured on earlier captures: 60 bytes.
+token length = packet size - 60
+First gap is the time to first token, not a token gap.
+:: file /home/analyst/capture/candidates.txt
+A: Use a password manager and turn on MFA
+B: Use a password manager and turn off MFA
+C: Use a password manager, then turn on MFA
+D: Use a passkey manager and turn on MFA

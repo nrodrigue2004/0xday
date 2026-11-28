@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>scikit-learn workflow :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, scikit-learn workflow: Features, pipelines, cross-validation, clustering, anomalies, leakage. Lab: find the feature that leaks the answer.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter ml-sklearn</p>
+<h1>~/ai/ml-sklearn</h1>
+<p>The scikit-learn workflow end to end: features, splits, pipelines, cross-validation, clustering, anomaly detection and the mistakes that fake good results. Lab: find the feature that leaks the answer.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="ml-sklearn">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>The earlier ML chapters explained the ideas. This one is the daily workflow, using <strong>scikit-learn</strong>, the standard Python library for classical machine learning. Almost every project is the same six steps:</p>
+<ol><li><strong>Frame the question.</strong> What is one row? What is the label? "Is this login malicious?" has one row per login and a yes/no label.</li><li><strong>Build features.</strong> Turn each row into numbers: failed logins in the last hour, bytes sent, hour of day, whether the country is new.</li><li><strong>Split the data</strong> into a training set and a test set *before* you look at anything else. The test set is a sealed envelope.</li><li><strong>Fit</strong> a model on the training set. In scikit-learn that is one line: <code>model.fit(X_train, y_train)</code>.</li><li><strong>Evaluate</strong> on the test set with the metrics from <a href="ml-evaluation.html">evaluating models</a>.</li><li><strong>Compare to a dumb baseline.</strong> If "always say benign" scores the same, your model learned nothing.</li></ol>
+<p>Two families of learning show up constantly:</p>
+<ul><li><strong>Supervised</strong>: you have labels. The model learns to predict them (spam or not, malware family, house price).</li><li><strong>Unsupervised</strong>: no labels. The model finds structure on its own: groups of similar rows (<strong>clustering</strong>) or rows that look unlike the rest (<strong>anomaly detection</strong>).</li></ul>
+<p class="callout">The model is the easy part. Most of the work, and most of the mistakes, are in the features and the split.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The smallest complete example</h4>
+<pre class="ex ex--code"><code>import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import classification_report
+
+df = pd.read_csv(&quot;logins.csv&quot;)
+X = df.drop(columns=&quot;label&quot;)
+y = df[&quot;label&quot;]
+
+X_tr, X_te, y_tr, y_te = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42)
+
+model = make_pipeline(StandardScaler(), LogisticRegression(class_weight=&quot;balanced&quot;))
+model.fit(X_tr, y_tr)
+print(classification_report(y_te, model.predict(X_te)))</code></pre>
+<p>Things worth noticing: <code>stratify=y</code> keeps the same share of attacks in both splits, <code>random_state</code> makes the split repeatable, and the <strong>pipeline</strong> bundles the scaler with the model so the scaler is fitted on training data only. Scaling the whole dataset first and splitting afterwards is a classic leak.</p>
+<h4>Baselines first</h4>
+<pre class="ex ex--code"><code>from sklearn.dummy import DummyClassifier
+base = DummyClassifier(strategy=&quot;most_frequent&quot;).fit(X_tr, y_tr)
+print(base.score(X_te, y_te))</code></pre>
+<p>If the baseline gets 99 percent because attacks are 1 percent of the data, accuracy is the wrong metric. Look at precision and recall.</p>
+<h4>Cross-validation</h4>
+<p>One split can be lucky. <strong>k-fold cross-validation</strong> trains k times, each time holding out a different fifth (for k=5), and gives you a mean and a spread.</p>
+<pre class="ex ex--code"><code>from sklearn.model_selection import cross_val_score
+scores = cross_val_score(model, X, y, cv=5, scoring=&quot;f1&quot;)
+print(scores.mean(), scores.std())</code></pre>
+<p>A large spread means the result depends on which rows you happened to hold out.</p>
+<h4>Features are most of the job</h4>
+<div class="tbl"><table><thead><tr><th>Raw data</th><th>Features you might build</th></tr></thead><tbody><tr><td>Login logs</td><td>failures in last hour, distinct IPs per user, impossible-travel flag, hour of day</td></tr><tr><td>Network flows</td><td>bytes in/out, packet count, mean packet size, mean gap between packets, duration</td></tr><tr><td>Strings (URLs, filenames)</td><td>length, digit ratio, entropy, count of special characters</td></tr><tr><td>Text (emails)</td><td>word counts (<code>CountVectorizer</code>), TF-IDF weights</td></tr><tr><td>Categories (protocol, country)</td><td>one-hot encoding (<code>OneHotEncoder</code>), never 1, 2, 3</td></tr></tbody></table></div>
+<p>The network-flow row matters later: <a href="llm-side-channels.html">LLM traffic side channels</a> is exactly this table applied to encrypted traffic.</p>
+<h4>Unsupervised: clustering, PCA, anomalies</h4>
+<pre class="ex ex--code"><code>from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
+from sklearn.ensemble import IsolationForest
+
+groups = KMeans(n_clusters=4, n_init=&quot;auto&quot;, random_state=0).fit_predict(X_scaled)
+X2 = PCA(n_components=2).fit_transform(X_scaled)      # squash to 2 dimensions to plot
+odd = IsolationForest(contamination=0.01, random_state=0).fit_predict(X_scaled)  # -1 = anomaly</code></pre>
+<ul><li><strong>K-means</strong> needs you to choose k and assumes round, similar-sized groups. It always returns clusters, even when there are none.</li><li><strong>PCA</strong> rotates the data onto the directions with the most spread. Useful for plotting and for removing redundant features.</li><li><strong>Isolation forest</strong> isolates rows with few random cuts; weird rows are isolated quickly. "Anomalous" means rare, not malicious: a new backup job is an anomaly too.</li></ul>
+<h4>Saving a model, and the pickle trap</h4>
+<p><code>joblib.dump(model, &quot;m.joblib&quot;)</code> saves it and <code>joblib.load</code> restores it. Both use <strong>pickle</strong>, and loading a pickle can run arbitrary code. Only load model files you made or from a source you trust, which is the same supply-chain rule as any downloaded binary. Safer interchange formats exist (ONNX, safetensors for weights).</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Imbalance</h4>
+<p>When attacks are 0.1 percent of rows, accuracy lies. Options, roughly in order of how often they are the right call: use the right metric (precision-recall, not accuracy), set <code>class_weight=&quot;balanced&quot;</code>, tune the <strong>decision threshold</strong> instead of using 0.5, collect more positives, and only then try resampling. Resample <strong>inside</strong> the training folds only (the <code>imblearn</code> pipeline does this), never before splitting, or copies of one row land on both sides of the split.</p>
+<h4>Leakage, the way results become fiction</h4>
+<p>A model that scores 99.9 percent on an honest-looking problem is leaking until proven otherwise. Common sources:</p>
+<ul><li>A feature that is the answer in disguise (<code>analyst_verdict</code>, <code>blocked</code>, <code>ticket_closed_as</code>) or that only exists after the event.</li><li>Preprocessing (scaling, imputing, feature selection, PCA) fitted on all data before the split.</li><li>Near-duplicates across the split: same malware family, same user, same campaign. Use <code>GroupKFold</code> with the family or user as the group.</li><li>Random splits on time-ordered data. Use <code>TimeSeriesSplit</code> or a date cutoff: train on the past, test on the future.</li><li>Tuning against the test set until it looks good. Keep a final <strong>holdout</strong> you score exactly once.</li></ul>
+<h4>Tuning without fooling yourself</h4>
+<pre class="ex ex--code"><code>from sklearn.model_selection import GridSearchCV
+from sklearn.ensemble import RandomForestClassifier
+search = GridSearchCV(RandomForestClassifier(random_state=0),
+                      {&quot;n_estimators&quot;: [100, 300], &quot;max_depth&quot;: [None, 8, 16]},
+                      cv=5, scoring=&quot;average_precision&quot;)
+search.fit(X_tr, y_tr)          # test set stays sealed
+print(search.best_params_, search.best_score_)</code></pre>
+<p>Report the cross-validated score and the single holdout score separately. If they disagree a lot, suspect leakage or drift.</p>
+<h4>Looking inside a model</h4>
+<ul><li><code>permutation_importance</code> shuffles one feature at a time and measures the damage. It works on any model and is more honest than a tree's built-in importances, which favor high-cardinality features.</li><li>Read the <strong>errors</strong> by hand: print the 20 worst false negatives. Patterns there are your next features.</li><li><code>CalibratedClassifierCV</code> fixes models whose "0.9" does not mean 90 percent, which matters when thresholds drive alerts.</li></ul>
+<h4>Reproducibility habits</h4>
+<p>Pin library versions (<code>pip freeze &gt; requirements.txt</code>), set every <code>random_state</code>, log the data version or hash, the feature list, the split method and the metrics for each run, and keep a short model card. This is the habit that separates a notebook from an experiment, and it carries straight into the <a href="ai-path.html">research path</a>.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>A teammate's login-risk model scores a suspiciously perfect 100 percent on the test set. The training script is <code>~/ml/train.py</code> and the data is <code>~/ml/features.csv</code>. One column is not a real feature: it is the label in disguise, something a human fills in only after investigating.</p>
+<p>Which column leaks the answer? Answer with the column name.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="ml-evaluation.html">&lt; evaluating models</a><a href="ai-chatbot.html">the chatbot &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "ml-sklearn", "title": "scikit-learn workflow", "user": "analyst", "host": "soc-ml", "brief": "A teammate's login-risk model scores a suspiciously perfect 100 percent on the test set. The training script is <code>~/ml/train.py<\/code> and the data is <code>~/ml/features.csv<\/code>. One column is not a real feature: it is the label in disguise, something a human fills in only after investigating.\n\nWhich column leaks the answer? Answer with the column name.", "hints": ["Look at the header with <code>head -1 ~/ml/features.csv<\/code>, and at <code>~/ml/train.py<\/code> to see which column is the label.", "A leaking column matches the label on every row. Print the last two columns together: <code>awk -F, &#x27;{print $5, $6}&#x27; ~/ml/features.csv<\/code>."], "answers": ["9dc3f81c103c2f036fd92cb503701d592fa3eaf1ac9372c3d8b6a986ffc23f72"], "solution": "PGNvZGU+YW5hbHlzdF92ZXJkaWN0PC9jb2RlPiBlcXVhbHMgPGNvZGU+bGFiZWw8L2NvZGU+IGluIGV2ZXJ5IHJvdywgYmVjYXVzZSBhbmFseXN0cyBzZXQgaXQgYWZ0ZXIgcmV2aWV3aW5nIHRoZSBhbGVydC4gSW4gcHJvZHVjdGlvbiB0aGF0IHZhbHVlIGRvZXMgbm90IGV4aXN0IHdoZW4gdGhlIG1vZGVsIGhhcyB0byBkZWNpZGUsIHNvIHRoZSAxMDAgcGVyY2VudCBzY29yZSBpcyBmaWN0aW9uLiBEcm9wIHRoZSBjb2x1bW4sIHJlLXJ1biwgYW5kIGV4cGVjdCBhIG11Y2ggbG93ZXIgYW5kIG1vcmUgaG9uZXN0IHNjb3JlLiBUaGUgb3RoZXIgY29sdW1ucyBhcmUgcmVhbCBzaWduYWxzIGtub3duIGF0IGxvZ2luIHRpbWUuCg==", "fs": {"/home/analyst/ml/train.py": "import pandas as pd\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.ensemble import RandomForestClassifier\n\ndf = pd.read_csv(\"features.csv\")\nX = df.drop(columns=\"label\")\ny = df[\"label\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=1)\n\nmodel = RandomForestClassifier(random_state=1).fit(X_tr, y_tr)\nprint(\"test accuracy:\", model.score(X_te, y_te))   # prints 1.0\n", "/home/analyst/ml/features.csv": "failed_logins,bytes_out_mb,hour,new_country,analyst_verdict,label\n0,12,9,0,benign,benign\n1,3,14,0,benign,benign\n7,240,3,1,malicious,malicious\n0,8,11,0,benign,benign\n2,15,16,0,benign,benign\n9,310,2,1,malicious,malicious\n1,5,10,1,benign,benign\n5,95,4,1,malicious,malicious\n0,20,13,0,benign,benign\n3,180,23,0,malicious,malicious\n0,6,15,0,benign,benign\n4,40,1,1,benign,benign\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/analyst", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

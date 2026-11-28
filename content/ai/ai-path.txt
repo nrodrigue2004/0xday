@@ -1,0 +1,89 @@
+tagline: A long-term path from a CS degree to research-engineer level in AI: the math, building things from scratch, reading and reproducing papers, a foundational reading list, and the habit of writing up what you build.
+:: simple
+Some people teach themselves AI well enough to publish papers. It is possible, it takes years not months, and what they have in common is not talent that you lack. It is a loop they repeat: **learn a piece, build it from scratch, measure it honestly, write it up.** This chapter is that loop as a plan, with a reading list.
+
+What a **research engineer** does: turns ideas into working, measured experiments. They read papers, reproduce the results, run ablations (turn parts off to see what mattered), and write code that other people can rerun. A **researcher** picks the questions; an engineer makes the answers trustworthy. In practice the same person does both.
+
+The five stages, in order:
+1. **Math you can use.** Linear algebra, calculus, probability. Enough to follow a derivation and to debug a shape error.
+2. **Classical ML.** Done on this site: [what is ML](ml-intro.html), [regression](ml-regression.html), [classifiers](ml-classifiers.html), [evaluation](ml-evaluation.html), [scikit-learn](ml-sklearn.html).
+3. **Build deep learning from scratch.** A tiny autodiff engine, a small neural net in NumPy, then a small GPT in PyTorch.
+4. **Read and reproduce papers.** One at a time, with your own numbers next to theirs.
+5. **Original work and write-ups.** Small, honest experiments, published as you go.
+
+> You do not need permission or a lab to start. You need a laptop, a reading habit, and a public repo that proves you finished things.
+:: mid
+### Stage 1: the math, and where you already stand
+You have had calculus, differential equations, linear algebra and statistics. Treat what follows as a targeted refresher aimed at ML, not new coursework.
+
+| Topic | What you need it for | Free resource |
+| --- | --- | --- |
+| **Linear algebra** | vectors, matrix multiply, eigenvectors, SVD; every layer is a matrix multiply | [3Blue1Brown, Essence of Linear Algebra](https://www.3blue1brown.com/topics/linear-algebra); Gilbert Strang's 18.06 on MIT OpenCourseWare |
+| **Calculus** | derivatives, the chain rule, gradients; backpropagation is the chain rule | 3Blue1Brown, Essence of Calculus; the math chapters of *Mathematics for Machine Learning* |
+| **Probability and statistics** | distributions, expectation, Bayes, maximum likelihood; a loss function is usually a negative log-likelihood | Harvard Stat 110 (Joe Blitzstein) lectures; *Mathematics for Machine Learning* (Deisenroth, Faisal, Ong, free PDF) |
+| **Optimization** | gradient descent, momentum, Adam, learning-rate schedules | *Deep Learning* by Goodfellow, Bengio and Courville, chapters 4 and 8 (free online) |
+| **Information theory** | entropy, cross-entropy, KL divergence; the language-model loss is cross-entropy | the same book, chapter 3 |
+
+Check yourself with this test: can you derive, on paper, the gradient of mean squared error for a linear model, and of softmax plus cross-entropy? If yes, you can follow most of what comes next. Start with the [math refresher](ml-math.html) here.
+
+### Stage 3: the from-scratch ladder
+Do these in order, each one yours, in its own repo with a README and a results table.
+1. **Autodiff engine.** A scalar `Value` class with `+`, `*`, `tanh` and a `backward()`. About 100 lines. Andrej Karpathy's *micrograd* lecture in his **Neural Networks: Zero to Hero** series is the reference to compare against after you try it yourself.
+2. **MLP in NumPy.** Forward pass, backward pass by hand, train on MNIST digits. Check your gradients against finite differences.
+3. **Same MLP in PyTorch.** Learn tensors, `autograd`, `nn.Module`, `DataLoader`. Match your NumPy accuracy.
+4. **Character-level language model.** Bigram counts first, then an MLP, then an RNN. Watch the loss.
+5. **A small GPT.** Tokenizer, embeddings, self-attention, transformer blocks, training loop, sampling. Karpathy's *nanoGPT* and "Let's build GPT" are the standard guide; the Stanford course **CS336: Language Modeling from Scratch** is the deeper version.
+6. **Fine-tune something.** LoRA or full fine-tune of a small open model on a narrow task, with an eval set.
+7. **An eval harness.** Write your own test set and scoring script. Evaluating honestly is the rarest skill here.
+
+Chapters for steps 2 to 5 are planned for this section; until they land, the resources above are the path.
+
+### Stage 4: reading a paper without drowning
+Use the **three-pass method** from S. Keshav, *How to Read a Paper* (ACM SIGCOMM Computer Communication Review, 2007):
+1. **Pass one, 10 minutes.** Title, abstract, headings, figures, conclusion. Decide whether it is worth more time.
+2. **Pass two, an hour.** Read it, skip the proofs. Write down the claim, the method, the data, the baselines, the numbers.
+3. **Pass three, as long as it takes.** Reconstruct it: could you re-implement it from the paper alone? Where you cannot, the paper has a gap, and that gap is where reproducing teaches you the most.
+
+Always ask: **what is the baseline, what is the threat to validity, and what would change my mind?**
+:: complex
+### Stage 4: reproducing a result
+1. Pick a small, recent, well-scoped paper. Trendy giant-compute results are the wrong first target.
+2. Write the claim down as a number you expect to hit ("accuracy within 2 points of Table 2").
+3. Implement from the paper first, then compare to the authors' code if there is any.
+4. Match their setup exactly before changing anything. Then **ablate**: remove one component at a time.
+5. Record seeds, versions, hardware and data splits. Report variance across seeds, not one lucky run.
+6. Write up where you matched, where you did not, and your best guess why.
+
+A reproduction that fails is a result. Say so plainly.
+
+### The foundational reading list
+Every item below exists; read the abstract, then the paper, in roughly this order. Links go to arXiv or the original venue.
+| Year | Paper | Why it matters |
+| --- | --- | --- |
+| 1986 | Rumelhart, Hinton, Williams, *Learning representations by back-propagating errors* (Nature) | backpropagation made popular |
+| 2014 | Kingma and Ba, [*Adam: A Method for Stochastic Optimization*](https://arxiv.org/abs/1412.6980) | the default optimizer |
+| 2014 | Srivastava et al., *Dropout: A Simple Way to Prevent Neural Networks from Overfitting* (JMLR) | regularization |
+| 2015 | He et al., [*Deep Residual Learning for Image Recognition*](https://arxiv.org/abs/1512.03385) | residual connections, which transformers also use |
+| 2017 | Vaswani et al., [*Attention Is All You Need*](https://arxiv.org/abs/1706.03762) | the transformer |
+| 2018 | Devlin et al., [*BERT*](https://arxiv.org/abs/1810.04805) | pre-training plus fine-tuning |
+| 2020 | Brown et al., [*Language Models are Few-Shot Learners*](https://arxiv.org/abs/2005.14165) | GPT-3, in-context learning |
+| 2020 | Kaplan et al., [*Scaling Laws for Neural Language Models*](https://arxiv.org/abs/2001.08361) | loss falls predictably with scale |
+| 2020 | Lewis et al., [*Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks*](https://arxiv.org/abs/2005.11401) | RAG |
+| 2021 | Hu et al., [*LoRA: Low-Rank Adaptation of Large Language Models*](https://arxiv.org/abs/2106.09685) | cheap fine-tuning |
+| 2022 | Hoffmann et al., [*Training Compute-Optimal Large Language Models*](https://arxiv.org/abs/2203.15556) | the Chinchilla result |
+| 2022 | Ouyang et al., [*Training language models to follow instructions with human feedback*](https://arxiv.org/abs/2203.02155) | InstructGPT, RLHF |
+| 2022 | Yao et al., [*ReAct: Synergizing Reasoning and Acting in Language Models*](https://arxiv.org/abs/2210.03629) | the agent loop |
+| 2024 | Weiss et al., [*What Was Your Prompt?*](https://arxiv.org/abs/2403.09751) | the security side: [LLM side channels](llm-side-channels.html) |
+
+Books worth owning or bookmarking: *Deep Learning* (Goodfellow, Bengio, Courville, free online), *Mathematics for Machine Learning* (free PDF), *An Introduction to Statistical Learning* (James, Witten, Hastie, Tibshirani, free), and *Dive into Deep Learning* (d2l.ai, free, with code). Courses: fast.ai *Practical Deep Learning*, Stanford CS229, CS231n, CS224n and CS336 (lectures are public).
+
+### Write up everything
+The habit that makes a self-taught person visible is a public record of finished work.
+- **One repo per build**, with a README that states the question, the setup, the results table and the failures.
+- **A lab notebook**: a dated file where you write what you tried, what happened and what you will try next. It is the cheapest research tool there is.
+- **One short post per project**, in plain language, with the numbers. This site's ~/log and posts are the right home.
+- **Share early**: arXiv for papers, workshops for small results, GitHub for code, and contributions to open-source ML libraries. Small, careful reproductions and well-run negative results are publishable at workshops and valued by hiring teams.
+- **Security-flavored AI work** is a real niche and fits your degree: model attacks and defenses, traffic analysis, evaluation of LLM defenses, malware ML. See [attacking AI](attacking-ai.html) and [LLM side channels](llm-side-channels.html).
+
+### Planned chapters for this section
+The rest of the path gets built in modest batches. Planned order: neural nets from scratch and backprop; transformers and LLMs explained properly (tokens, embeddings, attention, training vs inference, sampling); a small GPT in PyTorch; RAG and agents in depth; LLM security in depth (OWASP LLM Top 10, supply chain, data leakage); reading and reproducing papers with worked examples. Treat the list as a plan, not a promise of dates.
