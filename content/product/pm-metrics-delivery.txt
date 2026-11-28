@@ -1,0 +1,136 @@
+tagline: Know whether the product works: funnels, retention, experiments and dashboards, then launch it and run the program: milestones, risks, cross-team coordination and the post-launch review.
+sheet: product
+:: simple
+### Why metrics
+Opinions argue; numbers focus. A product metric answers "is this helping users and the business?" The art is picking a **few** that matter and reading them honestly.
+
+### The funnel
+Most products have a path: arrive, sign up, activate, return, pay, refer. Count people at each step.
+```
+visited site     10,000
+signed up         2,000   (20%)
+completed setup     900   (45% of sign-ups)
+paid                180   (20% of setup)
+```
+The biggest **drop-off** is where to look first. A step that loses 55 percent of people is a bigger problem than one that loses 5 percent.
+
+### Metrics worth knowing
+- **Acquisition**: visitors, sign-ups, cost to acquire (CAC)
+- **Activation**: the first moment a user gets value (set up a project, send a first message)
+- **Retention**: share of users who return after day 1, 7, 30. The most honest metric in product: if people do not come back, nothing else matters.
+- **Revenue**: MRR, ARPU, churn, lifetime value (LTV)
+- **Referral**: invites sent, viral loops
+- **Engagement**: DAU/MAU (stickiness), key actions per user
+- **Quality**: crash-free sessions, error rate, latency, support tickets, NPS/CSAT
+
+Beware **vanity metrics**: total sign-ups, page views, downloads. They go up and tell you nothing.
+
+### A north star
+One number that best captures the value users get ("messages sent per week," "projects completed"), with a few input metrics that feed it. It aligns the team and prevents optimizing the wrong thing.
+
+### Where the data comes from
+Event tracking (Mixpanel, Amplitude, PostHog, Segment, Firebase Analytics), the application database (SQL), support systems, and surveys. A technical PM writes SQL: see the [SQL guide](../code/sql-for-analysts.html) and [data analysis](../careers/data-analyst.html). Define events carefully (`checkout_started`, `checkout_completed`) and document them in a tracking plan.
+
+```
+$ cat ~/product/funnel.csv
+```
+:: mid
+### Cohorts and retention
+A **cohort** is a group of users who started in the same week. Track each cohort's retention curve: a healthy product's curve flattens above zero; a leaky one trends to zero. Compare cohorts before and after a change.
+
+### Experiments done right
+1. **Hypothesis**: "Showing the price earlier will raise checkout completion by 5 percent."
+2. **Metric**: one primary, plus **guardrails** (revenue per user, support contacts, latency)
+3. **Randomization** by user, with a control
+4. **Sample size** and duration decided before you start; run at least a full week or two
+5. **Do not peek** and stop at the first good-looking result
+6. Decide in advance what you will do with each outcome
+
+Small samples and many metrics produce false wins. Many teams use an experimentation platform (Optimizely, Statsig, LaunchDarkly, GrowthBook). Statistical basics: [statistics in data science](../ai/ml-evaluation.html).
+
+### Dashboards
+A dashboard answers a few recurring questions for a specific audience. Put the north star and its inputs on top, show trends not just totals, annotate launches, define each metric in one line, and **delete** dashboards nobody opens. Never present a number without its definition and date range.
+
+### Launch planning
+- **Readiness checklist**: product, QA, security and privacy review, legal, support training, documentation, analytics, rollback plan, comms
+- **Rollout**: internal dogfood, beta customers, staged percentage, general availability ([deployment strategies](../devops/devops-deploy-strategies.html))
+- **Launch tiers**: a small change gets a changelog entry; a major one gets a campaign
+- **Support**: FAQs, macros, known issues, who is on call on launch day
+- **Go/no-go meeting** with evidence, not mood
+
+### Running the program
+For anything bigger than one team: a one-page **project charter** (goal, scope, owner, stakeholders, milestones, budget), a **milestone plan** with dependencies and a critical path, a weekly status, a **RAID log** (risks, assumptions, issues, dependencies), and a clear escalation path. Hold a short weekly sync with decisions and owners, not status theater.
+:: complex
+### Post-launch review
+A few weeks after launch, compare actual to the goal. Did the metric move? What did we learn from users? What broke? What do we stop, continue or change? Share it, including misses. A team that reviews honestly gets better each quarter.
+
+### Metrics traps
+- **Simpson's paradox**: a trend reverses when you split by segment. Always slice.
+- **Survivorship bias**: studying only users who stayed
+- **Goodhart's law**: when a measure becomes a target it stops being a good measure (fast support replies by closing tickets early)
+- **Correlation is not causation**: only a randomized test proves it
+- **Seasonality and novelty effects**: week one is not the steady state
+
+### Unit economics, enough to be dangerous
+**LTV / CAC** above about 3 is healthy. **Payback period**: months to earn back acquisition cost. **Gross margin** after hosting and support. **Churn**: monthly 5 percent means you lose nearly half your customers in a year. Technical decisions move these numbers: infrastructure cost per user, reliability, onboarding time.
+
+### Product-led and sales-led
+Product-led growth lets users try, adopt and expand alone (free tier, self-serve). Sales-led needs demos and contracts. Many B2B products mix: self-serve for small teams, sales for enterprise. Knowing which you are changes everything from onboarding to support.
+
+### Privacy and ethics in measurement
+Collect only what you need, get consent where required, anonymize, do not run experiments that deceive or harm users, and mind dark patterns (hidden cancel buttons, fake urgency). Regulators and journalists have noticed. See [privacy law](../grc/privacy-law.html).
+
+### Putting it together: a first 90 days
+Weeks 1 to 4: learn the product, customers, data and codebase structure; meet users. Weeks 5 to 8: ship a small, measurable improvement end to end. Weeks 9 to 12: propose the next quarter's priorities with evidence. The goal is trust, from engineers and from customers.
+
+### Interview checks
+- Choose a north star for a notes app and defend it
+- A funnel step drops from 60 to 45 percent after a release: what do you do
+- How would you design an A/B test for a new onboarding flow
+- Explain retention cohorts to an executive
+- What would be on a launch go/no-go checklist
+:: ref
+### funnel math
+step conversion = this step / previous step | per-step rate
+overall conversion = last step / first step | end to end
+drop-off = 1 - conversion | where people leave
+### metrics
+retention day N | share still active after N days
+churn | share of customers lost per period
+LTV / CAC | above about 3 is healthy
+DAU / MAU | stickiness
+NPS / CSAT | satisfaction survey scores
+### experiment checklist
+hypothesis, primary metric, guardrails | decide up front
+sample size and duration | fixed before start
+no peeking | avoid false wins
+### program artifacts
+charter | goal, scope, owner, milestones
+RAID log | risks, assumptions, issues, dependencies
+go/no-go checklist | launch readiness evidence
+post-launch review | what happened versus the goal
+:: lab
+host: pm
+user: pm
+cwd: /home/pm/product
+:: brief
+`funnel.csv` has the signup-to-payment funnel for last month. Find the step with the **largest percentage drop** from the previous step.
+
+Submit the name of the step that users fail to reach (the step they drop **into**), e.g. `submit signup`.
+:: answer
+connect_bank
+:: hint
+Divide each step's count by the previous step's count. The lowest ratio is the biggest drop.
+:: hint
+`awk -F, 'NR>2 {print $1, $2/prev} {prev=$2}' funnel.csv`
+:: solution
+Visit to signup 20 percent; signup to verify email 80 percent; verify to **connect_bank 30 percent**; connect_bank to first_payment 75 percent. The bank connection step loses 70 percent of verified users. That is where to focus: user interviews on why (trust, extra friction, a failing integration), then an experiment.
+:: verify
+awk -F, 'NR>2 {print $1, $2/prev} {prev=$2}' funnel.csv
+:: file /home/pm/product/funnel.csv
+step,users
+visit,10000
+signup,2000
+verify_email,1600
+connect_bank,480
+first_payment,360

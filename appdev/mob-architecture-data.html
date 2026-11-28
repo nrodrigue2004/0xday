@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>architecture, offline and sync :: ~/appdev :: 0xDay</title>
+<meta name="description" content="Mobile app development, architecture, offline and sync: MVVM, repositories, offline-first, idempotency, push. Lab: find the double-submitted order.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">appdev --chapter mob-architecture-data</p>
+<h1>~/appdev/mob-architecture-data</h1>
+<p>The parts of a mobile app that are not screens: architecture, offline storage and sync, networking that survives bad connections, background work and push notifications.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="mob-architecture-data">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Why architecture matters on a phone</h4>
+<p>A phone app is a distributed system with the worst possible network. Users lose signal, kill the app, rotate, and expect it to just work. Architecture is how you keep that manageable.</p>
+<h4>The layers</h4>
+<pre class="ex"><code><span class="o">UI (screens)  -&gt;  ViewModel / state holder  -&gt;  Repository  -&gt;  [ local database | remote API ]</span></code></pre>
+<ul><li><strong>UI</strong> shows state and sends events</li><li><strong>ViewModel</strong> holds screen state and logic, no UI classes</li><li><strong>Repository</strong> is the single place that decides: cache or network?</li><li><strong>Data sources</strong> are the database and the API client</li></ul>
+<p>This is <strong>MVVM</strong> with a repository. Every major framework recommends it (Android Architecture guidance, SwiftUI with <code>@Observable</code>, Riverpod and Bloc in Flutter). The point: logic you can test without a phone.</p>
+<h4>Network basics</h4>
+<p>HTTPS, JSON, a timeout on every call, and an error state in the UI for each failure (offline, timeout, 401, 500). Show cached data first, then refresh.</p>
+<h4>Local storage options</h4>
+<p>Key-value for settings; a SQLite-based database (Room, SwiftData/Core Data, Drift, WatermelonDB) for structured data; files for blobs; secure storage for secrets. Pick the database as the <strong>single source of truth</strong> for what the screen shows.</p>
+<h4>Push notifications</h4>
+<p>Server sends to <strong>FCM</strong> (Android and iOS via Firebase) or <strong>APNs</strong> (iOS). The device gets a token you register with your backend. Ask permission at a good moment, keep notifications useful and tied to user preferences, and never send sensitive data in the payload (it passes through the vendor and shows on the lock screen).</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/mobdev/sync.log</span><button class="run" type="button" data-cmd="cat ~/mobdev/sync.log" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Offline-first</h4>
+<ol><li>Read from the local database; the UI never waits on the network</li><li>Writes go to the local database <strong>and</strong> into an outbox queue</li><li>A background job drains the queue when the network is back</li><li>Responses update the local database, which updates the UI</li></ol>
+<p>Users see their change instantly, and it syncs when it can. The costs are conflicts and duplicates, which the next section handles.</p>
+<h4>Retries and idempotency</h4>
+<p>A mobile request can succeed on the server and still look like a failure to the phone (the response was lost). The app retries, and the server processes it twice: <strong>two orders, two payments</strong>. Fix with an <strong>idempotency key</strong>: the client generates a unique ID per operation and sends it (<code>Idempotency-Key: 7f3a...</code>); the server stores the result and returns it again for a repeat. Retry with <strong>exponential backoff plus jitter</strong> (1 s, 2 s, 4 s, randomized) and a maximum.</p>
+<h4>Conflicts</h4>
+<p>Two devices edit the same note offline. Strategies: <strong>last write wins</strong> (simple, loses data), <strong>field-level merge</strong>, <strong>version numbers</strong> (<code>If-Match</code> and a 409 on mismatch, then ask the user), or <strong>CRDTs</strong> for collaborative text. Choose by what loss costs.</p>
+<h4>Pagination and data volume</h4>
+<p>Page lists (cursor-based, <code>?after=id&amp;limit=20</code>) instead of loading everything; send only the fields the screen needs; compress; use ETags and <code>304 Not Modified</code> to avoid re-downloading. Mobile data is expensive for users.</p>
+<h4>Background work</h4>
+<p>Android <strong>WorkManager</strong>, iOS <strong>BGTaskScheduler</strong> and background URLSession, Flutter's <code>workmanager</code>. The OS decides when they run; design for "eventually," not "at exactly 3 a.m." Do not poll; use push to wake the app for fresh data.</p>
+<h4>Auth on mobile</h4>
+<p>OAuth 2.0 with PKCE through the system browser (never a login form in a WebView), short-lived access tokens and a refresh token in the Keychain/Keystore, refresh on 401 once, then log out cleanly. Biometrics unlock the stored credential locally; they are not a server-side authentication method by themselves.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Designing the API for mobile</h4>
+<p>Fewer round trips (one call that returns what a screen needs, or GraphQL), versioned (<code>/v2</code>) because old app versions live for years, backward compatible fields, feature flags and a <strong>minimum supported version</strong> check so you can force an update for a security fix. Return machine-readable error codes. Mobile and backend teams agree on a contract (OpenAPI) and test it.</p>
+<h4>Observability for apps you do not control</h4>
+<p>Crash reporting (Crashlytics, Sentry), non-fatal error logging, performance traces (cold start, screen load, network timing), analytics with consent, and <strong>release health</strong> (crash-free sessions per version). Without these, a bug on 2 percent of Android devices is invisible.</p>
+<h4>Modularization and dependency injection</h4>
+<p>Split into feature modules so builds are faster and teams do not collide. Inject repositories and clients (Hilt, Koin, Swift protocols, get_it) so tests use fakes. Keep platform code behind interfaces.</p>
+<h4>Data privacy</h4>
+<p>Collect the minimum, explain it, honor deletion requests, encrypt at rest where it matters (device encryption covers a lot; Keystore/Keychain for secrets), avoid logging personal data, and follow the store declarations (Apple privacy labels, Google Data safety). GDPR and CCPA apply to apps too: see <a href="../grc/privacy-law.html">privacy law</a>.</p>
+<h4>Testing the hard parts</h4>
+<p>Test the repository with a fake API and an in-memory database; test the sync queue with simulated failures (airplane mode, timeouts mid-request, duplicate responses); test migrations from every released database version to the current one. The upgrade path from three versions ago is where data gets lost.</p>
+<h4>Interview checks</h4>
+<ul><li>Design the architecture for a notes app that works offline</li><li>A user taps Pay and the response is lost. What happens, and how do you prevent a double charge</li><li>How do you handle a database migration when users skip versions</li><li>Why should you force-update some versions, and how</li><li>Where do you store a refresh token</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>Three customers were <strong>charged twice</strong> after riding through a tunnel. <code>sync.log</code> shows the app's outbox sending <code>POST /orders</code> calls with a client-generated key in <code>key=</code>.</p>
+<p>Which <strong>order key</strong> was submitted to the server more than once and, because the server has no idempotency check, processed twice? Submit the key.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/mobdev.html">cheatsheet</a></span></h2><h3>patterns</h3><dl class="man"><dt><code>repository</code></dt><dd>one place deciding cache or network</dd><dt><code>outbox queue</code></dt><dd>pending writes drained when online</dd><dt><code>idempotency key</code></dt><dd>unique ID so retries are safe</dd><dt><code>exponential backoff + jitter</code></dt><dd>1s, 2s, 4s randomized, with a cap</dd><dt><code>cursor pagination</code></dt><dd>?after=id&amp;limit=20</dd></dl><h3>status handling</h3><dl class="man"><dt><code>401</code></dt><dd>refresh the token once, then sign out</dd><dt><code>409</code></dt><dd>version conflict, merge or ask</dd><dt><code>429</code></dt><dd>slow down, honor Retry-After</dd><dt><code>5xx / timeout</code></dt><dd>retry with backoff</dd></dl><h3>storage</h3><dl class="man"><dt><code>secure storage (Keychain/Keystore)</code></dt><dd>tokens and secrets</dd><dt><code>database</code></dt><dd>structured app data, the UI's source of truth</dd><dt><code>preferences</code></dt><dd>small settings only</dd></dl></section><nav class="pager"><a href="mob-cross-platform.html">&lt; cross-platform: React Native and Flutter</a><a href="mob-release.html">release, stores and monitoring &gt;</a></nav><p><a href="../appdev.html">cd ~/appdev</a>  · <a href="../courses/MOB200.html">MOB200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "mob-architecture-data", "title": "architecture, offline and sync", "user": "dev", "host": "dev", "brief": "Three customers were <strong>charged twice<\/strong> after riding through a tunnel. <code>sync.log<\/code> shows the app's outbox sending <code>POST /orders<\/code> calls with a client-generated key in <code>key=<\/code>.\n\nWhich <strong>order key<\/strong> was submitted to the server more than once and, because the server has no idempotency check, processed twice? Submit the key.", "hints": ["A retry sends the same key again. Look for a key that appears on several lines.", "<code>grep -o &quot;key=[a-z0-9-]*&quot; sync.log | sort | uniq -c<\/code>"], "answers": ["e466985a0b6afa4c2af0cb2b3351fc362d2e52de3f9b8800afc6687484a9a147"], "solution": "PGNvZGU+b3JkLTc3MzE8L2NvZGU+IHdhcyBzZW50IHRocmVlIHRpbWVzOiB0d28gYXR0ZW1wdHMgdGltZWQgb3V0IGluIHRoZSB0dW5uZWwgKHRoZSBzZXJ2ZXIgaGFkIGFscmVhZHkgcHJvY2Vzc2VkIHRoZSBmaXJzdCkgYW5kIHRoZSB0aGlyZCBzdWNjZWVkZWQuIFRoZSBzZXJ2ZXIgbXVzdCBzdG9yZSBwcm9jZXNzZWQga2V5cyBhbmQgcmV0dXJuIHRoZSBvcmlnaW5hbCByZXNwb25zZSBmb3IgcmVwZWF0cy4gVGhlIGFwcCBpcyBiZWhhdmluZyBjb3JyZWN0bHkgYnkgcmV0cnlpbmc7IHRoZSBtaXNzaW5nIHBpZWNlIGlzIHNlcnZlci1zaWRlIGlkZW1wb3RlbmN5Lgo=", "fs": {"/home/dev/mobdev/sync.log": "08:41:02 POST /orders key=ord-7729 -> 201\n08:42:15 POST /orders key=ord-7731 -> timeout\n08:42:25 POST /orders key=ord-7731 -> timeout\n08:42:45 POST /orders key=ord-7731 -> 201\n08:44:09 POST /orders key=ord-7740 -> 201\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/dev/mobdev", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

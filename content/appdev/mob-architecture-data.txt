@@ -1,0 +1,114 @@
+tagline: The parts of a mobile app that are not screens: architecture, offline storage and sync, networking that survives bad connections, background work and push notifications.
+sheet: mobdev
+:: simple
+### Why architecture matters on a phone
+A phone app is a distributed system with the worst possible network. Users lose signal, kill the app, rotate, and expect it to just work. Architecture is how you keep that manageable.
+
+### The layers
+```
+UI (screens)  ->  ViewModel / state holder  ->  Repository  ->  [ local database | remote API ]
+```
+- **UI** shows state and sends events
+- **ViewModel** holds screen state and logic, no UI classes
+- **Repository** is the single place that decides: cache or network?
+- **Data sources** are the database and the API client
+
+This is **MVVM** with a repository. Every major framework recommends it (Android Architecture guidance, SwiftUI with `@Observable`, Riverpod and Bloc in Flutter). The point: logic you can test without a phone.
+
+### Network basics
+HTTPS, JSON, a timeout on every call, and an error state in the UI for each failure (offline, timeout, 401, 500). Show cached data first, then refresh.
+
+### Local storage options
+Key-value for settings; a SQLite-based database (Room, SwiftData/Core Data, Drift, WatermelonDB) for structured data; files for blobs; secure storage for secrets. Pick the database as the **single source of truth** for what the screen shows.
+
+### Push notifications
+Server sends to **FCM** (Android and iOS via Firebase) or **APNs** (iOS). The device gets a token you register with your backend. Ask permission at a good moment, keep notifications useful and tied to user preferences, and never send sensitive data in the payload (it passes through the vendor and shows on the lock screen).
+
+```
+$ cat ~/mobdev/sync.log
+```
+:: mid
+### Offline-first
+1. Read from the local database; the UI never waits on the network
+2. Writes go to the local database **and** into an outbox queue
+3. A background job drains the queue when the network is back
+4. Responses update the local database, which updates the UI
+
+Users see their change instantly, and it syncs when it can. The costs are conflicts and duplicates, which the next section handles.
+
+### Retries and idempotency
+A mobile request can succeed on the server and still look like a failure to the phone (the response was lost). The app retries, and the server processes it twice: **two orders, two payments**. Fix with an **idempotency key**: the client generates a unique ID per operation and sends it (`Idempotency-Key: 7f3a...`); the server stores the result and returns it again for a repeat. Retry with **exponential backoff plus jitter** (1 s, 2 s, 4 s, randomized) and a maximum.
+
+### Conflicts
+Two devices edit the same note offline. Strategies: **last write wins** (simple, loses data), **field-level merge**, **version numbers** (`If-Match` and a 409 on mismatch, then ask the user), or **CRDTs** for collaborative text. Choose by what loss costs.
+
+### Pagination and data volume
+Page lists (cursor-based, `?after=id&limit=20`) instead of loading everything; send only the fields the screen needs; compress; use ETags and `304 Not Modified` to avoid re-downloading. Mobile data is expensive for users.
+
+### Background work
+Android **WorkManager**, iOS **BGTaskScheduler** and background URLSession, Flutter's `workmanager`. The OS decides when they run; design for "eventually," not "at exactly 3 a.m." Do not poll; use push to wake the app for fresh data.
+
+### Auth on mobile
+OAuth 2.0 with PKCE through the system browser (never a login form in a WebView), short-lived access tokens and a refresh token in the Keychain/Keystore, refresh on 401 once, then log out cleanly. Biometrics unlock the stored credential locally; they are not a server-side authentication method by themselves.
+:: complex
+### Designing the API for mobile
+Fewer round trips (one call that returns what a screen needs, or GraphQL), versioned (`/v2`) because old app versions live for years, backward compatible fields, feature flags and a **minimum supported version** check so you can force an update for a security fix. Return machine-readable error codes. Mobile and backend teams agree on a contract (OpenAPI) and test it.
+
+### Observability for apps you do not control
+Crash reporting (Crashlytics, Sentry), non-fatal error logging, performance traces (cold start, screen load, network timing), analytics with consent, and **release health** (crash-free sessions per version). Without these, a bug on 2 percent of Android devices is invisible.
+
+### Modularization and dependency injection
+Split into feature modules so builds are faster and teams do not collide. Inject repositories and clients (Hilt, Koin, Swift protocols, get_it) so tests use fakes. Keep platform code behind interfaces.
+
+### Data privacy
+Collect the minimum, explain it, honor deletion requests, encrypt at rest where it matters (device encryption covers a lot; Keystore/Keychain for secrets), avoid logging personal data, and follow the store declarations (Apple privacy labels, Google Data safety). GDPR and CCPA apply to apps too: see [privacy law](../grc/privacy-law.html).
+
+### Testing the hard parts
+Test the repository with a fake API and an in-memory database; test the sync queue with simulated failures (airplane mode, timeouts mid-request, duplicate responses); test migrations from every released database version to the current one. The upgrade path from three versions ago is where data gets lost.
+
+### Interview checks
+- Design the architecture for a notes app that works offline
+- A user taps Pay and the response is lost. What happens, and how do you prevent a double charge
+- How do you handle a database migration when users skip versions
+- Why should you force-update some versions, and how
+- Where do you store a refresh token
+:: ref
+### patterns
+repository | one place deciding cache or network
+outbox queue | pending writes drained when online
+idempotency key | unique ID so retries are safe
+exponential backoff + jitter | 1s, 2s, 4s randomized, with a cap
+cursor pagination | ?after=id&limit=20
+### status handling
+401 | refresh the token once, then sign out
+409 | version conflict, merge or ask
+429 | slow down, honor Retry-After
+5xx / timeout | retry with backoff
+### storage
+secure storage (Keychain/Keystore) | tokens and secrets
+database | structured app data, the UI's source of truth
+preferences | small settings only
+:: lab
+host: dev
+user: dev
+cwd: /home/dev/mobdev
+:: brief
+Three customers were **charged twice** after riding through a tunnel. `sync.log` shows the app's outbox sending `POST /orders` calls with a client-generated key in `key=`.
+
+Which **order key** was submitted to the server more than once and, because the server has no idempotency check, processed twice? Submit the key.
+:: answer
+ord-7731
+:: hint
+A retry sends the same key again. Look for a key that appears on several lines.
+:: hint
+`grep -o "key=[a-z0-9-]*" sync.log | sort | uniq -c`
+:: solution
+`ord-7731` was sent three times: two attempts timed out in the tunnel (the server had already processed the first) and the third succeeded. The server must store processed keys and return the original response for repeats. The app is behaving correctly by retrying; the missing piece is server-side idempotency.
+:: verify
+grep -o "key=[a-z0-9-]*" sync.log | sort | uniq -c
+:: file /home/dev/mobdev/sync.log
+08:41:02 POST /orders key=ord-7729 -> 201
+08:42:15 POST /orders key=ord-7731 -> timeout
+08:42:25 POST /orders key=ord-7731 -> timeout
+08:42:45 POST /orders key=ord-7731 -> 201
+08:44:09 POST /orders key=ord-7740 -> 201

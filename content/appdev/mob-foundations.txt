@@ -1,0 +1,132 @@
+tagline: A phone app is a program that gets paused, killed and resumed by the OS at any moment. Learn the platform choices, how an app is put together, the lifecycle, and the tooling before you write a screen.
+sheet: mobdev
+sheet_summary: Mobile development quick reference: adb, lifecycle callbacks, build and release commands
+:: simple
+### What is different about mobile
+- **Small screens, touch, many sizes.** Layout must adapt.
+- **The OS is in charge.** It decides when your app runs, pauses or dies to save battery and memory.
+- **Unreliable networks.** Tunnels, elevators, bad Wi-Fi. The app must still behave.
+- **Permissions.** Camera, location and contacts require the user to say yes, and they can say no.
+- **A store in the middle.** Updates go through Apple and Google review and users update when they choose, so old versions live for years.
+- **Battery and data cost.** Wasteful apps get uninstalled.
+
+### Your options
+| approach | language | notes |
+| Native Android | Kotlin (Java older) | Android Studio, Jetpack Compose UI, best Android fit |
+| Native iOS | Swift | Xcode (needs a Mac), SwiftUI, best iOS fit |
+| React Native | JavaScript/TypeScript | one codebase, real native widgets, huge JS ecosystem |
+| Flutter | Dart | one codebase, draws its own UI, consistent look |
+| Web app / PWA | HTML, JS | installable web page; limited device access |
+
+**Practical advice:** if you know JavaScript, start with React Native and Expo; it is the quickest path to something running on your phone. Learn one native platform later to understand what the cross-platform tools sit on. Companies hiring "mobile developers" want Kotlin or Swift; many also use React Native or Flutter.
+
+### The anatomy of an app
+Screens (activities or view controllers, or composables and views), navigation between them, state (what the screen shows), data (network, local database), and background work. All four platforms share that shape.
+
+### The lifecycle, in one picture
+```
+launch -> visible and active -> backgrounded (paused) -> maybe killed by the OS -> relaunch
+```
+Android names the callbacks `onCreate`, `onStart`, `onResume`, `onPause`, `onStop`, `onDestroy`. iOS has `active`, `inactive`, `background`. The rule: **save what the user cares about when you are paused**, because you may never get another chance. Rotating the phone on Android destroys and recreates the screen by default, which is why state handling matters.
+
+```
+$ cat ~/mobdev/lifecycle.log
+```
+:: mid
+### Tooling
+- **Android**: Android Studio, an emulator or a real phone with USB debugging, `adb` (the command line bridge), Gradle builds
+- **iOS**: Xcode, the Simulator, a free Apple ID for running on your own device (a paid developer program for the store)
+- **Cross-platform**: Node and Expo (`npx create-expo-app`), Flutter SDK (`flutter doctor`)
+- **Logs**: Logcat on Android, the console in Xcode, `adb logcat` and `xcrun simctl` from the terminal
+
+### Permissions and privacy
+Ask **in context**, at the moment you need it ("Allow location to find stores near you"), not on first launch. Handle denial gracefully: the app must still work or explain what is limited. Request the least you need: approximate location instead of precise, a photo picker instead of the whole gallery. Both stores require a **privacy policy** and declaration of what data you collect.
+
+### Screens, sizes and accessibility
+Design with flexible layouts (constraints, flex, Compose and SwiftUI stacks), support dark mode, large text, and screen readers (TalkBack, VoiceOver). Accessible by default is also easier to test.
+
+### State: the central problem
+The UI is a function of state: change state, the screen redraws. Keep state in one place per screen (a ViewModel, a store, a provider). Survive rotation and process death: save a small amount (`SavedStateHandle`, `@SceneStorage`, persisted storage). A cart that empties when you answer a phone call is a lifecycle bug.
+
+### Threads
+The **main thread** draws the UI. Network, disk and heavy work belong on background threads (coroutines, async/await, isolates). Block the main thread for more than a few frames and the app janks; Android shows an "application not responding" dialog after about five seconds.
+
+### Networking
+HTTPS only, timeouts, retries with backoff, handle 401 (refresh the token) and offline. Parse JSON into typed models. Never ship secrets in the app: anything inside the binary can be extracted. Use per-user tokens, and see [mobile security](../mobile.html) for how apps get attacked.
+:: complex
+### Native versus cross-platform, the real trade-offs
+Cross-platform wins on speed to market, shared logic and team size. Native wins on newest platform features the day they ship, deep device integration (widgets, watch, camera pipelines), best performance for graphics-heavy apps, and platform-feel polish. Many production apps are **hybrid**: shared UI toolkit, native modules where needed. Kotlin Multiplatform shares business logic and keeps native UI.
+
+### App size, startup and battery
+Measure **cold start time**, app size, memory, and battery drain, since each shows up in store reviews. Defer work after first frame, lazy-load, compress images, use background scheduling APIs (WorkManager, BGTaskScheduler) rather than your own timers, batch network calls, and respect low-power mode.
+
+### Offline-first
+Treat the local database as the source of truth for the UI, and sync with the server in the background. Conflict handling (last write wins, merge, ask the user), queued writes, and idempotent requests are the hard parts. See the data and architecture chapter.
+
+### Security and privacy awareness
+Store tokens in the **Keychain / Keystore**, not plain preferences; pin certificates only if you can handle rotation; obfuscate and treat the client as untrusted; do not log personal data; validate everything the server returns. A mobile developer who knows the OWASP Mobile Top 10 stands out.
+
+### Career map
+Junior mobile developer, then mobile engineer, then senior or staff, or a specialization (performance, accessibility, platform team, mobile security). Interviews ask data structures like any developer interview plus lifecycle, state management, threading and a take-home app. A **published app** (even a small one) is a far better portfolio than a certificate.
+
+### Interview checks
+- What happens to your app when the user rotates the phone or takes a call
+- Why can't you do network calls on the main thread
+- Native versus React Native versus Flutter for a given product
+- How do you persist and restore state
+- How do you handle a user denying a permission
+:: ref
+### android bridge (adb)
+adb devices | list connected devices
+adb install app.apk | install a build
+adb logcat | stream logs (add -s TAG to filter)
+adb shell pm list packages | installed packages
+adb shell am start -n pkg/.Activity | launch a screen
+adb shell input keyevent 3 | press home
+### lifecycle (android)
+onCreate | screen created
+onStart / onResume | visible / interactive
+onPause | partially hidden; save state now
+onStop / onDestroy | hidden / gone
+### expo / flutter
+npx create-expo-app app | new React Native project
+npx expo start | dev server and QR code
+flutter doctor | check the toolchain
+flutter run | build and launch
+### rules of thumb
+UI work on main thread only | everything slow goes off it
+save state in onPause / background | you may never be resumed
+ask for permission in context | explain, then request
+:: lab
+host: dev
+user: dev
+cwd: /home/dev/mobdev
+:: brief
+Users of the notes app complain: "I type a long note, answer a phone call, and the note is gone." `lifecycle.log` is the Android lifecycle log for one such session and `NoteActivity.kt` is the screen.
+
+Which lifecycle **callback** should have saved the draft but does not? Submit its name, e.g. `submit onStop`.
+:: answer
+onpause
+:: hint
+The call put the screen partly in the background. Which callback runs first when the user leaves?
+:: hint
+`grep -n "override fun" NoteActivity.kt` lists the callbacks the screen implements. Which one is missing the save?
+:: solution
+`onPause` is the last callback you are guaranteed to get. `NoteActivity` saves the draft in `onDestroy`, but when the system kills a backgrounded process it does so without calling `onDestroy`, so the draft is lost. Save in `onPause` (or keep the text in a ViewModel and persist it on change).
+:: verify
+grep -n "override fun" NoteActivity.kt
+:: file /home/dev/mobdev/lifecycle.log
+10:02:11 NoteActivity onCreate
+10:02:11 NoteActivity onStart
+10:02:11 NoteActivity onResume
+10:02:58 NoteActivity onPause     (incoming call)
+10:02:58 NoteActivity onStop
+10:03:40 system: process killed to free memory (no callback)
+10:04:20 NoteActivity onCreate    draft=""
+:: file /home/dev/mobdev/NoteActivity.kt
+class NoteActivity : AppCompatActivity() {
+    override fun onCreate(b: Bundle?) { super.onCreate(b); load() }
+    override fun onResume() { super.onResume(); editor.requestFocus() }
+    override fun onPause() { super.onPause() }
+    override fun onDestroy() { saveDraft(editor.text.toString()); super.onDestroy() }
+}

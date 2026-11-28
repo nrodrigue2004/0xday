@@ -1,0 +1,161 @@
+tagline: Build iOS apps with Swift and SwiftUI: optionals, value types, views driven by state, async/await, persistence and reading a crash report.
+sheet: mobdev
+:: simple
+### What you need
+A Mac with **Xcode** (free) runs everything, including the Simulator. A free Apple ID lets you run on your own iPhone; the paid Apple Developer Program (about $99 a year) is for TestFlight and the App Store. No Mac? Cloud Mac rentals exist, or choose Android and React Native, which run on Windows and Linux.
+
+### Swift in ten minutes
+```
+let name = "Pat"                    // constant
+var count = 0                       // variable
+func greet(_ n: String?) -> String { "Hello, \(n ?? "friend")" }
+
+struct Note: Identifiable {
+    let id: Int
+    var title: String
+    var done = false
+}
+let notes = [Note(id: 1, title: "milk"), Note(id: 2, title: "call", done: true)]
+let open = notes.filter { !$0.done }.map(\.title)
+```
+Two ideas to internalize:
+- **Optionals.** A value that might be missing has type `String?`. You must unwrap it: `if let n = name { ... }`, `guard let n = name else { return }`, or `name ?? "default"`. Forcing with `!` crashes if it is nil.
+- **Value types.** `struct` and `enum` are copied when passed around; `class` is shared by reference. Prefer structs.
+
+### SwiftUI: views as a function of state
+```
+struct NoteList: View {
+    @State private var notes: [Note] = []
+    var body: some View {
+        List(notes) { n in
+            HStack {
+                Image(systemName: n.done ? "checkmark.circle.fill" : "circle")
+                Text(n.title)
+            }
+        }
+        .task { notes = await NoteStore.load() }
+    }
+}
+```
+`body` describes the screen; when `@State` changes SwiftUI redraws what depends on it. `VStack`, `HStack`, `ZStack` arrange views. Modifiers (`.padding()`, `.font(.headline)`) chain onto views.
+
+### Running and debugging
+Pick a simulator, press Run. The console shows `print()` output and crashes; breakpoints pause the app; the **view debugger** shows the layout tree.
+
+```
+$ cat ~/mobdev/crash.txt
+```
+:: mid
+### State in SwiftUI
+- `@State`: local state owned by a view
+- `@Binding`: a two-way link to someone else's state
+- `@Observable` (or `ObservableObject` with `@Published`): a model class shared by views
+- `@Environment`: values injected from above (dark mode, dismiss action)
+
+Keep logic in a model, not in `body`. A common pattern is **MVVM**: view, view model (state plus actions), model/service.
+
+### Async/await
+```
+func load() async throws -> [Note] {
+    let (data, _) = try await URLSession.shared.data(from: URL(string: "https://api.example.test/v1/notes")!)
+    return try JSONDecoder().decode([Note].self, from: data)
+}
+```
+`await` suspends without blocking. Update UI on the **main actor** (`@MainActor`). Handle errors with `do { try ... } catch { ... }` and show an error state. Make models `Codable` to get JSON parsing for free.
+
+### Persistence
+- **UserDefaults**: tiny settings only
+- **SwiftData** (or Core Data): an object database for app data
+- **FileManager**: documents and caches
+- **Keychain**: tokens and passwords, never UserDefaults
+
+### Navigation
+`NavigationStack` with `NavigationLink(value:)` and `.navigationDestination(for:)`. Sheets with `.sheet(isPresented:)`, tabs with `TabView`.
+
+### App lifecycle
+`@main struct NotesApp: App` defines scenes. Watch `scenePhase` (`.active`, `.inactive`, `.background`) and save when moving to background. Handle **deep links** (`.onOpenURL`), push notifications (APNs), and permissions (`Info.plist` usage strings are mandatory; a missing `NSCameraUsageDescription` crashes on camera access).
+
+### Testing
+XCTest or Swift Testing for logic, XCUITest for UI flows. Inject dependencies (a protocol with a fake) so the view model tests without a network.
+:: complex
+### Memory and concurrency
+Swift uses **ARC** (automatic reference counting). Two classes referencing each other leak unless one reference is `weak`; closures capturing `self` need `[weak self]` when stored. Actors and `Sendable` check data races at compile time. Use Instruments (Leaks, Allocations, Time Profiler) when memory grows or the UI stutters.
+
+### Reading a crash report
+The exception type and the **crashed thread's** top frames tell the story. `EXC_BAD_INSTRUCTION` with "Unexpectedly found nil while unwrapping an Optional value" is a force-unwrap (`!`) on nil. `EXC_BAD_ACCESS` is a bad memory reference. A crash in `UIKit` from a background thread means UI was touched off the main thread. Symbolicate the report so frames show names and line numbers.
+
+### UIKit and interop
+Older apps are UIKit (view controllers, Auto Layout, storyboards). You will meet it in jobs; SwiftUI can host UIKit views (`UIViewRepresentable`) and the reverse, so migration is gradual.
+
+### Security touchpoints
+App Transport Security (HTTPS enforced by default), Keychain with the right accessibility class (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`), biometric auth with `LocalAuthentication`, data protection for files, jailbreak detection as a weak control, and no secrets in the binary. See [iOS and mobile crypto](../mobile/ios-and-mobile-crypto.html).
+
+### Learning path
+Apple's free **SwiftUI tutorials** and **Develop in Swift**, then Stanford's CS193p lectures on YouTube. Build a notes or habit tracker app with SwiftData, add a network call, put it on your own phone, then TestFlight.
+
+### Interview checks
+- What is an optional, and why is `!` dangerous
+- Struct versus class, and why SwiftUI prefers structs
+- `@State` versus `@Binding` versus `@Observable`
+- What causes a retain cycle and how do you break one
+- How would you structure an app that loads a list, caches it and handles errors
+:: ref
+### swift
+let / var | constant / variable
+String? | optional; unwrap with if let, guard let, ??
+struct vs class | value copy vs shared reference
+.map { $0.x } | transform a collection
+try await call() | async call that can throw
+@MainActor | run on the main thread
+### swiftui
+@State / @Binding | local state / linked state
+@Observable class | shared model
+List, VStack, HStack, Text, Button | building blocks
+.task { } | async work tied to a view
+NavigationStack | screen navigation
+### tooling
+xcodebuild -scheme App test | run tests from the terminal
+xcrun simctl list devices | simulators
+xcrun simctl openurl booted URL | open a deep link
+Instruments (Leaks, Time Profiler) | memory and CPU
+:: lab
+host: dev
+user: dev
+cwd: /home/dev/mobdev
+:: brief
+The iOS build of the notes app crashes whenever a user opens a note that has no body text. `crash.txt` is the crash report and `NoteView.swift` is the screen.
+
+Find the **line number** in `NoteView.swift` that force-unwraps the missing value. Submit the number.
+:: answer
+12
+:: hint
+The crash message mentions unwrapping an Optional value that was nil.
+:: hint
+`grep -n '!' NoteView.swift` shows where `!` is used.
+:: solution
+Line 12 is `Text(note.body!)`. `body` is optional and nil for empty notes. Use `Text(note.body ?? "")` or `if let body = note.body { Text(body) }`, and add a test with an empty note.
+:: verify
+grep -n '!' NoteView.swift
+:: file /home/dev/mobdev/crash.txt
+Exception Type:  EXC_BAD_INSTRUCTION (SIGILL)
+Crashed Thread:  0  Dispatch queue: com.apple.main-thread
+Fatal error: Unexpectedly found nil while unwrapping an Optional value
+0  Notes   NoteView.body.getter + 212
+1  SwiftUI ...
+:: file /home/dev/mobdev/NoteView.swift
+import SwiftUI
+
+struct NoteView: View {
+    let note: Note
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(note.title)
+                .font(.headline)
+            Text(note.created, style: .date)
+                .foregroundStyle(.secondary)
+            Divider()
+            Text(note.body!)
+        }
+        .padding()
+    }
+}

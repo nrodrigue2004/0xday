@@ -1,0 +1,160 @@
+tagline: Build a real Android app: Kotlin basics, Jetpack Compose screens, ViewModel state, Room storage and reading a crash from logcat.
+sheet: mobdev
+:: simple
+### Kotlin in ten minutes
+Kotlin is Android's main language: concise, null-safe, runs on the JVM.
+```
+val name = "Pat"            // read-only
+var count = 0               // changeable
+fun greet(n: String?): String = "Hello, ${n ?: "friend"}"   // ?: supplies a default if null
+
+data class Note(val id: Int, val title: String, val done: Boolean = false)
+val notes = listOf(Note(1, "milk"), Note(2, "call", true))
+val open = notes.filter { !it.done }.map { it.title }
+```
+Key ideas: types that cannot be null unless you write `?`, `data class` for plain data, lambdas (`{ it.done }`), and collection operations (`filter`, `map`, `groupBy`). If you know Java, Python or TypeScript, you will be reading Kotlin by the end of the day.
+
+### The project
+Android Studio creates a Gradle project: `app/src/main/java` (code), `res/` (strings, images), `AndroidManifest.xml` (declares screens, permissions, the launcher). The app is built into an **APK** or, for the store, an **AAB** bundle.
+
+### Jetpack Compose: UI as functions
+```
+@Composable
+fun NoteList(notes: List<Note>, onToggle: (Note) -> Unit) {
+    LazyColumn {
+        items(notes) { n ->
+            Row(Modifier.fillMaxWidth().clickable { onToggle(n) }.padding(16.dp)) {
+                Checkbox(checked = n.done, onCheckedChange = { onToggle(n) })
+                Text(n.title)
+            }
+        }
+    }
+}
+```
+You describe what the screen looks like for the current state; when state changes, Compose redraws what depends on it. `LazyColumn` is a scrolling list that only draws visible rows.
+
+### Running and debugging
+Run on the emulator or a phone with USB debugging. **Logcat** shows logs and crashes. `Log.d("Notes", "loaded ${notes.size}")` writes a debug line. Breakpoints in Android Studio pause the app.
+
+```
+$ cat ~/mobdev/logcat.txt
+```
+:: mid
+### State and ViewModel
+A **ViewModel** holds screen state and survives rotation. The UI observes it.
+```
+class NotesViewModel(private val repo: NoteRepo) : ViewModel() {
+    private val _state = MutableStateFlow(emptyList<Note>())
+    val state: StateFlow<List<Note>> = _state
+
+    init { viewModelScope.launch { _state.value = repo.load() } }
+    fun toggle(n: Note) = viewModelScope.launch { repo.update(n.copy(done = !n.done)); _state.value = repo.load() }
+}
+```
+In Compose: `val notes by vm.state.collectAsState()`. State flows **down** to the UI; events flow **up** (`onToggle`). That one-way data flow is why bugs are easy to trace.
+
+### Coroutines
+Lightweight async code that reads top to bottom. `suspend fun` can pause without blocking a thread; `viewModelScope.launch {}` starts work tied to the screen's life; `withContext(Dispatchers.IO) { ... }` moves blocking I/O off the main thread. Never call network or disk on the main thread.
+
+### Storing data: Room
+Room is SQLite with type-safe Kotlin.
+```
+@Entity data class NoteRow(@PrimaryKey val id: Int, val title: String, val done: Boolean)
+@Dao interface NoteDao {
+    @Query("SELECT * FROM NoteRow ORDER BY id") suspend fun all(): List<NoteRow>
+    @Upsert suspend fun save(n: NoteRow)
+}
+```
+For small settings use DataStore. Never store tokens in plain preferences; use the **Keystore** with `EncryptedSharedPreferences` or the Credential APIs.
+
+### Networking with Retrofit
+```
+interface Api { @GET("v1/notes") suspend fun notes(): List<NoteDto> }
+val api = Retrofit.Builder().baseUrl("https://api.example.test/")
+    .addConverterFactory(MoshiConverterFactory.create()).build().create(Api::class.java)
+```
+Wrap calls in try/catch (`IOException` for offline), show an error state, and give the user a retry.
+
+### Navigation and structure
+Compose Navigation moves between screens by route. A common structure: **UI (Compose) -> ViewModel -> Repository -> data sources (Room, Retrofit)**. Dependency injection (Hilt) wires them, and makes tests easy by swapping fakes.
+
+### Testing
+Unit tests for ViewModels and repositories (JUnit, coroutines test), UI tests with Compose test rules (`composeTestRule.onNodeWithText("milk").performClick()`), and Espresso for older UIs. See the [QA track](../qa.html) for general test design.
+:: complex
+### Reading a crash
+The first line of the stack trace names the **exception**; the first frame that is your package is usually the culprit. `NullPointerException` and `IndexOutOfBounds` are code bugs; `NetworkOnMainThreadException` means blocking work on the UI thread; `OutOfMemoryError` means large bitmaps or leaks; `ANR` traces in `/data/anr` show what the main thread was stuck on.
+
+### Performance
+Profile with Android Studio's Profiler (CPU, memory, network, energy) and Macrobenchmark for startup. Use `remember` and stable keys in Compose to avoid recomposing everything, `LazyColumn` for lists, `Coil` for image loading and caching, and baseline profiles to speed up cold start. Leaks come from holding an Activity context in a long-lived object.
+
+### Background work
+`WorkManager` for deferrable guaranteed work (sync, upload), foreground services for user-visible ongoing work (music, navigation), and `AlarmManager` only for exact alarms. Modern Android restricts background execution aggressively; do the work the right way or it will not run.
+
+### Build and dependencies
+Gradle with Kotlin DSL, version catalogs (`libs.versions.toml`), build types (debug, release) and flavors (free, paid). Enable R8 for shrinking and obfuscation in release. Pin dependency versions and run dependency scanning.
+
+### Security touchpoints
+`exported` components in the manifest (an exported activity can be launched by any app), `FLAG_SECURE` on sensitive screens, no secrets in code or resources, network security config that blocks cleartext, WebViews with JavaScript off unless needed. The [Android security chapter](../mobile/android-security.html) covers the attacker's view.
+
+### Learning path
+Google's free **Android Basics with Compose** course, then rebuild a notes app with Room, add a network call, then publish it (release chapter). Read other people's code on GitHub; the **Now in Android** sample is the reference for modern practice.
+
+### Interview checks
+- What is a ViewModel and what survives a rotation
+- State hoisting and one-way data flow in Compose
+- What is a coroutine and why not Thread
+- What does `exported="true"` mean for security
+- Walk through an app architecture for a list that loads from an API and caches it
+:: ref
+### kotlin
+val / var | read-only / changeable
+String? and ?: | nullable type and default value
+data class X(val a: Int) | plain data with equals and copy
+list.filter { }.map { } | collection pipeline
+suspend fun | can pause without blocking
+viewModelScope.launch { } | coroutine tied to the screen
+### compose
+@Composable fun X() | UI function
+remember { mutableStateOf(0) } | local state
+LazyColumn { items(list) { } } | efficient list
+Modifier.padding(16.dp).fillMaxWidth() | layout tweaks
+collectAsState() | observe a flow
+### logs
+adb logcat -s Notes | filter by tag
+adb logcat *:E | errors only
+adb bugreport | full device report
+./gradlew assembleDebug | build a debug APK
+./gradlew test | unit tests
+:: lab
+host: dev
+user: dev
+cwd: /home/dev/mobdev
+:: brief
+The notes app crashes when the screen opens. `logcat.txt` has the crash and `NotesRepo.kt` is the code involved.
+
+Find the **name of the exception** that crashed the app. Submit it exactly, e.g. `submit IllegalStateException`.
+:: answer
+networkonmainthreadexception
+android.os.networkonmainthreadexception
+:: hint
+Search the log for lines starting with FATAL EXCEPTION.
+:: hint
+`grep -A3 "FATAL EXCEPTION" logcat.txt`
+:: solution
+`android.os.NetworkOnMainThreadException`: `NotesRepo.load()` calls `api.notes().execute()` (a blocking network call) from `onCreate`, which runs on the main thread. Make the call a `suspend` function and launch it from `viewModelScope` on `Dispatchers.IO`, and show a loading state while it runs.
+:: verify
+grep -A3 "FATAL EXCEPTION" logcat.txt
+:: file /home/dev/mobdev/logcat.txt
+10:15:02 I/ActivityManager: Start proc com.example.notes
+10:15:02 D/Notes: opening list
+10:15:02 E/AndroidRuntime: FATAL EXCEPTION: main
+10:15:02 E/AndroidRuntime: android.os.NetworkOnMainThreadException
+10:15:02 E/AndroidRuntime:   at com.example.notes.NotesRepo.load(NotesRepo.kt:14)
+10:15:02 E/AndroidRuntime:   at com.example.notes.NoteActivity.onCreate(NoteActivity.kt:9)
+:: file /home/dev/mobdev/NotesRepo.kt
+class NotesRepo(private val api: Api) {
+    fun load(): List<Note> {
+        val response = api.notes().execute()   // blocking call
+        return response.body().orEmpty()
+    }
+}

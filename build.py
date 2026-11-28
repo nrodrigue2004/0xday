@@ -569,10 +569,13 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("grc", "grc.html", "frameworks, risk, policy, audits, privacy, ethics (GRC200)", f'{len(SECT["grc"])} chapters + worksheet'),
        ("qa", "qa.html", "test design, pytest, Playwright, API testing, CI and load tests (QA300)", f'{len(SECT["qa"])} chapters'),
        ("devops", "devops.html", "CI/CD, Docker, Kubernetes, Terraform, observability, incidents, deployments (DVO300)", f'{len(SECT["devops"])} chapters'),
+       ("appdev", "appdev.html", "Android, iOS, React Native and Flutter, architecture, store release (MOB200)", f'{len(SECT["appdev"])} chapters'),
+       ("product", "product.html", "requirements, prioritization, translation, solutions consulting, metrics (PM200)", f'{len(SECT["product"])} chapters'),
        ("history", "history.html", "Ada Lovelace to quantum computers, hacking timeline", f'{len(HISTORY)} chapters'),
        ("cases", "cases.html", "real exploits and malware: code, patches, labs", f'{len(CASES)} cases'),
        ("hardware", "hardware.html", "local LLM server, knowledge base, Raspberry Pi, voice assistant, home SIEM, honeypot, phishing sim, badges and radio, solar power", f'{len(HARDWARE)} chapters'),
        ("osdev", "osdev.html", "build your own OS in stages: boot, kernel, memory, processes", f'{len(OSDEV)} chapters'),
+       ("roles", "roles.html", "15 CS-degree jobs mapped to the site: route, tools, labs, portfolio", f'{len(json.load(open("content/roles.json"))["roles"])} jobs'),
        ("careers", "careers.html", "paths, skills, projects, interview Q&A", f'{len(CAREERS["paths"])} paths'),
        ("interview", "interview.html", "pitches + questions for each resume project", f'{INTERVIEW["questions"]} questions'),
        ("log", "log.html", "weekly study log + streak", "saved in browser"),
@@ -610,9 +613,9 @@ page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>E
 # ---------- study hub: every lab tile, grouped ----------
 GROUPS = [("start here", ["start", "courses", "transcript", "capstones", "log"]),
           ("cert prep", ["secplus", "comptia", "certs"]),
-          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "qa", "devops", "history", "cases", "osdev", "hardware"]),
+          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "qa", "devops", "appdev", "product", "history", "cases", "osdev", "hardware"]),
           ("practice", ["dojo", "bigo", "arcade", "drills", "glossary", "ossim", "dbsim", "ctf", "man"]),
-          ("career prep", ["careers", "interview", "jobs", "bullets"])]
+          ("career prep", ["roles", "careers", "interview", "jobs", "bullets"])]
 _seen = set(); _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
 _by = {t[0]: t for t in HUB}
 _sec = ""
@@ -652,6 +655,8 @@ page("desktop.html", "i3 :: 0xDay", '<div id="i3" class="i3" aria-label="tiling 
 
 import build_courses
 COURSES = build_courses.build(page, esc)  # before ~/start: a start step links to courses.html
+import build_roles
+ROLES = build_roles.build(page)  # after courses: its routes link to course pages
 import build_capstones
 CAPSTONES = build_capstones.build(page, esc)  # after build_courses: reads its tier meta
 import build_start

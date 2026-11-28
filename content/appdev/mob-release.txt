@@ -1,0 +1,125 @@
+tagline: Getting an app onto people's phones: signing, builds, TestFlight and Play testing tracks, store review, versioning, staged rollouts and crash monitoring after launch.
+sheet: mobdev
+:: simple
+### What shipping means on mobile
+On the web you deploy and everyone has the new version. On mobile you submit a build, a reviewer approves it, users update **when they feel like it**, and some never do. A bug in a release can live on devices for months. So mobile release work is slower, more careful and more process-heavy than web deploys.
+
+### Accounts and costs
+- **Google Play Console**: one-time fee (about $25)
+- **Apple Developer Program**: about $99 per year; needed for TestFlight and the App Store
+- Both require identity checks, and new personal Google accounts must run a closed test with real testers before production
+
+### Signing
+Every build is **cryptographically signed** so the OS knows who made it and that it was not altered.
+- **Android**: an upload key you keep; with Play App Signing Google holds the final key. **Lose the upload key and you need Google's help to recover.** Back it up (not in git).
+- **iOS**: certificates and provisioning profiles tied to your account and app ID; Xcode can manage them automatically.
+
+Treat signing keys as secrets. See [CI/CD secrets](../devops/devops-ci-cd.html).
+
+### Versions
+Two numbers: a **version name** users see (`2.4.1`) and a **build number** that must increase on every upload (`versionCode` on Android, `CFBundleVersion` on iOS). Uploading the same build number twice is rejected.
+
+### Test before the public sees it
+- **Android**: internal testing (instant, up to 100 people), closed testing, open testing, then production
+- **iOS**: TestFlight (internal testers immediately, external testers after a light review)
+
+Put real people on real devices before launch. Include older OS versions and a cheap phone.
+
+### Store review in short
+Reviewers check that the app works, matches its description, has a privacy policy, and follows the rules (no hidden features, no misleading content, proper payment methods for digital goods). Apple's review is stricter and takes about a day or two. A rejection arrives with a **guideline number**; you fix and resubmit.
+
+```
+$ cat ~/mobdev/rejection.txt
+```
+:: mid
+### The release checklist
+1. Version and build number bumped; changelog written
+2. Release build (shrinking and obfuscation on, debug menus off, logging reduced)
+3. Smoke test the **release** build on real devices
+4. Crash reporting and analytics initialized, with consent where required
+5. Privacy policy URL, data-safety/privacy labels, screenshots, description
+6. Permissions justified (usage strings on iOS; permission declarations on Android)
+7. Backend ready for the load and compatible with old app versions
+8. Rollback or kill-switch plan: feature flags, a remote config, the ability to force an update
+
+### Staged rollout
+Release to 1, 5, 20, 50 then 100 percent of users and watch **crash-free sessions**, ANRs, ratings and key business metrics at each step. Google Play supports percentage rollouts and can halt them. Apple offers phased release over seven days. This is the mobile equivalent of a canary (see [deployment strategies](../devops/devops-deploy-strategies.html)).
+
+### Automate with CI
+**fastlane** scripts building, signing, uploading and metadata. GitHub Actions, Bitrise, Codemagic and **EAS Build** (Expo) run it in the cloud, including iOS builds without owning a Mac. Run unit and UI tests on every pull request; build a release candidate on every merge to `main`.
+
+### After launch
+- **Crash reporting**: Firebase Crashlytics or Sentry, symbol files uploaded so stack traces are readable
+- **Ratings and reviews**: reply to complaints, they are free bug reports
+- **Analytics and funnels**: onboarding completion, retention (day 1, day 7, day 30)
+- **Forced update**: remote config with a minimum version for critical security fixes
+- **OS release season**: new iOS and Android versions arrive each autumn; test betas in the summer
+:: complex
+### Hotfix path
+Mobile has no instant rollback. Options: flip a **feature flag** server-side, push an **over-the-air** JavaScript update (React Native and Expo, within store rules), expedite review for a critical fix, and the next version. Design for this up front: anything risky ships behind a flag.
+
+### Policy and compliance
+Data safety and privacy labels must match what the app and its SDKs actually collect (third-party SDKs are the usual surprise). Apple requires Sign in with Apple when you offer other social logins, in-app purchase for digital goods, and account deletion inside the app. Google requires target-SDK updates yearly and a deletion path. Children's apps have extra rules. Ignoring them leads to removal; read the guidelines before building the feature, not after.
+
+### Monetization basics
+Paid, ads, subscriptions, in-app purchases. Both stores take roughly 15 to 30 percent. Use **RevenueCat** or the native billing libraries; validate receipts on your server. Subscription apps live on onboarding and retention numbers, so instrument the funnel.
+
+### App store optimization (ASO)
+Title and keywords, screenshots that explain the value in two seconds, a short video, localized listings, and ratings above about 4.3. Prompt for a rating **after** a success moment, never at launch.
+
+### Security checks before release
+Dependency scan, secret scan, no test endpoints or debug flags, certificate and network config reviewed, WebViews reviewed, exported components reviewed, OWASP MASVS checklist walked. The [mobile security chapters](../mobile.html) cover each item.
+
+### Portfolio: publish something
+Even a small, polished app in the stores is a strong signal: it shows you finished, passed review, handled signing, and can talk about crash rates and user feedback. A free utility, a game, or a tool for a niche you know is plenty.
+
+### Interview checks
+- Walk through everything between "merge to main" and "users have it"
+- What do you do when a critical bug is already in production on iOS
+- What is a staged rollout and what do you watch
+- Why do build numbers matter and what happens if you lose the Android upload key
+- A store rejects the app: how do you respond
+:: ref
+### versioning
+versionName 2.4.1 | what users see
+versionCode / build number | must increase every upload
+### android
+./gradlew bundleRelease | build the AAB
+keytool -list -keystore up.jks | inspect the upload key
+bundletool build-apks --bundle=app.aab | test a bundle locally
+### ios
+xcodebuild archive -scheme App | archive a release
+xcrun altool / Transporter | upload to App Store Connect
+TestFlight | beta testing
+### fastlane
+fastlane beta | build and upload to testers
+fastlane release | build and submit
+### release health
+crash-free sessions | the key stability number
+staged rollout % | 1, 5, 20, 50, 100
+minimum supported version | remote force-update switch
+:: lab
+host: dev
+user: dev
+cwd: /home/dev/mobdev
+:: brief
+The iOS build was **rejected** by App Review. `rejection.txt` is the message, and `Info.plist.txt` lists the usage strings in the app.
+
+Which **permission key** is the app using without a purpose string, causing the rejection? Submit the key, e.g. `submit NSLocationWhenInUseUsageDescription`.
+:: answer
+nscamerausagedescription
+:: hint
+The rejection message names the API the app accesses.
+:: hint
+`grep -i usage Info.plist.txt` shows the strings present; compare with the rejection.
+:: solution
+The app opens the camera for scanning receipts, but `Info.plist` has no `NSCameraUsageDescription`. Add a clear user-facing purpose ("Scan receipts to add expenses") and resubmit. On a device without that key the app would also crash when requesting camera access.
+:: verify
+grep -i usage Info.plist.txt
+:: file /home/dev/mobdev/rejection.txt
+Guideline 5.1.1 - Legal - Privacy - Data Collection and Storage
+Your app accesses the camera but does not include a purpose string explaining why.
+Please add a purpose string for the permission your app requests and resubmit.
+:: file /home/dev/mobdev/Info.plist.txt
+NSPhotoLibraryUsageDescription: Choose a receipt image to attach
+NSFaceIDUsageDescription: Unlock the app with Face ID

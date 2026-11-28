@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>release, stores and monitoring :: ~/appdev :: 0xDay</title>
+<meta name="description" content="Mobile app development, release, stores and monitoring: Signing, versions, TestFlight and Play tracks, review, staged rollout. Lab: decode an App Store rejection.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">appdev --chapter mob-release</p>
+<h1>~/appdev/mob-release</h1>
+<p>Getting an app onto people's phones: signing, builds, TestFlight and Play testing tracks, store review, versioning, staged rollouts and crash monitoring after launch.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="mob-release">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>What shipping means on mobile</h4>
+<p>On the web you deploy and everyone has the new version. On mobile you submit a build, a reviewer approves it, users update <strong>when they feel like it</strong>, and some never do. A bug in a release can live on devices for months. So mobile release work is slower, more careful and more process-heavy than web deploys.</p>
+<h4>Accounts and costs</h4>
+<ul><li><strong>Google Play Console</strong>: one-time fee (about $25)</li><li><strong>Apple Developer Program</strong>: about $99 per year; needed for TestFlight and the App Store</li><li>Both require identity checks, and new personal Google accounts must run a closed test with real testers before production</li></ul>
+<h4>Signing</h4>
+<p>Every build is <strong>cryptographically signed</strong> so the OS knows who made it and that it was not altered.</p>
+<ul><li><strong>Android</strong>: an upload key you keep; with Play App Signing Google holds the final key. <strong>Lose the upload key and you need Google's help to recover.</strong> Back it up (not in git).</li><li><strong>iOS</strong>: certificates and provisioning profiles tied to your account and app ID; Xcode can manage them automatically.</li></ul>
+<p>Treat signing keys as secrets. See <a href="../devops/devops-ci-cd.html">CI/CD secrets</a>.</p>
+<h4>Versions</h4>
+<p>Two numbers: a <strong>version name</strong> users see (<code>2.4.1</code>) and a <strong>build number</strong> that must increase on every upload (<code>versionCode</code> on Android, <code>CFBundleVersion</code> on iOS). Uploading the same build number twice is rejected.</p>
+<h4>Test before the public sees it</h4>
+<ul><li><strong>Android</strong>: internal testing (instant, up to 100 people), closed testing, open testing, then production</li><li><strong>iOS</strong>: TestFlight (internal testers immediately, external testers after a light review)</li></ul>
+<p>Put real people on real devices before launch. Include older OS versions and a cheap phone.</p>
+<h4>Store review in short</h4>
+<p>Reviewers check that the app works, matches its description, has a privacy policy, and follows the rules (no hidden features, no misleading content, proper payment methods for digital goods). Apple's review is stricter and takes about a day or two. A rejection arrives with a <strong>guideline number</strong>; you fix and resubmit.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/mobdev/rejection.txt</span><button class="run" type="button" data-cmd="cat ~/mobdev/rejection.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The release checklist</h4>
+<ol><li>Version and build number bumped; changelog written</li><li>Release build (shrinking and obfuscation on, debug menus off, logging reduced)</li><li>Smoke test the <strong>release</strong> build on real devices</li><li>Crash reporting and analytics initialized, with consent where required</li><li>Privacy policy URL, data-safety/privacy labels, screenshots, description</li><li>Permissions justified (usage strings on iOS; permission declarations on Android)</li><li>Backend ready for the load and compatible with old app versions</li><li>Rollback or kill-switch plan: feature flags, a remote config, the ability to force an update</li></ol>
+<h4>Staged rollout</h4>
+<p>Release to 1, 5, 20, 50 then 100 percent of users and watch <strong>crash-free sessions</strong>, ANRs, ratings and key business metrics at each step. Google Play supports percentage rollouts and can halt them. Apple offers phased release over seven days. This is the mobile equivalent of a canary (see <a href="../devops/devops-deploy-strategies.html">deployment strategies</a>).</p>
+<h4>Automate with CI</h4>
+<p><strong>fastlane</strong> scripts building, signing, uploading and metadata. GitHub Actions, Bitrise, Codemagic and <strong>EAS Build</strong> (Expo) run it in the cloud, including iOS builds without owning a Mac. Run unit and UI tests on every pull request; build a release candidate on every merge to <code>main</code>.</p>
+<h4>After launch</h4>
+<ul><li><strong>Crash reporting</strong>: Firebase Crashlytics or Sentry, symbol files uploaded so stack traces are readable</li><li><strong>Ratings and reviews</strong>: reply to complaints, they are free bug reports</li><li><strong>Analytics and funnels</strong>: onboarding completion, retention (day 1, day 7, day 30)</li><li><strong>Forced update</strong>: remote config with a minimum version for critical security fixes</li><li><strong>OS release season</strong>: new iOS and Android versions arrive each autumn; test betas in the summer</li></ul><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Hotfix path</h4>
+<p>Mobile has no instant rollback. Options: flip a <strong>feature flag</strong> server-side, push an <strong>over-the-air</strong> JavaScript update (React Native and Expo, within store rules), expedite review for a critical fix, and the next version. Design for this up front: anything risky ships behind a flag.</p>
+<h4>Policy and compliance</h4>
+<p>Data safety and privacy labels must match what the app and its SDKs actually collect (third-party SDKs are the usual surprise). Apple requires Sign in with Apple when you offer other social logins, in-app purchase for digital goods, and account deletion inside the app. Google requires target-SDK updates yearly and a deletion path. Children's apps have extra rules. Ignoring them leads to removal; read the guidelines before building the feature, not after.</p>
+<h4>Monetization basics</h4>
+<p>Paid, ads, subscriptions, in-app purchases. Both stores take roughly 15 to 30 percent. Use <strong>RevenueCat</strong> or the native billing libraries; validate receipts on your server. Subscription apps live on onboarding and retention numbers, so instrument the funnel.</p>
+<h4>App store optimization (ASO)</h4>
+<p>Title and keywords, screenshots that explain the value in two seconds, a short video, localized listings, and ratings above about 4.3. Prompt for a rating <strong>after</strong> a success moment, never at launch.</p>
+<h4>Security checks before release</h4>
+<p>Dependency scan, secret scan, no test endpoints or debug flags, certificate and network config reviewed, WebViews reviewed, exported components reviewed, OWASP MASVS checklist walked. The <a href="../mobile.html">mobile security chapters</a> cover each item.</p>
+<h4>Portfolio: publish something</h4>
+<p>Even a small, polished app in the stores is a strong signal: it shows you finished, passed review, handled signing, and can talk about crash rates and user feedback. A free utility, a game, or a tool for a niche you know is plenty.</p>
+<h4>Interview checks</h4>
+<ul><li>Walk through everything between "merge to main" and "users have it"</li><li>What do you do when a critical bug is already in production on iOS</li><li>What is a staged rollout and what do you watch</li><li>Why do build numbers matter and what happens if you lose the Android upload key</li><li>A store rejects the app: how do you respond</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The iOS build was <strong>rejected</strong> by App Review. <code>rejection.txt</code> is the message, and <code>Info.plist.txt</code> lists the usage strings in the app.</p>
+<p>Which <strong>permission key</strong> is the app using without a purpose string, causing the rejection? Submit the key, e.g. <code>submit NSLocationWhenInUseUsageDescription</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/mobdev.html">cheatsheet</a></span></h2><h3>versioning</h3><dl class="man"><dt><code>versionName 2.4.1</code></dt><dd>what users see</dd><dt><code>versionCode / build number</code></dt><dd>must increase every upload</dd></dl><h3>android</h3><dl class="man"><dt><code>./gradlew bundleRelease</code></dt><dd>build the AAB</dd><dt><code>keytool -list -keystore up.jks</code></dt><dd>inspect the upload key</dd><dt><code>bundletool build-apks --bundle=app.aab</code></dt><dd>test a bundle locally</dd></dl><h3>ios</h3><dl class="man"><dt><code>xcodebuild archive -scheme App</code></dt><dd>archive a release</dd><dt><code>xcrun altool / Transporter</code></dt><dd>upload to App Store Connect</dd><dt><code>TestFlight</code></dt><dd>beta testing</dd></dl><h3>fastlane</h3><dl class="man"><dt><code>fastlane beta</code></dt><dd>build and upload to testers</dd><dt><code>fastlane release</code></dt><dd>build and submit</dd></dl><h3>release health</h3><dl class="man"><dt><code>crash-free sessions</code></dt><dd>the key stability number</dd><dt><code>staged rollout %</code></dt><dd>1, 5, 20, 50, 100</dd><dt><code>minimum supported version</code></dt><dd>remote force-update switch</dd></dl></section><nav class="pager"><a href="mob-architecture-data.html">&lt; architecture, offline and sync</a><span></span></nav><p><a href="../appdev.html">cd ~/appdev</a>  · <a href="../courses/MOB200.html">MOB200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "mob-release", "title": "release, stores and monitoring", "user": "dev", "host": "dev", "brief": "The iOS build was <strong>rejected<\/strong> by App Review. <code>rejection.txt<\/code> is the message, and <code>Info.plist.txt<\/code> lists the usage strings in the app.\n\nWhich <strong>permission key<\/strong> is the app using without a purpose string, causing the rejection? Submit the key, e.g. <code>submit NSLocationWhenInUseUsageDescription<\/code>.", "hints": ["The rejection message names the API the app accesses.", "<code>grep -i usage Info.plist.txt<\/code> shows the strings present; compare with the rejection."], "answers": ["26b7b378986f59c62dd2d55b1f6ffa994dfb998a02ca0eb66cd601ea236e33b0"], "solution": "VGhlIGFwcCBvcGVucyB0aGUgY2FtZXJhIGZvciBzY2FubmluZyByZWNlaXB0cywgYnV0IDxjb2RlPkluZm8ucGxpc3Q8L2NvZGU+IGhhcyBubyA8Y29kZT5OU0NhbWVyYVVzYWdlRGVzY3JpcHRpb248L2NvZGU+LiBBZGQgYSBjbGVhciB1c2VyLWZhY2luZyBwdXJwb3NlICgiU2NhbiByZWNlaXB0cyB0byBhZGQgZXhwZW5zZXMiKSBhbmQgcmVzdWJtaXQuIE9uIGEgZGV2aWNlIHdpdGhvdXQgdGhhdCBrZXkgdGhlIGFwcCB3b3VsZCBhbHNvIGNyYXNoIHdoZW4gcmVxdWVzdGluZyBjYW1lcmEgYWNjZXNzLgo=", "fs": {"/home/dev/mobdev/rejection.txt": "Guideline 5.1.1 - Legal - Privacy - Data Collection and Storage\nYour app accesses the camera but does not include a purpose string explaining why.\nPlease add a purpose string for the permission your app requests and resubmit.\n", "/home/dev/mobdev/Info.plist.txt": "NSPhotoLibraryUsageDescription: Choose a receipt image to attach\nNSFaceIDUsageDescription: Unlock the app with Face ID\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/dev/mobdev", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,135 @@
+tagline: The skill that makes a technical PM or consultant valuable: moving between engineers and everyone else. Explain risk, debt and architecture in plain terms, run decisions in writing, and write the status update people read.
+sheet: product
+:: simple
+### Two audiences, one truth
+Engineers speak in components, latency and edge cases. Executives and customers speak in money, risk, time and promises. Your job is **translation without distortion**: same facts, different words, and nothing important lost on the way.
+
+### Principles
+1. **Lead with the point.** Decision needed, risk, or result first; detail after.
+2. **Use their units.** Dollars, days, customers affected, risk of fines, not "p99 latency regressed."
+3. **Use analogies, then check them.** "A database index is the index at the back of a book" helps; stretching it past its limits misleads.
+4. **Separate what you know, what you think and what you do not know.**
+5. **Offer options with a recommendation.** Never just a problem.
+
+### Translation examples
+| engineer says | stakeholder hears |
+| "The service has a single point of failure" | "If this one server fails, checkout stops until we fix it. Fix costs three weeks; the last outage cost $40k." |
+| "We have to pay down tech debt" | "Every new feature in this area takes about 40 percent longer than it should. Two weeks of cleanup brings that back." |
+| "We need to rotate credentials" | "An old password could still be used by someone who left. It is a two-day job and closes an audit finding." |
+| "The migration is risky" | "There is a 5 percent chance we lose a few hours of orders unless we rehearse; rehearsal costs two days." |
+
+### Plain-language explanations to practice
+- What an **API** is: a menu and a waiter between two programs
+- **Cloud**: renting computers by the hour instead of buying them
+- **Encryption at rest and in transit**: locked while stored, locked while moving
+- **Latency versus throughput**: how long one request takes versus how many per second
+- **Uptime of 99.9 percent**: about 43 minutes of downtime a month
+- **CI/CD**: an assembly line that tests every change and ships the good ones
+
+```
+$ cat ~/product/blockers.txt
+```
+:: mid
+### Decision documents
+Engineering decisions get lost in chat. Write them down.
+- **ADR (architecture decision record)**: title, context, options considered, decision, consequences. One page. Stored with the code.
+- **Design doc / RFC**: for larger changes. Problem, goals and non-goals, proposed design, alternatives, risks, rollout, open questions. Reviewers comment; the owner decides.
+- **Decision log**: what was decided, by whom, when and why, so the question does not come back every quarter.
+
+As a PM or consultant, read these. You do not approve the design, but you ask: what could go wrong, what does it cost to change later, what will we **not** be able to do because of this?
+
+### Risk: speak in likelihood, impact, and response
+A one-line risk entry: "Vendor API rate limit (1,000 per hour) may throttle launch day traffic. Likelihood medium. Impact high. Mitigation: caching plus a request to raise the limit by Dec 10. Owner: Sam." **Avoid, reduce, transfer, accept** are the four responses (see [risk management](../grc/risk-management.html)). Risks need owners and dates, or they are just worries.
+
+### Dependencies and blockers
+Name them, name the owner, show the date it is needed, and escalate early. "Blocked on the security review, due Thursday, owner Priya, if it slips the launch moves a week" is a good sentence. A critical path is the longest chain of dependent tasks; protect it.
+
+### Status updates that get read
+```
+Status: yellow (was green)
+Done: SSO login in staging
+Next: load test Tuesday, security review Thursday
+Risks: vendor rate limit; mitigation in progress (owner Sam, Dec 10)
+Decision needed from you: approve 2 extra days for load testing by Friday
+```
+Colors mean something agreed: green on track, yellow at risk with a plan, red off track and needs help. Bad news early is a service, not a failure. **No surprises** is the rule that builds trust.
+
+### Working with engineers
+Respect their time: have the problem ready, bring data, ask "what is the cheapest way to learn?" Do not negotiate estimates down; negotiate scope. Credit them publicly. Learn enough to follow a code review discussion and an incident. Sit in on a postmortem; see [incident response](../devops/devops-incidents.html).
+
+### Reading technical material
+APIs docs, OpenAPI files, architecture diagrams (boxes and arrows: what talks to what, what stores data), sequence diagrams (who calls whom in order), data flow diagrams (where sensitive data goes). Practice reading one a week.
+:: complex
+### Architecture questions a TPM asks
+- What are the **components** and which are owned by other teams?
+- Where does **state** live and what happens if it is lost?
+- What are the **failure modes** and what does the user see in each?
+- What is the **scaling limit** and when do we hit it?
+- What is **hard to undo** (schema, public API, vendor contract)?
+- What are the **security and privacy** implications, and who signs off?
+- How do we **observe** it, and how do we **roll back**?
+
+You are not proving the design wrong; you are surfacing risk early, in the engineers' own terms.
+
+### Build versus buy, with numbers
+Compare 3-year **total cost**: license or build cost, integration, maintenance, on-call, security review, exit cost. Add a **risk row**: vendor viability, data location, lock-in. Present two options and a recommendation, with the assumptions that would change it.
+
+### Cost of reliability and security
+"Five nines" costs orders of magnitude more than "three nines." Help the business pick the right level with the SLO language: what outage length hurts customers, what it costs, and what the next nine costs ([observability and SLOs](../devops/devops-observability.html)). Security: express findings as business risk (likelihood, impact, exposure), then the fix and its cost.
+
+### Communicating in a crisis
+Facts only, regular cadence, one voice, what customers can do, when the next update comes. Do not guess at cause in public. Afterward, share the postmortem summary: what happened, what we changed.
+
+### Presenting technical decisions to executives
+One slide: **the decision, the options, the recommendation, the cost and the risk**. Appendix for detail. Practice the two-minute version and the thirty-second version. Pre-wire key stakeholders so nobody is surprised in the room.
+
+### Interview checks
+- Explain a database or an API to a non-technical executive in 30 seconds
+- A team wants three weeks to refactor: how do you justify it to leadership
+- What goes in an ADR
+- How do you write a status update when the project is at risk
+- Describe a time you turned a technical constraint into a business decision
+:: ref
+### documents
+ADR | one-page decision: context, options, decision, consequences
+design doc / RFC | problem, goals, design, alternatives, risks, rollout
+risk entry | description, likelihood, impact, mitigation, owner, date
+status update | color, done, next, risks, decision needed
+### risk responses
+avoid / reduce / transfer / accept | the four options
+### status colors
+green | on track
+yellow | at risk, with a plan
+red | off track, needs help
+### phrases that work
+"The decision needed is ..." | lead with the ask
+"We know X; we think Y; we don't know Z" | separate certainty levels
+"Option A costs ... Option B costs ... I recommend ..." | options plus a recommendation
+:: lab
+host: pm
+user: pm
+cwd: /home/pm/product
+:: brief
+`blockers.txt` lists the tasks in the launch plan with their durations in days and what each depends on. The launch cannot happen until **every** task is done.
+
+What is the **minimum number of days** until the launch can happen (the length of the longest dependency chain)? Submit the number.
+:: answer
+17
+:: hint
+Tasks without dependencies can run in parallel. Add up the chain that takes longest from start to the launch.
+:: hint
+Chains: api(5) -> integration(4) -> load-test(3) -> launch(0)... and security-review(7) -> fixes(2) -> launch. Compare every route.
+:: solution
+Routes: api 5 -> integration 4 -> load-test 3 = 12; vendor-contract 10 -> integration 4 -> load-test 3 = 17; security-review 7 -> fixes 2 = 9; docs 3 = 3. The **critical path** is vendor-contract, integration, load-test, at 17 days. Speeding up the API or docs changes nothing; the vendor contract is the item to chase, and the one to escalate if it slips.
+:: verify
+cat blockers.txt
+:: file /home/pm/product/blockers.txt
+task               days  depends_on
+api                5     -
+vendor-contract    10    -
+integration        4     api,vendor-contract
+load-test          3     integration
+security-review    7     -
+fixes              2     security-review
+docs               3     -
+launch             0     load-test,fixes,docs

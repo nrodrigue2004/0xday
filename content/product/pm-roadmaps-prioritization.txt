@@ -1,0 +1,127 @@
+tagline: You will always have more ideas than capacity. Learn the scoring methods, how roadmaps and OKRs are built, how to estimate honestly and how to say no without starting a war.
+sheet: product
+:: simple
+### The core problem
+Every team has a list far longer than it can build. Prioritization is deciding what **not** to do, in public, with reasons. It is the most visible part of a product manager's job and the easiest to do badly.
+
+### Value, effort, and everything else
+Start with two questions per item: **what is it worth** and **what does it cost**? A quick 2x2 puts each idea in one of four boxes:
+- High value, low effort: **quick wins**, do first
+- High value, high effort: **big bets**, plan carefully
+- Low value, low effort: fill-ins when there is slack
+- Low value, high effort: **money pits**, say no
+
+### MoSCoW for scope
+For a fixed deadline, sort requirements into **Must**, **Should**, **Could**, **Won't (this time)**. If Musts alone fill the schedule, the plan is honest. If everything is a Must, the plan is a wish.
+
+### RICE scoring
+A formula that forces you to estimate the same things for every idea:
+```
+RICE = (Reach x Impact x Confidence) / Effort
+```
+- **Reach**: users affected per quarter (a number)
+- **Impact**: per user: 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal
+- **Confidence**: how sure you are of those estimates, as a percentage (100, 80, 50)
+- **Effort**: person-months
+
+Example: 2,000 users x impact 1 x confidence 80 percent / 2 person-months = 800. A second idea: 500 x 3 x 100 percent / 1 = 1,500. The second wins even though fewer people are reached.
+
+RICE is a conversation tool, not an oracle. When the score contradicts your gut, find out which input is off.
+
+```
+$ cat ~/product/backlog.csv
+```
+:: mid
+### Other lenses
+- **Kano model**: features are *basic* (expected, no credit for having them), *performance* (more is better), or *delighters* (unexpected). Basics must be there; delighters differentiate.
+- **Cost of delay**: what does each week of waiting cost? Some items lose all value if late (a compliance deadline).
+- **Weighted shortfall and WSJF**: cost of delay divided by job size, used in SAFe
+- **Opportunity scoring**: importance versus satisfaction gaps from user surveys
+
+Pick one method, use it consistently, and write down the reasoning.
+
+### Roadmaps
+A roadmap communicates **direction**, not a promise. Common formats:
+- **Now / Next / Later**: honest about uncertainty; near term is specific, far term is themes
+- **Outcome-based**: "reduce checkout abandonment" rather than "ship feature X"
+- **Timeline (Gantt)**: only where dates are real (regulatory, partner, launch)
+
+Audience matters: executives want outcomes and risks; engineering wants sequence and dependencies; sales wants what they can tell customers (and what they must **not** promise). Never put dates on items you have not estimated.
+
+### OKRs
+**Objectives** (qualitative, inspiring) and **Key results** (measurable, 3 or so each). "Objective: make checkout effortless. KR1: cut abandonment from 68 to 55 percent. KR2: p95 checkout latency under 1.5 s." Good key results are **outcomes** (the number moved), not outputs ("launch redesign"). Aim for ambitious: hitting 70 percent can be a win.
+
+### Estimating honestly
+Engineers estimate; PMs do not. Use ranges ("two to four weeks") and confidence, break work into small slices, include testing, review and rollout, and track **velocity** to forecast. Estimates stay uncertain; fixed scope plus fixed date plus fixed team is a bet, not a plan. Cut **scope**, not quality, when time is fixed.
+
+### Saying no
+Acknowledge the problem, explain the trade-off using your criteria, show where the item stands in the ordered list, and say what would change the answer (new data, a deadline). "No, because it ranks below these three items and here is why" lands better than "we are too busy." Never say yes to end a meeting.
+
+### Dependencies and sequencing
+Draw them out: item B cannot start until team C ships an API. A longest chain of dependent work is the **critical path**; delay on it delays everything. See the next chapters for risk handling.
+:: complex
+### Technical debt in prioritization
+Debt is real work with real interest: slower changes, more bugs, fragile releases. Make it visible: tag items, estimate the cost in lost days per month, and reserve a standing share of capacity (often 15 to 25 percent), or tie refactors to features that touch the same code. "We will fix it later" never arrives without a budget.
+
+### Build, buy or partner
+Build when it is your differentiator. Buy (or use open source or a SaaS) when it is commodity: auth, payments, email, observability. Compare **total cost** (licenses, integration, maintenance, lock-in, security review) against building and then owning it for years. Many failed projects were things nobody should have built.
+
+### Data-informed, not data-driven
+Numbers tell you **what** happened; interviews tell you **why**. Beware vanity metrics (sign-ups without activation), tiny samples, and metrics that can be gamed. When data and conviction disagree, run a cheap test.
+
+### Experiments
+A/B tests need a hypothesis, a primary metric, a guardrail metric (does it hurt something else?), a sample size set up front and enough time to cover weekly cycles. Stopping the moment the graph looks good inflates false positives. Not every change can be tested; then use staged rollouts and watch.
+
+### Stakeholders and conflicts
+Sales wants a customer's feature; support wants stability; engineering wants refactoring; executives want a roadmap by Friday. Make the trade-offs explicit, put the ordered list in front of everyone, and use shared criteria rather than volume of voice. Document decisions and the reason.
+
+### Pricing and packaging (just enough)
+Value-based tiers, usage-based pricing, free-to-paid conversion. Technical PMs often decide **what goes in which tier** and what to meter. Instrument usage from day one so you can price on real behavior.
+
+### Interview checks
+- Compute RICE for two items and say which you would build
+- Explain Now/Next/Later and why you would use it
+- The CEO wants a feature that ranks last: what do you do
+- How do you balance technical debt against features
+- Describe a key result that is an outcome rather than an output
+:: ref
+### formulas
+RICE = Reach x Impact x Confidence / Effort | score per idea
+Impact scale | 3 massive, 2 high, 1 medium, 0.5 low, 0.25 minimal
+Cost of delay / job size | WSJF
+### lenses
+MoSCoW | must, should, could, won't
+Kano | basic, performance, delighter
+2x2 value vs effort | quick wins, big bets, fill-ins, money pits
+### roadmap formats
+Now / Next / Later | direction without false dates
+outcome roadmap | goals, not features
+timeline | only for real deadlines
+### okr
+Objective | qualitative and inspiring
+Key results | 3 measurable outcomes
+:: lab
+host: pm
+user: pm
+cwd: /home/pm/product
+:: brief
+`backlog.csv` lists five ideas with Reach (users per quarter), Impact, Confidence (as a decimal) and Effort (person-months). Compute **RICE = Reach x Impact x Confidence / Effort** for each.
+
+Which **idea** scores highest? Submit its name, e.g. `submit dark-mode`.
+:: answer
+saved-carts
+:: hint
+Do the multiplication for each row, then divide by effort. `awk -F, 'NR>1 {print $1, $2*$3*$4/$5}' backlog.csv` does it.
+:: hint
+Look at the largest number; do not just pick the biggest Reach.
+:: solution
+saved-carts: 1,200 x 2 x 0.8 / 1 = 1,920. csv-export: 400 x 1 x 1.0 / 1 = 400. dark-mode: 5,000 x 0.5 x 0.8 / 2 = 1,000. new-onboarding: 3,000 x 2 x 0.5 / 4 = 750. sso-login: 800 x 3 x 0.5 / 3 = 400. Dark mode reaches the most people but has low impact, so it ranks second. Confidence matters: sso-login would jump if the 50 percent became a validated 100.
+:: verify
+awk -F, 'NR>1 {print $1, $2*$3*$4/$5}' backlog.csv
+:: file /home/pm/product/backlog.csv
+idea,reach,impact,confidence,effort
+dark-mode,5000,0.5,0.8,2
+new-onboarding,3000,2,0.5,4
+saved-carts,1200,2,0.8,1
+csv-export,400,1,1.0,1
+sso-login,800,3,0.5,3

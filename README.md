@@ -100,3 +100,7 @@ Browser-only study assistant (`chat.js`, page from `build_chat.py`). `build_chat
 ## ~/qa and ~/devops
 
 Job-track sections for QA and DevOps/SRE. Chapters are `content/<section>/<slug>.txt` in the learn-guide format; order, blurbs and the course link (QA300, DVO300) are in `SECTIONS` in `build_sectracks.py`. A chapter's `sheet:` header publishes its `:: ref` as a man page (`man qa`, `man devops`, `man docker`, `man kubectl`, `man terraform`), and `sheet_summary:` sets a new page's summary. Question banks are `content/courses/QA300.txt` and `DVO300.txt`. Lab data is fictional; keep `:: answer` and `:: verify` in sync when you edit.
+
+## ~/appdev, ~/product and ~/roles
+
+Same format as ~/qa and ~/devops (`SECTIONS` in `build_sectracks.py`, courses MOB200 and PM200, banks in `content/courses/`). `content/roles.json` drives ~/roles (`build_roles.py`): the 15 common CS-degree jobs, each with listing asks, an ordered route through the site, a free toolbox, labs, a portfolio idea and an honest "what the site cannot give you" note. Route and lab hrefs must exist or the build fails.

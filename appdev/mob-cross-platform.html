@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>cross-platform: React Native and Flutter :: ~/appdev :: 0xDay</title>
+<meta name="description" content="Mobile app development, cross-platform: React Native and Flutter: Comparison, state, lists, performance, native modules. Lab: find the janky screen.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">appdev --chapter mob-cross-platform</p>
+<h1>~/appdev/mob-cross-platform</h1>
+<p>One codebase for both phones. React Native with Expo and Flutter compared, how each draws the screen, state and navigation, native modules and the performance traps that make a cross-platform app feel cheap.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="mob-cross-platform">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>The idea</h4>
+<p>Write the app once, ship to iOS and Android. Two tools dominate:</p>
+<ul><li><strong>React Native</strong> (JavaScript or TypeScript, React). Your components become <strong>real native widgets</strong>. <strong>Expo</strong> wraps the tooling so you can run an app on your phone in minutes.</li><li><strong>Flutter</strong> (Dart). Flutter <strong>draws every pixel itself</strong> with its own engine, so the app looks identical on both platforms.</li></ul>
+<p>Hands-on guides already on this site: <a href="../learn/mobile-apps-react-native-expo.html">React Native and Expo</a> and <a href="../learn/mobile-apps-flutter-firebase.html">Flutter and Firebase</a>. This chapter is the comparison and the habits that apply to both.</p>
+<h4>A React Native screen</h4>
+<pre class="ex"><code><span class="o">import { useState } from &quot;react&quot;;</span>
+<span class="o">import { View, Text, Pressable, FlatList } from &quot;react-native&quot;;</span>
+<span class="o"></span>
+<span class="o">export default function Notes({ initial }) {</span>
+<span class="o">  const [notes, setNotes] = useState(initial);</span>
+<span class="o">  const toggle = (id) =&gt; setNotes(ns =&gt; ns.map(n =&gt; n.id === id ? { ...n, done: !n.done } : n));</span>
+<span class="o">  return (</span>
+<span class="o">    &lt;FlatList data={notes} keyExtractor={n =&gt; String(n.id)}</span>
+<span class="o">      renderItem={({ item }) =&gt; (</span>
+<span class="o">        &lt;Pressable onPress={() =&gt; toggle(item.id)}&gt;</span>
+<span class="o">          &lt;Text&gt;{item.done ? &quot;[x] &quot; : &quot;[ ] &quot;}{item.title}&lt;/Text&gt;</span>
+<span class="o">        &lt;/Pressable&gt;</span>
+<span class="o">      )} /&gt;</span>
+<span class="o">  );</span>
+<span class="o">}</span></code></pre>
+<p>Same shape as Compose and SwiftUI: state in, UI out, events up.</p>
+<h4>The same screen in Flutter</h4>
+<pre class="ex"><code><span class="o">class Notes extends StatefulWidget { ... }</span>
+<span class="o">class _NotesState extends State&lt;Notes&gt; {</span>
+<span class="o">  List&lt;Note&gt; notes = [];</span>
+<span class="o">  @override Widget build(BuildContext c) =&gt; ListView(</span>
+<span class="o">    children: [for (final n in notes) ListTile(</span>
+<span class="o">      title: Text(n.title),</span>
+<span class="o">      leading: Icon(n.done ? Icons.check_circle : Icons.circle_outlined),</span>
+<span class="o">      onTap: () =&gt; setState(() =&gt; n.done = !n.done))]);</span>
+<span class="o">}</span></code></pre>
+<h4>Choosing</h4>
+<div class="tbl"><table><thead><tr><th></th><th>React Native</th><th>Flutter</th></tr></thead><tbody><tr><td>language</td><td>JS/TS (huge job pool)</td><td>Dart (small, easy to learn)</td></tr><tr><td>UI</td><td>native widgets</td><td>own rendering, pixel-identical</td></tr><tr><td>ecosystem</td><td>npm, enormous</td><td>pub.dev, smaller, curated</td></tr><tr><td>web skills reuse</td><td>high</td><td>low</td></tr><tr><td>best when</td><td>team knows React</td><td>want one custom look</td></tr></tbody></table></div>
+<p>Rule of thumb: know React already, pick React Native; starting fresh and want one consistent design, Flutter is pleasant. Both are in job listings.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/mobdev/perf-trace.txt</span><button class="run" type="button" data-cmd="cat ~/mobdev/perf-trace.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Navigation and state</h4>
+<p>React Native: <strong>React Navigation</strong> or <strong>Expo Router</strong> (file-based routes). State: <code>useState</code> and <code>useReducer</code> locally, <strong>Context</strong>, <strong>Zustand</strong> or Redux Toolkit for shared state, <strong>TanStack Query</strong> for server data (caching, retries, refetch). Flutter: <code>Navigator</code>/<code>go_router</code>; state with <strong>Provider/Riverpod</strong> or <strong>Bloc</strong>. In all cases, separate <strong>server state</strong> (cached copy of remote data) from <strong>UI state</strong> (which tab is selected).</p>
+<h4>Device features</h4>
+<p>Libraries wrap native APIs: camera, location, notifications, secure storage, biometrics (<code>expo-camera</code>, <code>expo-location</code>, <code>expo-secure-store</code>, <code>expo-notifications</code>; Flutter's <code>camera</code>, <code>geolocator</code>, <code>flutter_secure_storage</code>). Check that a library is maintained and supports both platforms and the current OS version before building on it.</p>
+<h4>Lists, images and the render path</h4>
+<ul><li>Use virtualized lists (<code>FlatList</code>, <code>ListView.builder</code>), never map thousands of rows into a <code>ScrollView</code></li><li>Stable keys; avoid recreating functions and objects each render for heavy rows (<code>React.memo</code>, <code>useCallback</code>; <code>const</code> widgets in Flutter)</li><li>Resize and cache images (<code>expo-image</code>, <code>cached_network_image</code>)</li><li>Animate with the native driver (Reanimated, Flutter's implicit animations), not by setting state 60 times a second</li></ul>
+<h4>The bridge and threads</h4>
+<p>React Native runs JavaScript on its own thread and talks to native UI through a bridge (the new architecture uses JSI and Fabric for direct, faster calls). Heavy JS on that thread freezes touch response: move work away (workers, native modules) or make it incremental. Flutter runs Dart on its UI thread; heavy compute goes to an <strong>isolate</strong> (<code>compute()</code>).</p>
+<h4>Builds and OTA updates</h4>
+<p>Expo's <strong>EAS Build</strong> produces store binaries in the cloud (no Mac needed for iOS builds). <strong>EAS Update / CodePush-style over-the-air updates</strong> push JavaScript changes without a store review, within store rules (no changing the app's primary purpose). Flutter builds with <code>flutter build apk|appbundle|ipa</code>.</p>
+<h4>Platform differences you still must handle</h4>
+<p>Back button and gestures (Android versus iOS), safe areas and notches, permission flows, fonts and keyboard behavior, push notification setup (FCM and APNs), and store rules. "Write once" is really "write once, test twice."</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Native modules and escape hatches</h4>
+<p>When no library does what you need, write a native module (Swift/Kotlin) and expose it to JS (Turbo Modules) or Dart (platform channels, FFI). Teams that outgrow cross-platform usually do so for one heavy feature; keep it modular so only that part goes native. <strong>Kotlin Multiplatform</strong> shares business logic across native UIs and is the middle path.</p>
+<h4>Measuring performance honestly</h4>
+<p>Test on a <strong>mid-range Android phone</strong>, in release mode. The simulator and a flagship phone lie. Tools: React Native's Hermes profiler and Flipper/DevTools, Flutter DevTools (frame chart, "jank" frames over 16 ms), Xcode Instruments, Android Studio Profiler. Track <strong>cold start</strong>, <strong>time to interactive</strong>, frame drops, JS bundle size and memory.</p>
+<h4>Architecture for cross-platform teams</h4>
+<p>Feature folders (<code>features/notes/{screens,state,api}</code>), a typed API client generated from an OpenAPI spec, a design system of shared components, and shared TypeScript types with the backend. Tests: unit (Jest, <code>flutter test</code>), component (React Native Testing Library, widget tests), end to end (Detox, Maestro, Flutter integration tests).</p>
+<h4>Security reminders</h4>
+<p>Secrets never ship in the bundle (JavaScript bundles are readable). Tokens in secure storage. Pin dependencies and audit them: npm and pub.dev packages are a supply chain risk. Disable debug menus and verbose logging in release builds.</p>
+<h4>Interview checks</h4>
+<ul><li>React Native versus Flutter versus native for a specific product</li><li>Why does a long list janky, and what do you change</li><li>How does React Native talk to native code</li><li>What goes into state management for server data versus UI data</li><li>How would you ship a hotfix, and what are the store limits on OTA updates</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>Users say the <strong>feed</strong> feels jerky when scrolling. <code>perf-trace.txt</code> records dropped frames per screen on a mid-range Android phone (target: under 5 percent dropped).</p>
+<p>Which <strong>screen</strong> breaks the target worst? Submit its name, e.g. <code>submit Home</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/mobdev.html">cheatsheet</a></span></h2><h3>expo</h3><dl class="man"><dt><code>npx create-expo-app app</code></dt><dd>new project</dd><dt><code>npx expo start</code></dt><dd>dev server (scan the QR code)</dd><dt><code>npx expo install pkg</code></dt><dd>install a compatible version</dd><dt><code>eas build -p android</code></dt><dd>cloud build</dd><dt><code>eas update</code></dt><dd>over-the-air JavaScript update</dd></dl><h3>flutter</h3><dl class="man"><dt><code>flutter create app</code></dt><dd>new project</dd><dt><code>flutter run</code></dt><dd>run on a device</dd><dt><code>flutter test</code></dt><dd>unit and widget tests</dd><dt><code>flutter build appbundle</code></dt><dd>Android release bundle</dd><dt><code>flutter pub add pkg</code></dt><dd>add a dependency</dd></dl><h3>habits</h3><dl class="man"><dt><code>virtualized lists</code></dt><dd>FlatList, ListView.builder</dd><dt><code>test on a mid-range Android phone</code></dt><dd>release mode</dd><dt><code>server state vs UI state</code></dt><dd>TanStack Query or Riverpod vs local state</dd></dl></section><nav class="pager"><a href="mob-ios-swift.html">&lt; iOS with Swift</a><a href="mob-architecture-data.html">architecture, offline and sync &gt;</a></nav><p><a href="../appdev.html">cd ~/appdev</a>  · <a href="../courses/MOB200.html">MOB200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "mob-cross-platform", "title": "cross-platform: React Native and Flutter", "user": "dev", "host": "dev", "brief": "Users say the <strong>feed<\/strong> feels jerky when scrolling. <code>perf-trace.txt<\/code> records dropped frames per screen on a mid-range Android phone (target: under 5 percent dropped).\n\nWhich <strong>screen<\/strong> breaks the target worst? Submit its name, e.g. <code>submit Home<\/code>.", "hints": ["Compare the dropped-frame percentage column.", "<code>sort -k3 -n -r perf-trace.txt | head -3<\/code>"], "answers": ["c8bc2586cdd87cd6f970fc4262c4bbc49165811788825fbc1ba3366bfde45413"], "solution": "PGNvZGU+RmVlZDwvY29kZT4gZHJvcHMgMzggcGVyY2VudCBvZiBmcmFtZXMuIFRoZSBjb2RlIHJlbmRlcnMgMiwwMDAgcG9zdHMgaW5zaWRlIGEgU2Nyb2xsVmlldyBpbnN0ZWFkIG9mIGEgdmlydHVhbGl6ZWQgRmxhdExpc3QsIGFuZCBsb2FkcyBmdWxsLXNpemUgaW1hZ2VzLiBTd2l0Y2ggdG8gRmxhdExpc3Qgd2l0aCBhIDxjb2RlPmtleUV4dHJhY3RvcjwvY29kZT4sIGFkZCA8Y29kZT5nZXRJdGVtTGF5b3V0PC9jb2RlPiBpZiByb3dzIGFyZSBmaXhlZCBoZWlnaHQsIGFuZCByZXNpemUgaW1hZ2VzLgo=", "fs": {"/home/dev/mobdev/perf-trace.txt": "screen    avg_fps  dropped_pct\nHome      58       3\nSearch    57       4\nFeed      41       38\nProfile   59       2\nSettings  60       1\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/dev/mobdev", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
