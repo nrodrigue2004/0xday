@@ -1,0 +1,179 @@
+tagline: How a large language model turns text into numbers, numbers into a probability for every possible next token, and one chosen token into a whole answer. Tokens, embeddings, attention, the transformer block, training versus inference, sampling, context windows and RLHF. Lab: read a next-token table.
+:: simple
+### The whole trick: predict the next piece of text
+A language model is trained on one game: **given some text, guess what comes next.** "Roses are red, violets are" and the likely next word is "blue". Play that game on a large share of the internet, books and code, billions of times, and the model gets very good at it. Getting good at it forces it to pick up grammar, facts, style, and some reasoning patterns, because all of those help predict the next word.
+
+To write a whole answer it plays the game over and over: predict a piece, add it to the text, predict the next piece, add that. A reply is built one piece at a time, left to right, and each piece is a weighted dice roll over likely candidates. There is no hidden finished essay it is reading from.
+
+### Step 1: text becomes tokens
+The model cannot read letters. Text is chopped into **tokens**, chunks that are common enough to deserve their own ID number. Short common words are one token. Rarer words split up: "unbelievably" might be "un", "believ", "ably". Code, numbers and non-English text usually take more tokens per idea. A rough rule for English is 3 to 4 characters per token, or about 3 tokens for 2 words.
+
+Everything you read about limits and cost is counted in tokens, not words.
+
+### Step 2: each token becomes a list of numbers
+Each token ID is looked up in a table and swapped for a long list of numbers, an **embedding**. Think of it as a coordinate on a giant map of meaning. Words used in similar ways land near each other: "cat" near "dog", "Paris" near "Rome". Nobody designs the map. It forms during training because predicting text works better when similar words are close.
+
+### Step 3: tokens look at each other (attention)
+The word "it" means nothing alone. In "The dog chased the ball because it was fast", what does "it" refer to? To work that out, the model lets every token **look back** at the earlier tokens and pull in information from the ones that matter. That is **attention**. Picture a meeting where each word is a person, and before speaking each person scans the room and decides whose notes to borrow, a lot from one person, a little from another.
+
+The model does this many times, in many layers, with many "heads" (separate scanners each learning to look for something different: grammar links, what a pronoun points to, matching brackets in code). Early layers handle simple patterns, later layers handle meaning and plans.
+
+### Step 4: pick the next token
+At the end, the model outputs a probability for **every token it knows** (often 50,000 to 200,000 of them), all adding up to 100 percent. For "The capital of France is", " Paris" might get 62 percent and the rest is spread over " the", " a", " located" and so on.
+
+Then a token is picked by weighted random choice. You control how adventurous that choice is:
+- **Temperature**: low means nearly always take the top candidate (steady, repeatable, can be dull). High means flatten the odds so unlikely candidates get a turn (varied, can wander off).
+- **Top-p / top-k**: ignore the long tail of silly candidates before rolling.
+
+That randomness is why you get a different answer each time you ask.
+
+### Training versus using it
+- **Training** is the expensive part: weeks on thousands of chips, adjusting billions of weights as in [how neural nets learn](nn-basics.html). It produces a file of numbers. Nothing the model "learns" in a chat gets written into it.
+- **Inference** is using the finished model. The weights are frozen. Your chat is just text fed in, and the **context window** is the maximum amount of text (prompt plus reply) it can see at once. Anything outside it does not exist for the model. It has no memory between chats unless the app pastes some back in.
+
+### From autocomplete to assistant
+A model trained only on next-word prediction is an autocomplete: ask it a question and it might continue with more questions, like a quiz sheet. Two more stages turn it into an assistant:
+1. **Instruction tuning**: train further on many examples of (request, good answer) pairs written by people.
+2. **Preference tuning (RLHF and relatives)**: people (or other models) rank pairs of answers, a **reward model** learns what they prefer, and the assistant is nudged toward higher-scoring answers. This shapes tone, helpfulness and refusals. It also teaches mild flattery, because raters tend to like agreement.
+
+### What this explains
+- **Hallucination**: it is predicting plausible text, not looking things up, so a fluent wrong answer is a normal failure mode.
+- **Why prompts matter**: the prompt is the only steering you have, see [prompts: basics](pe-basics.html).
+- **Prompt injection**: instructions and data arrive as one stream of tokens, so the model cannot reliably tell them apart. See [attacking AI](attacking-ai.html).
+- **"It does math badly"**: numbers are chopped into odd tokens, and it is predicting digits rather than calculating, so check anything numeric.
+:: mid
+### The pipeline, in order
+1. **Tokenize.** A tokenizer (usually **byte-pair encoding**, BPE) starts from bytes or characters and repeatedly merges the most frequent adjacent pair into a new token, until the vocabulary hits a target size, such as 100,000. Frequent strings become single tokens. Try the toy version in the [LLM lab](llm-lab.html).
+2. **Embed.** Look up each token ID in an embedding matrix of shape `(vocab, d_model)`. `d_model` is the width, 4,096 or more in big models.
+3. **Add position.** Attention by itself ignores order, so position information is mixed in (learned vectors, or rotary embeddings, **RoPE**, that rotate vectors by position).
+4. **Transformer blocks.** A stack of identical blocks (dozens to 100+). Each block is: attention, then a feed-forward network, each wrapped with a residual connection and normalization.
+5. **Unembed and softmax.** Multiply the last position's vector by a `(d_model, vocab)` matrix to get one score (a **logit**) per token, then softmax them into probabilities.
+6. **Sample** one token, append it, repeat.
+
+### Attention in words and one picture of the math
+Each token's vector is turned into three new vectors by three learned matrices: a **query** (what I am looking for), a **key** (what I contain) and a **value** (what I will hand over if you attend to me). A token's attention weights over the earlier tokens come from comparing its query with their keys; the output is the weighted average of their values.
+
+A tiny worked example with 2-number vectors. Token "it" has query `q = [1, 0]`. Earlier tokens have keys `dog = [2, 0]`, `ball = [0, 1]`, `because = [0, 0]`.
+- Scores `q . k`: dog 2, ball 0, because 0.
+- Softmax of `[2, 0, 0]`: `e^2 = 7.39`, `e^0 = 1`, `1`; sum 9.39. Weights: dog **0.79**, ball **0.11**, because **0.11**.
+- Output for "it" is 0.79 x (dog's value) + 0.11 x (ball's value) + 0.11 x (because's value). Mostly "dog" information flows into "it".
+
+Real models do this with **causal masking**: a token may only look at tokens before it, never after, which is what makes left-to-right generation work. **Multi-head** attention runs several of these in parallel with different matrices and concatenates the results.
+
+### The feed-forward part and residuals
+After attention, each token's vector goes through a two-layer neural network on its own (expand to about 4x the width, apply an activation, shrink back). Much of the model's stored knowledge lives in these. The **residual connection** adds each sublayer's input to its output (`x + sublayer(x)`), so the signal and gradients flow through a deep stack without fading. Think of each block as writing small edits onto a shared notebook page rather than rewriting it.
+
+### Training
+- **Objective**: for every position in a huge text, predict the next token. Loss is cross-entropy: `-log(probability given to the true next token)`. One long document gives thousands of training examples at once.
+- **Scale**: more parameters, more data and more compute reliably lower the loss. This regularity is called **scaling laws**. Frontier models train on trillions of tokens.
+- **Pretraining** gives a base model (an autocomplete). **Supervised fine-tuning** teaches the chat format. **RLHF** (reinforcement learning from human feedback) or alternatives such as **DPO** use ranked answer pairs. Newer reasoning models are additionally trained with reinforcement learning on tasks with checkable answers (math, code) and learn to write out long working before answering.
+
+### Inference details that change behavior
+- **Temperature** `T`: divide logits by `T` before softmax. `T` near 0 is almost always the top token (**greedy**), `T = 1` is the model's raw distribution, `T > 1` flattens it.
+- **Top-k**: keep only the `k` most likely tokens. **Top-p** (nucleus): keep the smallest set whose probabilities add up to at least `p`, then renormalize and sample. The lab below has you do top-p by hand.
+- **KV cache**: keys and values of earlier tokens never change, so they are stored and reused; each new token only computes its own. This is why the first token is slower than the following ones and why long contexts eat memory.
+- **Context window**: the maximum tokens in prompt plus output. Cost grows with length (attention compares every pair of positions, so naive cost is quadratic). Models also tend to use the middle of a very long context less reliably than the start and end.
+- **Stateless**: a "conversation" is the whole transcript resent every turn. The model remembers nothing between calls.
+
+### Why scaling made "chat" work
+Pretraining on diverse text teaches the model many tasks implicitly. At large enough scale, you can describe a task in the prompt (or show two examples, **few-shot**) and the model does it without any weight change. This is **in-context learning**, and it is the reason prompting works at all.
+
+### Limits to keep in mind
+No built-in truth check, so verify identifiers, citations and numbers. A training cutoff date. Biases and gaps from the data. Imperfect refusals from tuning, which is why jailbreaks exist (see [prompts: security](pe-security.html)).
+:: complex
+### Setup and notation
+Vocabulary size `V`, width `d`, sequence length `n`. Embedding matrix `E` in `R^(V x d)`. Input tokens `t_1..t_n` give `X = E[t] + positional info` in `R^(n x d)`.
+
+### Scaled dot-product attention
+For one head with matrices `W_Q, W_K, W_V` in `R^(d x d_k)`: `Q = X W_Q`, `K = X W_K`, `V = X W_V`, and
+
+`Attn(X) = softmax( Q K^T / sqrt(d_k) + M ) V`
+
+where `M` is the causal mask (`-inf` above the diagonal, 0 elsewhere). The `1/sqrt(d_k)` factor keeps the dot products from growing with dimension: if components of `q` and `k` are independent with variance 1, then `q . k` has variance `d_k`, and large logits make the softmax saturate with vanishing gradients. Multi-head: `h` heads with `d_k = d / h`, outputs concatenated and multiplied by `W_O`.
+
+### A pre-norm block
+```code
+x = x + MultiHeadAttention(LayerNorm(x))
+x = x + MLP(LayerNorm(x))        # MLP: d -> 4d -> d, GELU or SwiGLU
+```
+Stack `L` blocks, apply a final norm, then `logits = x_last @ E^T` (many models tie the unembedding to `E`). Parameter count per block is roughly `12 d^2` (4 d^2 attention, 8 d^2 MLP), so total is about `12 L d^2 + V d`. Check it: `L = 32, d = 4096` gives about 6.4 billion in blocks, plus embeddings.
+
+### Attention in 25 lines of NumPy
+```code
+import numpy as np
+
+def softmax(z):
+    z = z - z.max(axis=-1, keepdims=True)      # stability
+    e = np.exp(z)
+    return e / e.sum(axis=-1, keepdims=True)
+
+def causal_attention(X, Wq, Wk, Wv):
+    Q, K, V = X @ Wq, X @ Wk, X @ Wv
+    n, dk = Q.shape
+    scores = Q @ K.T / np.sqrt(dk)
+    scores += np.triu(np.full((n, n), -1e9), k=1)   # block the future
+    A = softmax(scores)                              # each row sums to 1
+    return A @ V, A
+
+rng = np.random.default_rng(0)
+n, d, dk = 5, 8, 4
+X = rng.normal(size=(n, d))
+Wq, Wk, Wv = (rng.normal(size=(d, dk)) for _ in range(3))
+out, A = causal_attention(X, Wq, Wk, Wv)
+print(np.round(A, 2))     # lower-triangular, rows sum to 1
+```
+Run it and confirm the printed matrix is lower triangular with each row summing to 1. Then do the shape check: `out` is `(n, dk)`. The [LLM lab](llm-lab.html) has an attention panel that does this on a sentence with hand-set vectors.
+
+### Training objective
+For a sequence, `L = -(1/n) sum_t log p_theta(t_t | t_<t)`. With softmax over logits `z`, the gradient of this loss with respect to the logits is `softmax(z) - onehot(target)`, the same clean form as in [nn-basics](nn-basics.html). Perplexity is `exp(L)`: the effective number of equally likely choices the model is torn between. Perplexity 10 means it is as unsure as a fair 10-sided die.
+
+### Sampling as a distribution transform
+- Temperature: `p_i = exp(z_i / T) / sum_j exp(z_j / T)`. As `T -> 0` this approaches argmax; as `T -> inf` it approaches uniform. Entropy rises monotonically with `T`.
+- Top-p: sort descending, find smallest `m` with `sum_{i<=m} p_i >= p`, zero the rest, renormalize.
+- Greedy decoding is deterministic but repeats itself; **beam search** keeps several candidate continuations and suits translation more than chat.
+- Because the real choice is made over tokens and not words, the "same" prompt can yield different outputs even at temperature 0 on real hardware: floating point sums are not associative and batching changes their order. Do not rely on bit-exact repeatability.
+
+### RLHF in one page
+1. Collect prompts, sample several answers each, have humans rank them.
+2. Train a **reward model** `r(x, y)` so that preferred answers score higher (a Bradley-Terry style loss: `-log sigmoid(r(chosen) - r(rejected))`).
+3. Optimize the policy (the LLM) to maximize reward minus a KL penalty to the starting model, `E[r(x, y)] - beta * KL(pi || pi_ref)`, using PPO or a simpler method. The KL term stops it drifting into gibberish that games the reward model.
+4. **DPO** skips the explicit reward model and optimizes directly on the preference pairs with a closed-form loss.
+
+Failure modes to know: **reward hacking** (the model finds answers the reward model likes but people would not), sycophancy, and a loss of output diversity.
+
+### Where to go next
+- Read "Attention Is All You Need" (2017) with the code open; the paper is short. The reading list is in [the research path](ai-path.html).
+- Build the thing: Karpathy's "Let's build GPT" walks through a character-level transformer in about 200 lines. The [research path](ai-path.html) lists it with the rest.
+- Then images: [how diffusion models draw](gen-images.html).
+:: lab
+style: shell
+host: ml-box
+user: nate
+cwd: /home/nate
+:: brief
+`~/lm/next.txt` is the model's output for the prompt `The capital of France is`: every candidate next token with its probability at temperature 1, sorted high to low (the last row is a catch-all for everything else).
+
+Apply **top-p sampling with p = 0.9**: keep the smallest group of top candidates whose probabilities add up to **at least 0.9** and throw the rest away. How many tokens are kept? Answer with the number. Count the catch-all row only if you need it (you may not).
+:: answer
+7
+:: hint
+`cat ~/lm/next.txt`. Start from the top and keep a running total of the probabilities.
+:: hint
+The running totals go 0.62, 0.71, 0.77, 0.82, 0.86, 0.89, ... Stop at the first row where the total reaches 0.90 or more.
+:: solution
+Cumulative sums: Paris 0.62, the 0.71, a 0.77, located 0.82, known 0.86, Lyon 0.89, in **0.92**. The total first reaches 0.9 at the **7th** token, so 7 are kept. The remaining mass (0.08 here) is dropped and the seven kept probabilities are renormalized to add up to 1 before sampling. At temperature 0.3 the same table would be far more peaked, so top-p would keep only 1 or 2.
+:: verify
+awk '{s += $2; print NR, $1, s}' ~/lm/next.txt
+:: file /home/nate/lm/next.txt
+Paris 0.62
+the 0.09
+a 0.06
+located 0.05
+known 0.04
+Lyon 0.03
+in 0.03
+France 0.02
+not 0.02
+called 0.01
+Marseille 0.01
+(other 9000+ tokens) 0.02

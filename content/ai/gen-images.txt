@@ -1,0 +1,147 @@
+tagline: How AI makes pictures from a text prompt (diffusion: start from static, remove noise step by step), and how models that read images, audio and text together work (everything becomes tokens). Plain English first, then the math. Lab: read a noise schedule.
+:: simple
+### Drawing by un-blurring static
+Image generators like Stable Diffusion, Midjourney, DALL-E and Imagen mostly use one idea, **diffusion**. It sounds backward until you see it.
+
+**Training game.** Take a real photo. Add a little random static. Add more. Keep going over many steps until the photo is pure TV snow. That direction (photo to snow) is easy, you just keep adding noise. Now train a neural network on the reverse job: *show it a noisy picture and have it guess what noise was added.* If it can guess the noise, you can subtract it and get a slightly cleaner picture.
+
+**Making a new image.** Start from pure random static. Ask the network to guess the noise, remove a bit of it. Do it again on the slightly cleaner result. After 20 to 50 rounds, a picture has emerged from the static. Because the starting static is random, every run gives a different image.
+
+An analogy: a sculptor who looks at a rough block, imagines the statue inside it, and removes a little stone at a time. Or like seeing shapes in clouds, except the network keeps sharpening the shapes it sees until they become definite.
+
+### How does the text prompt steer it?
+Your prompt is first turned into numbers by a text model (the same embedding idea as in [inside an LLM](llm-inside.html)). The denoising network is shown those numbers at every step as a hint: "the thing hiding in this static is a red bicycle against a brick wall." Training pairs were billions of images with captions, so the network learned which noise patterns go with which words.
+
+A dial called **guidance** controls how hard the model obeys the prompt. Low: loosely related and more natural. High: very literal, but pictures start to look oversaturated and strange.
+
+### Why it makes mistakes people notice
+- It learned what hands usually look like, not how hands work. Fingers, text inside images, and counting objects were famously shaky, and newer models are much better but not perfect.
+- It copies the **statistics** of its training data, including styles and biases. Rare combinations ("a horse riding an astronaut") are harder than common ones.
+- It does not "know" it made a picture. There is no scene or 3D world inside, just learned patterns of pixels.
+
+### Models that read pictures too (multimodal)
+A **multimodal** model accepts more than text: images, audio, sometimes video. The trick is the same as before, **turn everything into tokens**:
+1. Cut the image into a grid of small patches (say 14 by 14 pixels each).
+2. A vision network turns each patch into a list of numbers, the same kind of embedding a word gets.
+3. Those patch embeddings are placed in the prompt next to the word tokens, and the language model processes the whole mixed sequence with attention, as it would for text.
+
+So "describe this chart" works because the chart patches sit in the same stream of tokens as your question. Audio works similarly (short slices of sound become tokens). Some models can also *output* images or speech as tokens, in which case the generation is the same next-token game as text. This is also why prompt injection works through images: text hidden in a picture still arrives as tokens the model may follow. See [attacking AI](attacking-ai.html).
+
+### What to remember
+- Text models: predict the next token. Image models (most): remove noise step by step toward something that matches the prompt.
+- Both are trained on enormous example sets and both produce statistically plausible output, not verified truth. That is why generated images and text can look convincing and be wrong, and why deepfakes are a real security problem ([AI for attackers](ai-for-attackers.html)).
+:: mid
+### Forward process: add noise on a schedule
+Start with a clean image `x0`. At each step `t` add a bit of Gaussian noise controlled by a small number `beta_t` (for example from 0.0001 rising to 0.02 over 1,000 steps). After `t` steps, the image is a mix of the original and noise. Define `alpha_t = 1 - beta_t` and `alpha_bar_t` as the product of all `alpha` up to `t`. A convenient shortcut lets you jump straight to any step in one go:
+
+`x_t = sqrt(alpha_bar_t) * x0 + sqrt(1 - alpha_bar_t) * noise`
+
+`alpha_bar_t` starts near 1 (all signal) and falls to near 0 (all noise). Check the idea with numbers: at a step where `alpha_bar = 0.64`, signal weight is `sqrt(0.64) = 0.8` and noise weight is `sqrt(0.36) = 0.6`. At `alpha_bar = 0.04` it is 0.2 signal against 0.98 noise: mostly static.
+
+### What the network learns
+A network (classically a **U-Net**, increasingly a **transformer**) takes `x_t`, the step number `t` and the prompt embedding, and predicts the noise that was mixed in. Training is a very simple loop:
+1. Pick a real image, a random step `t`, and random noise.
+2. Build `x_t` with the shortcut formula.
+3. Predict the noise, compare with the true noise, loss = mean squared difference.
+4. Gradient descent, as in [nn-basics](nn-basics.html).
+
+Because the target is just "which noise did I add", there is no hand-labelled data beyond captions, and the loss is a plain regression. That simplicity is a large part of why diffusion trained so reliably.
+
+### Sampling: the reverse loop
+Start from pure noise `x_T`. For `t = T` down to 1: predict the noise, remove a portion of it according to the schedule, and (in some samplers) add back a small fresh amount of noise. Fewer steps means faster and rougher. Modern samplers get decent images in 20 to 30 steps instead of 1,000.
+
+### Latent diffusion and conditioning
+Running this on raw pixels is expensive. **Latent diffusion** (Stable Diffusion) first trains an **autoencoder** that squeezes an image into a much smaller grid of numbers (the latent) and decodes it back. Diffusion runs in that small space, and only the final result is decoded to pixels. This is why a consumer GPU can run it.
+
+The prompt enters through **cross-attention**: inside the denoiser, the image features act as queries and the text tokens supply keys and values, so each image region can attend to the words relevant to it. This is the same attention mechanism as in [inside an LLM](llm-inside.html), pointed at two different sequences.
+
+### Guidance
+**Classifier-free guidance** runs the denoiser twice per step, once with the prompt and once with an empty prompt, and pushes the result further in the direction that the prompt changes it: `noise_pred = uncond + w * (cond - uncond)`. With `w = 1` you get the plain conditional prediction. Typical values are 5 to 8. Higher `w` follows the prompt more strictly and reduces variety.
+
+### Multimodal language models
+- **Vision encoder**: usually a **vision transformer (ViT)**. The image is split into patches (a 224 by 224 image with 16 by 16 patches gives `14 x 14 = 196` patches), each flattened and linearly projected to a vector, then processed with attention like text tokens.
+- **Projector**: a small learned layer maps the vision vectors to the same width as the language model's token embeddings.
+- **Language model**: gets `[image tokens..., text tokens...]` as one sequence and generates text. Often the vision encoder is first trained to match images with captions (contrastive training, **CLIP**), which also gives a shared "image and text meaning" space used by image generators.
+- **Native multimodal models** train on interleaved text, images and audio from the start rather than bolting an encoder onto a finished text model.
+- Costs: images take hundreds to thousands of tokens each, which counts against the context window.
+
+### Security notes
+Text rendered inside an image is read by the model and can carry a prompt injection. Image generation tools have been used for phishing material and fake documents. Provenance efforts exist (cryptographic content credentials, watermarks), but none is reliable against a determined attacker, so treat generated media as unverifiable by sight.
+:: complex
+### The forward process and its closed form
+A fixed Markov chain `q(x_t | x_{t-1}) = N(sqrt(1 - beta_t) x_{t-1}, beta_t I)`. With `alpha_t = 1 - beta_t` and `alpha_bar_t = prod_{s<=t} alpha_s`, composing Gaussians gives
+`q(x_t | x_0) = N(sqrt(alpha_bar_t) x_0, (1 - alpha_bar_t) I)`, hence `x_t = sqrt(alpha_bar_t) x_0 + sqrt(1 - alpha_bar_t) eps`, `eps ~ N(0, I)`. The variance is preserved (signal variance scaled by `alpha_bar`, noise by `1 - alpha_bar`), which keeps the network's inputs well scaled.
+
+### The training objective (DDPM)
+The reverse step `p_theta(x_{t-1} | x_t)` is modeled as a Gaussian whose mean is computed from a noise predictor `eps_theta(x_t, t, c)`. The variational bound simplifies, with a weighting that works well in practice, to
+
+`L = E_{x0, t, eps} || eps - eps_theta( sqrt(alpha_bar_t) x0 + sqrt(1 - alpha_bar_t) eps, t, c ) ||^2`
+
+Equivalent view: `eps_theta` is a scaled estimate of the **score** `grad_x log q(x_t)`, the direction of increasing data density (`score = -eps / sqrt(1 - alpha_bar_t)`). Sampling is then (stochastic) gradient ascent on log-density with annealed noise, connecting diffusion to **score matching** and to **stochastic differential equations**; deterministic samplers (DDIM, DPM-Solver) follow an ODE with the same marginals, which is why few-step sampling works.
+
+### The DDPM reverse step
+`x_{t-1} = (1 / sqrt(alpha_t)) * ( x_t - (beta_t / sqrt(1 - alpha_bar_t)) * eps_theta(x_t, t, c) ) + sigma_t z`, `z ~ N(0, I)`, with `sigma_t^2 = beta_t` or the posterior variance. Check the structure: it subtracts a scaled noise estimate, then rescales, then adds a small fresh noise for diversity (except at the last step).
+
+### The forward process in NumPy
+```code
+import numpy as np
+
+T = 1000
+beta = np.linspace(1e-4, 0.02, T)
+alpha_bar = np.cumprod(1 - beta)
+
+rng = np.random.default_rng(0)
+x0 = np.array([1.0, -1.0, 0.5, 0.0])      # a tiny "image" of 4 pixels
+
+for t in (1, 250, 500, 1000):
+    eps = rng.normal(size=x0.shape)
+    xt = np.sqrt(alpha_bar[t-1]) * x0 + np.sqrt(1 - alpha_bar[t-1]) * eps
+    print(t, round(alpha_bar[t-1], 4), np.round(xt, 2))
+
+print("first step with alpha_bar < 0.5:", int(np.argmax(alpha_bar < 0.5)) + 1)
+```
+It prints `260` for the last line: past step 260, noise outweighs signal. The lab below reads the same schedule. As an extension, train a small MLP (use [nn-basics](nn-basics.html) as a template) to predict `eps` from `(xt, t)` for 2D points arranged in a spiral, then run the reverse loop from Gaussian noise and watch the points settle onto the spiral. That is a complete, tiny diffusion model.
+
+### Guidance, formally
+Classifier-free guidance trains one network with the condition randomly dropped (about 10 percent of the time), so it learns both `eps(x_t, t, c)` and `eps(x_t, t, null)`. Sampling uses `eps_hat = eps_null + w (eps_cond - eps_null)`. The difference `eps_cond - eps_null` points along the gradient of `log p(c | x)`, an implicit classifier, so a larger `w` tilts samples toward images where the condition is very likely, at the price of diversity (and, at high `w`, saturated colors).
+
+### Modern variants
+- **Latent diffusion**: diffusion in the latent space of a VAE; compression factor 8 per side is common, so a 512 by 512 image becomes 64 by 64 latent positions.
+- **Diffusion transformers (DiT)**: replace the U-Net with a transformer over latent patches, which scales more predictably.
+- **Flow matching / rectified flow**: train a network to predict the velocity along a straight path from noise to data; used by several current image and video models and needs fewer sampling steps.
+- **Distillation**: train a student that does in 1 to 4 steps what the teacher does in 50.
+- **Autoregressive image models**: quantize image patches into discrete codes with a VQ model and generate them as next-token prediction, as in a text LLM. Some multimodal assistants generate images this way.
+
+### Multimodal LLM architecture details
+A ViT with patch size `P` on an `H x W` image gives `(H/P)(W/P)` tokens (a `336 x 336` input with `P = 14` is 576 tokens). Fusion strategies: **prefix** (project and prepend to the text, simplest and most common), **cross-attention layers** inserted into the language model, or **early fusion** where all modalities share the transformer from pretraining. CLIP-style training uses a symmetric cross-entropy over the image-text similarity matrix in a batch, pulling matching pairs together and pushing the rest apart. For deeper reading, see the DDPM paper (Ho et al. 2020), the latent diffusion paper (Rombach et al. 2022) and the CLIP paper (Radford et al. 2021).
+:: lab
+style: shell
+host: ml-box
+user: nate
+cwd: /home/nate
+:: brief
+`~/img/schedule.txt` is a diffusion noise schedule: for selected steps `t` (out of 1,000), `alpha_bar` is the share of the original picture's strength left in the noisy image (1.0 is the clean photo, 0.0 is pure static).
+
+At which **step** (the first one listed) is `alpha_bar` **below 0.5**, meaning the noise now outweighs what remains of the picture? Answer with the step number.
+:: answer
+300
+:: hint
+`cat ~/img/schedule.txt` and read down the second column. It falls steadily.
+:: hint
+`awk '$2 < 0.5' ~/img/schedule.txt` prints only the rows below 0.5. The first one printed is your answer.
+:: solution
+Step 200 has 0.659 and step 300 has 0.3964, so the first listed step below 0.5 is **300**. The exact crossing is at step 260 (the file only lists every 100th step). By step 600 the image keeps only 2.6 percent of its original strength, and by step 1000 it is effectively pure noise, which is why sampling can start from random static: the end of the forward process is, by design, just Gaussian noise.
+:: verify
+awk '$2 < 0.5' ~/img/schedule.txt
+:: file /home/nate/img/schedule.txt
+1 0.9999
+100 0.8970
+200 0.6590
+300 0.3964
+400 0.1951
+500 0.0786
+600 0.0259
+700 0.0070
+800 0.0015
+900 0.0003
+1000 0.0000

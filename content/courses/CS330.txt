@@ -234,7 +234,7 @@ Q: Which is a data leakage example?
 - Scaling after splitting
 ? Ask of every feature: will I know this at prediction time?
 
-## 5
+## 7
 Q: Why is a scikit-learn Pipeline safer than scaling the whole dataset first and then splitting?
 * The scaler is fitted on the training data only, so nothing from the test set leaks in
 - It makes the model train faster
@@ -263,7 +263,107 @@ Q: Why is loading a model file you downloaded a security risk?
 - It overwrites your training data
 ? Treat model files like any downloaded binary: trust the source, or use formats such as safetensors that hold weights only.
 
+## 5
+Q: What does a neuron compute?
+* A weighted sum of its inputs plus a bias, passed through an activation function
+- A lookup of the input in a table of answers
+- A random guess that is later corrected by a person
+- The average of the training labels
+? Weights say how much each input matters, the bias is a built-in lean, and the activation squashes the total so stacked layers can bend.
+
+Q: In gradient descent, what does the learning rate control?
+* How big a step each weight takes downhill on the loss
+- How many layers the network has
+- How many examples are in the training set
+- Which examples are held out for testing
+? Too large overshoots the minimum and the loss can rise; too small trains slowly.
+
+Q: What is backpropagation used for?
+* Working out how much each weight contributed to the loss so it can be nudged correctly
+- Sending the training data backward through the network to clean it
+- Deleting weights that are close to zero
+- Generating the next token
+? It applies the chain rule from the output back through the layers, reusing partial results.
+
+Q: Training loss keeps falling but loss on held-out data starts rising. What is happening?
+* Overfitting: the network is memorizing the training set
+- Underfitting: the network is too small
+- The learning rate is exactly right
+- The test set is leaking into training
+? Compare training and held-out loss; the gap is the signal. Fixes include more data, a smaller model, dropout and early stopping.
+
+Q: Why does the sigmoid-plus-cross-entropy pairing make the output gradient simple?
+* The gradient with respect to the output pre-activation reduces to prediction minus label
+- It removes the need for a bias term
+- It makes the loss always zero
+- It avoids needing any weights in the last layer
+? That clean form is why the pairing is standard for classification.
+
 ## 6
+Q: What is a token?
+* A chunk of text, often part of a word, with its own ID number
+- Always exactly one word
+- A single byte of memory
+- A password for the model
+? Tokenizers such as BPE merge common character pairs, so frequent strings are one token and rare words split into pieces.
+
+Q: What does attention let a token do?
+* Look at earlier tokens and pull in information from the ones that matter, weighted by relevance
+- Delete earlier tokens from the context
+- Update the model weights during a chat
+- Look at future tokens in a decoder-only model
+? Queries are compared with keys, softmax turns scores into weights, and the output is a weighted sum of values. A causal mask hides future positions.
+
+Q: A model gives probabilities 0.5, 0.3, 0.15, 0.05 to four candidate tokens. What does top-p = 0.8 keep?
+* The first two tokens, because 0.5 + 0.3 reaches 0.8
+- Only the first token
+- All four tokens
+- The last two tokens
+? Top-p keeps the smallest set of top candidates whose probabilities add up to at least p, then renormalizes.
+
+Q: What does raising the temperature do?
+* Flattens the distribution so less likely tokens are picked more often
+- Makes the model more accurate
+- Changes the model weights
+- Increases the context window
+? Logits are divided by T before softmax; low T is near-greedy, high T is more random.
+
+Q: Which statement about a chat with a deployed LLM is true?
+* The weights are frozen and the model only sees the text in its context window
+- The model learns permanently from each chat
+- The model remembers previous chats on its own
+- The model looks up facts in a database by default
+? Inference does not change the weights. Memory across chats is something the application pastes back in.
+
+Q: What is the main purpose of RLHF or preference tuning?
+* To shape a pretrained model toward answers people rate as helpful and safe
+- To teach the model new languages
+- To make the context window larger
+- To remove the need for pretraining
+? A reward signal from ranked answers nudges the model, with a penalty for drifting far from the starting model.
+
+Q: In a diffusion image model, what is the denoising network trained to predict?
+* The noise that was added to a training image at a random step
+- The caption of the image
+- The next pixel in raster order
+- The user's prompt
+? Training adds known noise to real images and scores the network on guessing it. Sampling then removes predicted noise from pure static step by step.
+
+Q: How does a multimodal language model read an image?
+* The image is cut into patches that are embedded into vectors and placed in the same sequence as text tokens
+- It converts the image to a text file and ignores the pixels
+- It looks the image up in a database of captions
+- It runs a separate program and never sees the image
+? Patch embeddings pass through a projector into the token embedding space, so attention treats them like any other tokens. Text inside images can therefore carry prompt injection.
+
+Q: What makes a coding agent able to fix its own first draft?
+* A loop where tool output such as test failures or errors is fed back into its context
+- The model rewrites its own weights during the run
+- The model executes code directly inside its network
+- It reads the author's mind about intent
+? The model only emits text. The harness runs tools and appends the observation, and the next prediction is conditioned on it.
+
+## 8
 Q: Why can an observer learn about a streamed chatbot reply without decrypting it?
 * Each streamed piece produces an encrypted record whose size and timing still reflect the text
 - TLS is broken for chat traffic
@@ -299,7 +399,7 @@ Q: A side-channel classifier has 99 percent recall and a 1 percent false positiv
 - Alerts are always right when recall is high
 ? This is the base-rate trap from the evaluation chapter.
 
-## 7
+## 9
 Q: In the ML playground, what happens when you train logistic regression on the rings dataset?
 * It stays poor, because a straight line cannot separate the rings
 - It reaches 100 percent

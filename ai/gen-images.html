@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>images and multimodal :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, images and multimodal: How diffusion draws from static, how prompts steer it, and how models read pictures and audio. Lab: read a noise schedule.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter gen-images</p>
+<h1>~/ai/gen-images</h1>
+<p>How AI makes pictures from a text prompt (diffusion: start from static, remove noise step by step), and how models that read images, audio and text together work (everything becomes tokens). Plain English first, then the math. Lab: read a noise schedule.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="gen-images">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Drawing by un-blurring static</h4>
+<p>Image generators like Stable Diffusion, Midjourney, DALL-E and Imagen mostly use one idea, <strong>diffusion</strong>. It sounds backward until you see it.</p>
+<p><strong>Training game.</strong> Take a real photo. Add a little random static. Add more. Keep going over many steps until the photo is pure TV snow. That direction (photo to snow) is easy, you just keep adding noise. Now train a neural network on the reverse job: *show it a noisy picture and have it guess what noise was added.* If it can guess the noise, you can subtract it and get a slightly cleaner picture.</p>
+<p><strong>Making a new image.</strong> Start from pure random static. Ask the network to guess the noise, remove a bit of it. Do it again on the slightly cleaner result. After 20 to 50 rounds, a picture has emerged from the static. Because the starting static is random, every run gives a different image.</p>
+<p>An analogy: a sculptor who looks at a rough block, imagines the statue inside it, and removes a little stone at a time. Or like seeing shapes in clouds, except the network keeps sharpening the shapes it sees until they become definite.</p>
+<h4>How does the text prompt steer it?</h4>
+<p>Your prompt is first turned into numbers by a text model (the same embedding idea as in <a href="llm-inside.html">inside an LLM</a>). The denoising network is shown those numbers at every step as a hint: "the thing hiding in this static is a red bicycle against a brick wall." Training pairs were billions of images with captions, so the network learned which noise patterns go with which words.</p>
+<p>A dial called <strong>guidance</strong> controls how hard the model obeys the prompt. Low: loosely related and more natural. High: very literal, but pictures start to look oversaturated and strange.</p>
+<h4>Why it makes mistakes people notice</h4>
+<ul><li>It learned what hands usually look like, not how hands work. Fingers, text inside images, and counting objects were famously shaky, and newer models are much better but not perfect.</li><li>It copies the <strong>statistics</strong> of its training data, including styles and biases. Rare combinations ("a horse riding an astronaut") are harder than common ones.</li><li>It does not "know" it made a picture. There is no scene or 3D world inside, just learned patterns of pixels.</li></ul>
+<h4>Models that read pictures too (multimodal)</h4>
+<p>A <strong>multimodal</strong> model accepts more than text: images, audio, sometimes video. The trick is the same as before, <strong>turn everything into tokens</strong>:</p>
+<ol><li>Cut the image into a grid of small patches (say 14 by 14 pixels each).</li><li>A vision network turns each patch into a list of numbers, the same kind of embedding a word gets.</li><li>Those patch embeddings are placed in the prompt next to the word tokens, and the language model processes the whole mixed sequence with attention, as it would for text.</li></ol>
+<p>So "describe this chart" works because the chart patches sit in the same stream of tokens as your question. Audio works similarly (short slices of sound become tokens). Some models can also *output* images or speech as tokens, in which case the generation is the same next-token game as text. This is also why prompt injection works through images: text hidden in a picture still arrives as tokens the model may follow. See <a href="attacking-ai.html">attacking AI</a>.</p>
+<h4>What to remember</h4>
+<ul><li>Text models: predict the next token. Image models (most): remove noise step by step toward something that matches the prompt.</li><li>Both are trained on enormous example sets and both produce statistically plausible output, not verified truth. That is why generated images and text can look convincing and be wrong, and why deepfakes are a real security problem (<a href="ai-for-attackers.html">AI for attackers</a>).</li></ul><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Forward process: add noise on a schedule</h4>
+<p>Start with a clean image <code>x0</code>. At each step <code>t</code> add a bit of Gaussian noise controlled by a small number <code>beta_t</code> (for example from 0.0001 rising to 0.02 over 1,000 steps). After <code>t</code> steps, the image is a mix of the original and noise. Define <code>alpha_t = 1 - beta_t</code> and <code>alpha_bar_t</code> as the product of all <code>alpha</code> up to <code>t</code>. A convenient shortcut lets you jump straight to any step in one go:</p>
+<p><code>x_t = sqrt(alpha_bar_t) * x0 + sqrt(1 - alpha_bar_t) * noise</code></p>
+<p><code>alpha_bar_t</code> starts near 1 (all signal) and falls to near 0 (all noise). Check the idea with numbers: at a step where <code>alpha_bar = 0.64</code>, signal weight is <code>sqrt(0.64) = 0.8</code> and noise weight is <code>sqrt(0.36) = 0.6</code>. At <code>alpha_bar = 0.04</code> it is 0.2 signal against 0.98 noise: mostly static.</p>
+<h4>What the network learns</h4>
+<p>A network (classically a <strong>U-Net</strong>, increasingly a <strong>transformer</strong>) takes <code>x_t</code>, the step number <code>t</code> and the prompt embedding, and predicts the noise that was mixed in. Training is a very simple loop:</p>
+<ol><li>Pick a real image, a random step <code>t</code>, and random noise.</li><li>Build <code>x_t</code> with the shortcut formula.</li><li>Predict the noise, compare with the true noise, loss = mean squared difference.</li><li>Gradient descent, as in <a href="nn-basics.html">nn-basics</a>.</li></ol>
+<p>Because the target is just "which noise did I add", there is no hand-labelled data beyond captions, and the loss is a plain regression. That simplicity is a large part of why diffusion trained so reliably.</p>
+<h4>Sampling: the reverse loop</h4>
+<p>Start from pure noise <code>x_T</code>. For <code>t = T</code> down to 1: predict the noise, remove a portion of it according to the schedule, and (in some samplers) add back a small fresh amount of noise. Fewer steps means faster and rougher. Modern samplers get decent images in 20 to 30 steps instead of 1,000.</p>
+<h4>Latent diffusion and conditioning</h4>
+<p>Running this on raw pixels is expensive. <strong>Latent diffusion</strong> (Stable Diffusion) first trains an <strong>autoencoder</strong> that squeezes an image into a much smaller grid of numbers (the latent) and decodes it back. Diffusion runs in that small space, and only the final result is decoded to pixels. This is why a consumer GPU can run it.</p>
+<p>The prompt enters through <strong>cross-attention</strong>: inside the denoiser, the image features act as queries and the text tokens supply keys and values, so each image region can attend to the words relevant to it. This is the same attention mechanism as in <a href="llm-inside.html">inside an LLM</a>, pointed at two different sequences.</p>
+<h4>Guidance</h4>
+<p><strong>Classifier-free guidance</strong> runs the denoiser twice per step, once with the prompt and once with an empty prompt, and pushes the result further in the direction that the prompt changes it: <code>noise_pred = uncond + w * (cond - uncond)</code>. With <code>w = 1</code> you get the plain conditional prediction. Typical values are 5 to 8. Higher <code>w</code> follows the prompt more strictly and reduces variety.</p>
+<h4>Multimodal language models</h4>
+<ul><li><strong>Vision encoder</strong>: usually a <strong>vision transformer (ViT)</strong>. The image is split into patches (a 224 by 224 image with 16 by 16 patches gives <code>14 x 14 = 196</code> patches), each flattened and linearly projected to a vector, then processed with attention like text tokens.</li><li><strong>Projector</strong>: a small learned layer maps the vision vectors to the same width as the language model's token embeddings.</li><li><strong>Language model</strong>: gets <code>[image tokens..., text tokens...]</code> as one sequence and generates text. Often the vision encoder is first trained to match images with captions (contrastive training, <strong>CLIP</strong>), which also gives a shared "image and text meaning" space used by image generators.</li><li><strong>Native multimodal models</strong> train on interleaved text, images and audio from the start rather than bolting an encoder onto a finished text model.</li><li>Costs: images take hundreds to thousands of tokens each, which counts against the context window.</li></ul>
+<h4>Security notes</h4>
+<p>Text rendered inside an image is read by the model and can carry a prompt injection. Image generation tools have been used for phishing material and fake documents. Provenance efforts exist (cryptographic content credentials, watermarks), but none is reliable against a determined attacker, so treat generated media as unverifiable by sight.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>The forward process and its closed form</h4>
+<p>A fixed Markov chain <code>q(x_t | x_{t-1}) = N(sqrt(1 - beta_t) x_{t-1}, beta_t I)</code>. With <code>alpha_t = 1 - beta_t</code> and <code>alpha_bar_t = prod_{s&lt;=t} alpha_s</code>, composing Gaussians gives <code>q(x_t | x_0) = N(sqrt(alpha_bar_t) x_0, (1 - alpha_bar_t) I)</code>, hence <code>x_t = sqrt(alpha_bar_t) x_0 + sqrt(1 - alpha_bar_t) eps</code>, <code>eps ~ N(0, I)</code>. The variance is preserved (signal variance scaled by <code>alpha_bar</code>, noise by <code>1 - alpha_bar</code>), which keeps the network's inputs well scaled.</p>
+<h4>The training objective (DDPM)</h4>
+<p>The reverse step <code>p_theta(x_{t-1} | x_t)</code> is modeled as a Gaussian whose mean is computed from a noise predictor <code>eps_theta(x_t, t, c)</code>. The variational bound simplifies, with a weighting that works well in practice, to</p>
+<p><code>L = E_{x0, t, eps} || eps - eps_theta( sqrt(alpha_bar_t) x0 + sqrt(1 - alpha_bar_t) eps, t, c ) ||^2</code></p>
+<p>Equivalent view: <code>eps_theta</code> is a scaled estimate of the <strong>score</strong> <code>grad_x log q(x_t)</code>, the direction of increasing data density (<code>score = -eps / sqrt(1 - alpha_bar_t)</code>). Sampling is then (stochastic) gradient ascent on log-density with annealed noise, connecting diffusion to <strong>score matching</strong> and to <strong>stochastic differential equations</strong>; deterministic samplers (DDIM, DPM-Solver) follow an ODE with the same marginals, which is why few-step sampling works.</p>
+<h4>The DDPM reverse step</h4>
+<p><code>x_{t-1} = (1 / sqrt(alpha_t)) * ( x_t - (beta_t / sqrt(1 - alpha_bar_t)) * eps_theta(x_t, t, c) ) + sigma_t z</code>, <code>z ~ N(0, I)</code>, with <code>sigma_t^2 = beta_t</code> or the posterior variance. Check the structure: it subtracts a scaled noise estimate, then rescales, then adds a small fresh noise for diversity (except at the last step).</p>
+<h4>The forward process in NumPy</h4>
+<pre class="ex ex--code"><code>import numpy as np
+
+T = 1000
+beta = np.linspace(1e-4, 0.02, T)
+alpha_bar = np.cumprod(1 - beta)
+
+rng = np.random.default_rng(0)
+x0 = np.array([1.0, -1.0, 0.5, 0.0])      # a tiny &quot;image&quot; of 4 pixels
+
+for t in (1, 250, 500, 1000):
+    eps = rng.normal(size=x0.shape)
+    xt = np.sqrt(alpha_bar[t-1]) * x0 + np.sqrt(1 - alpha_bar[t-1]) * eps
+    print(t, round(alpha_bar[t-1], 4), np.round(xt, 2))
+
+print(&quot;first step with alpha_bar &lt; 0.5:&quot;, int(np.argmax(alpha_bar &lt; 0.5)) + 1)</code></pre>
+<p>It prints <code>260</code> for the last line: past step 260, noise outweighs signal. The lab below reads the same schedule. As an extension, train a small MLP (use <a href="nn-basics.html">nn-basics</a> as a template) to predict <code>eps</code> from <code>(xt, t)</code> for 2D points arranged in a spiral, then run the reverse loop from Gaussian noise and watch the points settle onto the spiral. That is a complete, tiny diffusion model.</p>
+<h4>Guidance, formally</h4>
+<p>Classifier-free guidance trains one network with the condition randomly dropped (about 10 percent of the time), so it learns both <code>eps(x_t, t, c)</code> and <code>eps(x_t, t, null)</code>. Sampling uses <code>eps_hat = eps_null + w (eps_cond - eps_null)</code>. The difference <code>eps_cond - eps_null</code> points along the gradient of <code>log p(c | x)</code>, an implicit classifier, so a larger <code>w</code> tilts samples toward images where the condition is very likely, at the price of diversity (and, at high <code>w</code>, saturated colors).</p>
+<h4>Modern variants</h4>
+<ul><li><strong>Latent diffusion</strong>: diffusion in the latent space of a VAE; compression factor 8 per side is common, so a 512 by 512 image becomes 64 by 64 latent positions.</li><li><strong>Diffusion transformers (DiT)</strong>: replace the U-Net with a transformer over latent patches, which scales more predictably.</li><li><strong>Flow matching / rectified flow</strong>: train a network to predict the velocity along a straight path from noise to data; used by several current image and video models and needs fewer sampling steps.</li><li><strong>Distillation</strong>: train a student that does in 1 to 4 steps what the teacher does in 50.</li><li><strong>Autoregressive image models</strong>: quantize image patches into discrete codes with a VQ model and generate them as next-token prediction, as in a text LLM. Some multimodal assistants generate images this way.</li></ul>
+<h4>Multimodal LLM architecture details</h4>
+<p>A ViT with patch size <code>P</code> on an <code>H x W</code> image gives <code>(H/P)(W/P)</code> tokens (a <code>336 x 336</code> input with <code>P = 14</code> is 576 tokens). Fusion strategies: <strong>prefix</strong> (project and prepend to the text, simplest and most common), <strong>cross-attention layers</strong> inserted into the language model, or <strong>early fusion</strong> where all modalities share the transformer from pretraining. CLIP-style training uses a symmetric cross-entropy over the image-text similarity matrix in a batch, pulling matching pairs together and pushing the rest apart. For deeper reading, see the DDPM paper (Ho et al. 2020), the latent diffusion paper (Rombach et al. 2022) and the CLIP paper (Radford et al. 2021).</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>~/img/schedule.txt</code> is a diffusion noise schedule: for selected steps <code>t</code> (out of 1,000), <code>alpha_bar</code> is the share of the original picture's strength left in the noisy image (1.0 is the clean photo, 0.0 is pure static).</p>
+<p>At which <strong>step</strong> (the first one listed) is <code>alpha_bar</code> <strong>below 0.5</strong>, meaning the noise now outweighs what remains of the picture? Answer with the step number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="llm-inside.html">&lt; inside an LLM</a><a href="prompt-to-app.html">app from one prompt &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "gen-images", "title": "images and multimodal", "user": "nate", "host": "ml-box", "brief": "<code>~/img/schedule.txt<\/code> is a diffusion noise schedule: for selected steps <code>t<\/code> (out of 1,000), <code>alpha_bar<\/code> is the share of the original picture's strength left in the noisy image (1.0 is the clean photo, 0.0 is pure static).\n\nAt which <strong>step<\/strong> (the first one listed) is <code>alpha_bar<\/code> <strong>below 0.5<\/strong>, meaning the noise now outweighs what remains of the picture? Answer with the step number.", "hints": ["<code>cat ~/img/schedule.txt<\/code> and read down the second column. It falls steadily.", "<code>awk &#x27;$2 &lt; 0.5&#x27; ~/img/schedule.txt<\/code> prints only the rows below 0.5. The first one printed is your answer."], "answers": ["983bd614bb5afece5ab3b6023f71147cd7b6bc2314f9d27af7422541c6558389"], "solution": "U3RlcCAyMDAgaGFzIDAuNjU5IGFuZCBzdGVwIDMwMCBoYXMgMC4zOTY0LCBzbyB0aGUgZmlyc3QgbGlzdGVkIHN0ZXAgYmVsb3cgMC41IGlzIDxzdHJvbmc+MzAwPC9zdHJvbmc+LiBUaGUgZXhhY3QgY3Jvc3NpbmcgaXMgYXQgc3RlcCAyNjAgKHRoZSBmaWxlIG9ubHkgbGlzdHMgZXZlcnkgMTAwdGggc3RlcCkuIEJ5IHN0ZXAgNjAwIHRoZSBpbWFnZSBrZWVwcyBvbmx5IDIuNiBwZXJjZW50IG9mIGl0cyBvcmlnaW5hbCBzdHJlbmd0aCwgYW5kIGJ5IHN0ZXAgMTAwMCBpdCBpcyBlZmZlY3RpdmVseSBwdXJlIG5vaXNlLCB3aGljaCBpcyB3aHkgc2FtcGxpbmcgY2FuIHN0YXJ0IGZyb20gcmFuZG9tIHN0YXRpYzogdGhlIGVuZCBvZiB0aGUgZm9yd2FyZCBwcm9jZXNzIGlzLCBieSBkZXNpZ24sIGp1c3QgR2F1c3NpYW4gbm9pc2UuCg==", "fs": {"/home/nate/img/schedule.txt": "1 0.9999\n100 0.8970\n200 0.6590\n300 0.3964\n400 0.1951\n500 0.0786\n600 0.0259\n700 0.0070\n800 0.0015\n900 0.0003\n1000 0.0000\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
