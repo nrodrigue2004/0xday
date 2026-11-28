@@ -1,0 +1,92 @@
+tagline: Stage 6. Ask the loader for the memory map, then build the physical memory manager: a bitmap that tracks every 4 KiB frame of RAM and hands them out.
+sheet: osdev
+sources: [Multiboot spec: memory map](https://www.gnu.org/software/grub/manual/multiboot/multiboot.html), [OSDev Wiki: Memory Map (x86)](https://wiki.osdev.org/Memory_Map_(x86)), [Page Frame Allocation](https://wiki.osdev.org/Page_Frame_Allocation), Intel SDM vol. 3 chapter 4
+:: simple
+> **Goal:** know how much RAM exists, which parts are usable, and be able to say "give me a free 4 KiB frame" and "take it back".
+
+### Why you cannot just use all of RAM
+RAM on a PC is not one clean block. The first megabyte holds the BIOS data, video memory and ROMs. There are holes. The top of the 4 GiB space holds device memory and firmware. Your kernel sits at 1 MiB. Hand out the wrong address and you overwrite your own code or crash into a device.
+
+The firmware knows the real layout and tells the loader. Multiboot passes that to you as a **memory map**: a list of ranges, each marked usable or reserved.
+
+### Frames
+Hardware paging works in 4 KiB units. Physical memory divided into 4 KiB pieces is a set of **frames**. Frame number N starts at physical address `N * 4096`. The **physical memory manager (PMM)** tracks which frames are free. It is the lowest allocator: paging, the heap and process memory all get their frames from here.
+
+### Do it
+Copy stage 5, make the header ask for the map (`MB_FLAGS equ 2` in `boot.asm`), add `multiboot.h`, `pmm.c`, `pmm.h` (mid tier or `os-src/s6-pmm`). Run:
+```code
+make run-nox
+```
+Run it with different `-m` values (`-m 32M`, `-m 256M`). The usable frame count should track it.
+
+Expected: the map printed, `usable frames: ...`, three allocations, a free followed by an alloc returning the same address, then draining all frames to zero.
+:: mid
+### The memory map
+With flag bit 1 set in your Multiboot header, the loader fills `mmap_addr` and `mmap_length` in the info struct. It is a sequence of variable-size entries: `size`, 64-bit `addr`, 64-bit `len`, and `type` (1 = usable). Note the quirk: **`size` does not include itself**, so the next entry is at `p + size + 4`.
+
+Typical QEMU map with `-m 64M`:
+```code
+00000000-0009fc00  usable      conventional memory
+0009fc00-000a0000  reserved    BIOS data area
+000f0000-00100000  reserved    BIOS ROM
+00100000-03fe0000  usable      the big block (kernel is in here)
+03fe0000-04000000  reserved    ACPI tables
+fffc0000-00000000  reserved    firmware (above 4 GiB when truncated)
+```
+Entries use 64-bit fields because a PC can have more than 4 GiB. We only manage the first 4 GiB for now and clamp.
+
+### The bitmap
+One bit per frame: 1 = used, 0 = free. For 4 GiB that is 2^20 bits = 128 KiB, which we place in `.bss`.
+```code
+static u32 bitmap[(1u << 20) / 32];
+static inline void set_used(u32 f) { bitmap[f >> 5] |=  (1u << (f & 31)); }
+static inline void set_free(u32 f) { bitmap[f >> 5] &= ~(1u << (f & 31)); }
+static inline int  is_used(u32 f)  { return bitmap[f >> 5] & (1u << (f & 31)); }
+```
+### Init, in the right order
+1. Mark **everything used** (`memset(bitmap, 0xFF, ...)`). Safe default: anything not proven usable stays off limits.
+2. For each usable map entry, round the start **up** and the end **down** to frame boundaries and mark those frames free. Rounding the wrong way hands out a frame that is only partly RAM.
+3. Take back what is not available even though the map says usable: the **first MiB** (legacy stuff, and your own real-mode needs later) and the **kernel image** from 1 MiB to `kernel_end`. The bitmap is in `.bss`, so it is inside the kernel image and protected automatically.
+
+### Allocating
+Scan the bitmap for a clear bit, set it, return `frame * 4096`. Starting each scan where the last one stopped (**next-fit**) avoids rescanning the full used prefix every time. Freeing clears the bit, with a panic on a double free or a misaligned address. Returning address 0 for out of memory works because frame 0 is never usable.
+
+### Everything is physical for now
+Paging is still off, so these addresses are the same as the pointers your code uses. You can write to an allocated frame right away. In stage 7 that stays true only because we identity-map RAM.
+:: complex
+### Complexity and alternatives
+Bitmap alloc is O(n) worst case, fine up to a few GiB. Alternatives:
+- **Free-list stack**: each free frame stores a pointer to the next free frame inside itself. O(1) alloc and free, no bitmap, but you cannot find contiguous frames or check "is this frame free" cheaply, and a free list stored in free pages needs them to be mapped.
+- **Buddy allocator**: power-of-two blocks, splits and merges. Linux uses it for physical pages because DMA and huge pages need contiguous runs.
+- **Multiple zones**: DMA below 16 MiB for old ISA devices, normal, high.
+
+### Reference counts
+A single used bit cannot represent a frame shared by two processes (copy-on-write fork, shared libraries). Real kernels keep a per-frame struct with a reference count, flags and owner. Retrofit that after stage 9 if you want fork with copy-on-write.
+
+### Why the first MiB is reserved
+It contains the BIOS data area, the EBDA, the VGA window at `0xA0000` to `0xBFFFF` and option ROMs. The memory map says some of it is usable, and tooling like the VGA buffer is not in the map at all. Treating it as off limits is the standard shortcut. A later optimisation is to reuse the conventional memory below 640 KiB for 16-bit trampolines, such as booting other CPUs (stage 19).
+
+### Do not trust the map blindly
+Some firmware reports overlapping or unsorted entries, and some marks modules or the kernel itself as usable. Multiboot **modules** (an initrd, for example) are listed separately in `mods_addr`; if you use them, reserve them. Reserved ACPI regions of type 3 and 4 are memory you may want later.
+
+### Exercises
+1. **Map walker.** Print a table in MiB and flag the total usable RAM. Compare with `-m` for 32M, 128M, 1G, 3G and 4G. What changes near 3 GiB?
+2. **Contiguous allocation.** Write `pmm_alloc_frames(n)` that finds n adjacent free frames. Then write a test that fragments memory and shows it fail.
+3. **Stack allocator.** Replace the bitmap with a free-list stack for single frames and benchmark both with `rdtsc` over 100,000 alloc/free pairs.
+4. **Poison on free.** Fill freed frames with `0xDEADBEEF` and allocated ones with `0xA5A5A5A5`. Use-after-free bugs become obvious.
+5. **Reserve modules.** Load a file with QEMU `-initrd` (Multiboot module), find it in the info struct, reserve its frames and print its first bytes.
+6. **Memory stats on the console.** A `meminfo` function printing total, free, used and the kernel size, for use by the shell later.
+:: ref
+### multiboot memory map
+header flags bit 1 | ask the loader for a memory map
+info flags bit 6 | mmap_addr and mmap_length are valid
+entry | u32 size, u64 addr, u64 len, u32 type; next = p + size + 4
+type 1 | usable RAM
+type 2 | reserved
+type 3 / 4 | ACPI reclaimable / ACPI NVS
+### physical memory
+frame | 4 KiB; frame N starts at physical N*4096
+bitmap | 1 bit per frame; 4 GiB needs 128 KiB
+first MiB | BIOS, VGA (0xA0000-0xBFFFF), ROMs: never hand out
+kernel_end | linker symbol: first address after the kernel image
+-m 64M | QEMU RAM size to test with

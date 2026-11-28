@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>7: paging :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 7: paging: Page directory and tables, map/unmap, TLB, page faults.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os7-paging</p>
+<h1>~/osdev/os7-paging</h1>
+<p>Stage 7. Turn on paging: build a page directory and page tables, map and unmap virtual addresses, and read the page-fault error code.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os7-paging">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> the CPU translates every address through tables you wrote. You can map any virtual address to any frame, remove it, and get a clean page fault when code touches something unmapped.</p>
+<h4>What paging gives you</h4>
+<p>Without paging every address your code uses is a physical address. With paging the CPU treats addresses as <strong>virtual</strong> and looks them up in tables. That gives you:</p>
+<ul><li><strong>Isolation.</strong> Each process gets its own table, so it cannot see anyone else's memory.</li><li><strong>Protection.</strong> A page can be marked read-only, supervisor-only, or (with newer CPUs) non-executable.</li><li><strong>Flexibility.</strong> The same frame can appear at two addresses. A virtual region can be bigger than RAM. A page can be missing until it is first used.</li></ul>
+<h4>The shape, on 32-bit x86</h4>
+<p>A 32-bit virtual address splits into three fields: <strong>10 bits</strong> pick an entry in the page <strong>directory</strong>, the next <strong>10 bits</strong> pick an entry in a page <strong>table</strong>, the last <strong>12 bits</strong> are the offset inside the 4 KiB page. A directory is 1024 entries; each points at a table of 1024 entries; each of those points at a frame.</p>
+<h4>Do it</h4>
+<p>Copy stage 6, add <code>vmm.c</code>, <code>vmm.h</code> and the page-fault decoder from the mid tier (or use <code>os-src/s7-paging</code>). Run:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>Expected: <code>paging on. cr3=...</code>, a virtual address mapped to a fresh frame with the written value readable through the physical address, an alias mapping, and finally a <strong>page fault</strong> report ending in <code>kernel read while page not present</code> with the faulting address.</p>
+<p>Checkpoint: if the machine resets as soon as you set the PG bit, your identity map does not cover the code that is running or the stack. The next instruction after turning paging on is fetched through the new tables, so the kernel's own addresses must map to themselves.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Entries</h4>
+<p>A page directory entry and a page table entry share a layout: the top 20 bits are a frame address, the low 12 are flags.</p>
+<div class="tbl"><table><thead><tr><th>Bit</th><th>Name</th><th>Meaning</th></tr></thead><tbody><tr><td>0</td><td>P</td><td>present</td></tr><tr><td>1</td><td>RW</td><td>writable (otherwise read-only)</td></tr><tr><td>2</td><td>US</td><td>user mode may access</td></tr><tr><td>5</td><td>A</td><td>accessed (CPU sets it)</td></tr><tr><td>6</td><td>D</td><td>dirty (CPU sets it on write, page table entries only)</td></tr><tr><td>7</td><td>PS</td><td>in a directory entry: 4 MiB page instead of a table</td></tr></tbody></table></div>
+<p>If <strong>P</strong> is clear the other 31 bits are free for you to use, for example to remember where a swapped-out page lives.</p>
+<h4>Identity mapping</h4>
+<p><code>vmm_init</code> maps virtual address <code>A</code> to physical address <code>A</code> for all usable RAM and the first MiB. Three reasons it is the simplest correct choice: the instruction after <code>mov cr0</code> still works, VGA at <code>0xB8000</code> still works, and the kernel can read and write any frame it gets from the PMM, including the page tables it is building, without a second mapping mechanism.</p>
+<p>Page tables themselves come from the PMM: <code>new_table()</code> allocates a frame and zeroes it.</p>
+<h4>Turning it on</h4>
+<pre class="ex ex--code"><code>mov cr3, directory_physical_address
+mov eax, cr0
+or  eax, 0x80000000        ; PG: paging on
+or  eax, 0x00010000        ; WP: ring 0 also obeys read-only pages
+mov cr0, eax</code></pre>
+<p><code>cr3</code> holds the <strong>physical</strong> address of the active directory. Writing it also flushes the TLB.</p>
+<h4>Map and unmap</h4>
+<pre class="ex ex--code"><code>int vmm_map(u32 virt, u32 phys, u32 flags)
+{
+    u32 di = virt &gt;&gt; 22, ti = (virt &gt;&gt; 12) &amp; 0x3FF;
+    if (!(kdir[di] &amp; PTE_P)) { /* allocate and zero a table, link it in */ }
+    u32 *t = (u32 *)(kdir[di] &amp; ~0xFFFu);
+    t[ti] = (phys &amp; ~0xFFFu) | flags | PTE_P;
+    invlpg(virt);
+    return 0;
+}</code></pre>
+<p>**<code>invlpg</code><strong> tells the CPU to drop its cached translation for one page. The </strong>TLB** caches recent translations; change a mapping without invalidating and the CPU may keep using the old one. This is a classic source of bugs that appear only sometimes.</p>
+<h4>Page faults</h4>
+<p>Vector 14. Two inputs: <code>cr2</code> holds the address that was accessed, and the error code says why.</p>
+<div class="tbl"><table><thead><tr><th>Error bit</th><th>Set means</th></tr></thead><tbody><tr><td>0</td><td>page was present (a protection violation); clear means not present</td></tr><tr><td>1</td><td>the access was a write</td></tr><tr><td>2</td><td>the access came from user mode</td></tr><tr><td>4</td><td>caused by an instruction fetch (needs NX support)</td></tr></tbody></table></div>
+<p>The stage-7 handler decodes these and panics. In a finished OS the same handler is where demand paging, copy-on-write and stack growth happen: look at cr2, decide whether the access is legitimate, map a frame, and return so the instruction retries.</p>
+<h4>What the demo proves</h4>
+<ol><li>Map <code>0xD0000000</code> to a frame: write 0xCAFEBABE through the virtual address, read it back through the physical one. Same memory, two names.</li><li>Map <code>0xD0001000</code> to the same frame: aliasing works.</li><li>Unmap and touch: a clean fault with the right <code>cr2</code>.</li></ol><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Higher-half kernel</h4>
+<p>Real kernels live in the top of the address space (for example <code>0xC0000000</code> and up) so that the lower part is free for user programs and the kernel is mapped into every address space at the same place. To do it:</p>
+<ol><li>Link the kernel at <code>0xC0100000</code> but load it at physical <code>0x100000</code> (<code>AT()</code> in the linker script).</li><li>The entry stub runs at physical addresses, builds a tiny temporary page table that maps both the physical identity and the higher half, turns paging on, jumps to the higher-half address, then drops the identity mapping.</li><li>Everything after assumes virtual addresses. The PMM returns physical addresses and you need <code>phys_to_virt</code>.</li></ol>
+<p>This is an exercise below. It is the point where you decide to give up the easy identity map that stage 7 uses.</p>
+<h4>4 MiB pages and PSE</h4>
+<p>Setting PS in a directory entry (with <code>cr4.PSE</code>) maps 4 MiB directly without a table. It makes identity-mapping RAM cheap and uses fewer TLB entries. We use 4 KiB pages so the same code path works for everything.</p>
+<h4>Per-process directories</h4>
+<p>Each process gets its own directory. The kernel half is shared by copying the kernel's directory entries into every new directory. Switching process means writing <code>cr3</code>. Stage 9 does exactly this.</p>
+<h4>Recursive mapping</h4>
+<p>A trick: point the last directory entry back at the directory itself. Then the directory appears at <code>0xFFFFF000</code> and every page table at <code>0xFFC00000 + 4096 * dir_index</code>, reachable by plain virtual addresses with no identity mapping needed. Worth knowing; it is how many hobby kernels leave the identity map behind.</p>
+<h4>Security</h4>
+<ul><li><strong>Write protect kernel text.</strong> Map <code>.text</code> and <code>.rodata</code> read-only, and with <code>cr0.WP</code> set the kernel cannot be overwritten by its own bugs.</li><li><strong>Guard pages.</strong> Leave one unmapped page below every kernel stack. A stack overflow then becomes a page fault instead of silent corruption.</li><li><strong>NX.</strong> 32-bit paging has no execute-disable bit unless PAE is on. The 64-bit port in stage 18 gets it.</li><li><strong>SMEP and SMAP</strong> (cr4 bits) stop the kernel executing or reading user pages by accident. Stage 20.</li></ul>
+<h4>Exercises</h4>
+<ol><li><strong>Read-only text.</strong> Map the kernel's <code>.text</code> and <code>.rodata</code> read-only. Write to a function from C and read the fault.</li><li><strong>Guard page.</strong> Put the boot stack at a mapped address with the page below it unmapped. Recurse until the fault. Print the cr2 and compare it with <code>esp</code>.</li><li><strong>Demand paging.</strong> In the page fault handler, if the address is in <code>0xD0000000-0xD1000000</code>, allocate a frame, map it, and return. Then touch memory in that range: it appears on first use.</li><li><strong>Higher half.</strong> Move the kernel to <code>0xC0100000</code> as described above.</li><li><strong>vmm_dump.</strong> Print all mapped ranges, coalescing contiguous pages: <code>0xD0000000-0xD0003000 rw- -&gt; 0x13a000</code>.</li><li><strong>TLB experiment.</strong> Remap a page without <code>invlpg</code> and see whether the old translation survives. Use the QEMU monitor <code>info tlb</code>.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>paging</h3><dl class="man"><dt><code>virt address</code></dt><dd>[dir:10][table:10][offset:12]</dd><dt><code>cr3</code></dt><dd>physical address of the active page directory (write flushes the TLB)</dd><dt><code>cr0 bit 31 (PG)</code></dt><dd>paging on</dd><dt><code>cr0 bit 16 (WP)</code></dt><dd>ring 0 obeys read-only pages</dd><dt><code>cr4 bit 4 (PSE)</code></dt><dd>allow 4 MiB pages</dd><dt><code>cr2</code></dt><dd>address that caused the last page fault</dd><dt><code>invlpg addr</code></dt><dd>invalidate one TLB entry</dd><dt><code>PTE bits</code></dt><dd>0 P, 1 RW, 2 US, 5 A, 6 D, 7 PS (directory entries)</dd><dt><code>PF error code</code></dt><dd>bit0 present, bit1 write, bit2 user, bit3 reserved bit set, bit4 instruction fetch</dd></dl><h3>qemu paging</h3><dl class="man"><dt><code>info tlb</code></dt><dd>print the TLB (virtual to physical)</dd><dt><code>info mem</code></dt><dd>print mapped virtual memory with permissions</dd><dt><code>xp /4wx 0x1000</code></dt><dd>read physical memory (skips paging)</dd><dt><code>x /4wx 0xD0000000</code></dt><dd>read virtual memory (goes through paging)</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>Intel SDM vol. 3 chapter 4 (paging); <a href="https://wiki.osdev.org/Paging">OSDev Wiki: Paging</a>, <a href="https://wiki.osdev.org/Setting_Up_Paging">Setting Up Paging</a>; *Operating Systems: Three Easy Pieces* chapters on paging and TLBs</p></section><nav class="pager"><a href="os6-pmm.html">&lt; 6: physical memory</a><a href="os8-heap.html">8: kernel heap &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

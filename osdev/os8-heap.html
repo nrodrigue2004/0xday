@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>8: kernel heap :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 8: kernel heap: kmalloc/kfree: free list, splitting, coalescing, corruption checks.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os8-heap</p>
+<h1>~/osdev/os8-heap</h1>
+<p>Stage 8. A kernel heap: kmalloc and kfree on top of paging, with splitting, coalescing, double-free detection, and an integrity checker.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os8-heap">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> <code>kmalloc(n)</code> and <code>kfree(p)</code> work, with pages mapped on demand, and the allocator notices when you free something twice.</p>
+<h4>What a heap is for</h4>
+<p>The PMM hands out whole 4 KiB frames. Kernel code needs 24 bytes for a list node and 700 for a buffer. The heap carves small, variable-sized pieces out of pages and recycles them.</p>
+<h4>The design in one paragraph</h4>
+<p>The heap is a region of virtual memory starting at <code>0xD0000000</code>. It is a chain of <strong>blocks</strong>. Each block has a small header (size, a magic number, previous and next pointers) followed by the payload. Free blocks are reusable. <code>kmalloc</code> finds the first free block that fits (<strong>first fit</strong>), splits it if there is room left over, and marks it used. <code>kfree</code> marks a block free and merges it with free neighbours (<strong>coalescing</strong>) so the heap does not shatter into useless crumbs. If nothing fits, the heap asks the PMM for more frames and maps them at the end.</p>
+<h4>Do it</h4>
+<p>Copy stage 7, add <code>heap.c</code>, <code>heap.h</code> (mid tier or <code>os-src/s8-heap</code>). Run:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>Expected: aligned pointers, a freed hole reused by the next allocation, everything freed collapsing back to a single block, a 1000-allocation stress run ending with one block again, and finally a <strong>panic on a deliberate double free</strong>.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The block header</h4>
+<pre class="ex ex--code"><code>struct block {
+    u32 size;                 // payload bytes, a multiple of 16
+    u32 magic;                // MAGIC_USED or MAGIC_FREE
+    struct block *next, *prev;
+};</code></pre>
+<p>Four 32-bit fields make the header exactly 16 bytes, so if the heap base is 16-byte aligned and sizes are multiples of 16, every payload is 16-byte aligned. The <strong>magic</strong> makes <code>kfree</code> robust: a pointer that was never returned by <code>kmalloc</code> almost never has a valid magic in the 16 bytes before it, and freeing a block that is already <code>MAGIC_FREE</code> is a double free.</p>
+<h4>kmalloc</h4>
+<ol><li>Round the request up to 16.</li><li>Walk the list for a free block with <code>size &gt;= n</code>.</li><li>If it is bigger than <code>n + header + 16</code>, <strong>split</strong> it: the tail becomes a new free block.</li><li>Mark used, return the address after the header.</li><li>If nothing fits, <code>expand()</code> maps new pages at the end of the heap and tries again.</li></ol>
+<h4>kfree</h4>
+<p>Mark the block free, then merge with the next block if free, then with the previous block if free. Because blocks are contiguous, merging just adds the sizes plus a header and fixes the pointers.</p>
+<h4>expand</h4>
+<pre class="ex ex--code"><code>for (u32 off = 0; off &lt; bytes; off += PAGE_SIZE) {
+    u32 f = pmm_alloc_frame();
+    vmm_map(heap_end + off, f, PTE_RW);
+}</code></pre>
+<p>This is how the three allocators stack: the heap asks the VMM to map, the VMM takes frames from the PMM. If the previous tail block is free, the new space merges into it so a large request can succeed.</p>
+<h4>Checking the heap</h4>
+<p><code>heap_check()</code> walks the list and verifies: magic is valid, <code>b + header + size == next</code>, <code>next-&gt;prev == b</code>. Call it in tests and in your panic handler. Heap bugs surface far from where they happen, so a consistency check you can call anywhere is worth a lot.</p>
+<h4>What the test shows</h4>
+<div class="tbl"><table><thead><tr><th>Step</th><th>Result</th></tr></thead><tbody><tr><td>three allocations</td><td>pointers 16-byte aligned</td></tr><tr><td>free the middle one, allocate smaller</td><td>reuses the hole</td></tr><tr><td>free everything</td><td>one big free block (coalescing works)</td></tr><tr><td>1000 mixed-size allocations</td><td>heap grows across many pages, <code>check=0</code></td></tr><tr><td>free in two passes</td><td>back to a single block</td></tr><tr><td>double free</td><td>panic</td></tr></tbody></table></div><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Limits of this design</h4>
+<ul><li><strong>First fit and a linear scan</strong> are O(n) in the number of blocks. Fine for hundreds, bad for hundreds of thousands. Fixes: size-class free lists (segregated fits), a buddy allocator, or a slab allocator for fixed-size kernel objects such as process structs and file descriptors.</li><li><strong>Fragmentation.</strong> Coalescing fixes adjacent frees, not interleaved long-lived and short-lived allocations. Measure it: <code>heap_stats</code> gives used versus free bytes and block count.</li><li><strong>No locking.</strong> The moment an interrupt handler can call <code>kmalloc</code> the list can be corrupted mid-update. Either never allocate in interrupt context (the usual rule) or wrap the allocator in <code>cli</code>/<code>sti</code>, and later a spinlock (stage 19).</li><li><strong>The heap never shrinks.</strong> Free pages at the tail could be unmapped and returned to the PMM.</li></ul>
+<h4>Slab allocators</h4>
+<p>When the same-size object is allocated and freed constantly, keep a cache of ready objects: allocate a page, cut it into N fixed slots, hand them out from a free list. No headers, no splitting, no fragmentation inside the cache, and constructed objects can be reused. Linux uses this for most kernel structures. A good exercise once processes exist.</p>
+<h4>Security: where heap bugs bite</h4>
+<ul><li><strong>Overflow into the next header</strong> corrupts <code>size</code>, <code>next</code>, and <code>magic</code>: the heap's own metadata is controllable by whoever controls the overflow. This is the root of the classic unlink-style exploits in old allocators. Check <code>heap_check()</code> after your own tests.</li><li><strong>Use after free</strong> reads or writes memory that now belongs to someone else. Poison freed memory (<code>0xDD</code>) so it shows up in testing.</li><li><strong>Double free</strong> corrupts the free list. We detect it with the magic.</li><li><strong>Integer overflow in size calculations</strong> (<code>n * size</code> in <code>kcalloc</code>) turns a huge request into a small buffer. <code>kcalloc</code> checks for it explicitly. See the heap bug classes in <a href="../rev.html">~/rev</a>.</li></ul>
+<h4>Exercises</h4>
+<ol><li><strong>Poison.</strong> Fill freed payloads with <code>0xDD</code> and new allocations with <code>0xAA</code>. Print a hex dump of a use-after-free to see it.</li><li><strong>Redzones.</strong> Put 8 bytes of <code>0xFD</code> before and after every payload and check them in <code>kfree</code> to catch overflows.</li><li><strong>Best fit.</strong> Switch to best fit and compare fragmentation on the stress test.</li><li><strong>Shrink.</strong> Unmap and free trailing pages when the tail block is large and free.</li><li><strong>Slab.</strong> Build a slab cache for 64-byte objects, benchmark against <code>kmalloc</code> with <code>rdtsc</code>.</li><li><strong>Leak tracking.</strong> Record the return address of every <code>kmalloc</code> in the header and dump the unfreed blocks at shutdown with function names.</li><li><strong>Fuzz it.</strong> Do a random sequence of 100,000 allocs, frees and reallocs with a seeded PRNG, validating contents each time and calling <code>heap_check()</code>. This is how allocators are tested.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>allocator terms</h3><dl class="man"><dt><code>header</code></dt><dd>per-block metadata: size, state, links</dd><dt><code>split</code></dt><dd>cut a free block into used and a remaining free block</dd><dt><code>coalesce</code></dt><dd>merge adjacent free blocks</dd><dt><code>first fit</code></dt><dd>take the first block large enough</dd><dt><code>best fit</code></dt><dd>take the smallest block large enough</dd><dt><code>internal fragmentation</code></dt><dd>wasted space inside an allocation (rounding, headers)</dd><dt><code>external fragmentation</code></dt><dd>free space split into pieces too small to use</dd><dt><code>slab</code></dt><dd>cache of same-size objects carved from a page</dd><dt><code>use after free / double free</code></dt><dd>heap bug classes the magic and poison catch</dd></dl><h3>kernel heap api</h3><dl class="man"><dt><code>kmalloc(n) / kcalloc(n, sz) / krealloc(p, n) / kfree(p)</code></dt><dd>allocate, zeroed, resize, free</dd><dt><code>heap_stats(&amp;used, &amp;free, &amp;blocks)</code></dt><dd>usage and block count</dd><dt><code>heap_check()</code></dt><dd>verify header consistency (0 = ok)</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>*Operating Systems: Three Easy Pieces* (free-space management chapter); <a href="https://wiki.osdev.org/Memory_Allocation">OSDev Wiki: Memory Allocation</a>; Doug Lea, *A Memory Allocator* (dlmalloc notes); Knuth, TAOCP vol. 1 section 2.5</p></section><nav class="pager"><a href="os7-paging.html">&lt; 7: paging</a><span></span></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
