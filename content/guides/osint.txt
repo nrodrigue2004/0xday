@@ -1,0 +1,242 @@
+tagline: Open-source intelligence is research on public information. Learn the common tools, what each one reveals, where the legal and ethical lines are, and how to run the same checks on your own footprint before somebody else does.
+sheet_summary: OSINT tool commands (ExifTool, Sherlock, Holehe, theHarvester, SpiderFoot) and an exposure checklist
+:: simple
+**OSINT** is open source intelligence: finding things out from information that is already public. Defenders use it to see what an attacker can learn about their company. Pentesters use it as the first phase of an engagement. Investigators, journalists and missing-persons volunteers use it too. Attackers use it to make phishing believable, which is the reason defenders need to know it.
+
+The idea behind every tool in this guide is the same: **people leave trails**. A photo carries hidden data, a username gets reused, an email address is registered on dozens of sites, a company website lists its staff, a public record holds a name and an age. None of these is a hack. Together they build a profile.
+
+> **Rules first.** Only run these tools against yourself, your own organization, or a target with written authorization (a signed scope, a CTF, a training scenario). Tracking down a private person out of curiosity, a grudge or "just to see" is stalking, and in many places it is a crime. Public does not mean harmless.
+
+The tools in this guide, in one line each:
+- **ExifTool**: reads hidden metadata in photos (camera, date, sometimes GPS)
+- **Sherlock**: checks one username against hundreds of sites
+- **Holehe**: checks whether an email address has an account on a site
+- **theHarvester**: collects emails and subdomains for a domain
+- **Hunter.io**: finds the email format and addresses used at a company
+- **Photo geolocation tools**, **audio clues** and **exposed camera search**: where was this taken, and what is facing the internet
+- **PimEyes**: face search engine
+- **Voter registration records**: public in some US states
+- **SpiderFoot**: automates collection and correlation
+- **OSINT Framework**: a directory of tools sorted by category
+
+The first lesson of the whole guide: every one of these works **on you** too. The hands-on lab has you audit a fictional person's footprint so you know what to look for in your own.
+
+### Metadata in photos (ExifTool)
+Phones and cameras write **EXIF** data into each photo: camera model, date and time, settings, and often **GPS coordinates** if location was on. ExifTool reads it all:
+
+```
+$ exiftool photo.jpg
+$ exiftool -gps:all photo.jpg
+```
+
+Many big social sites strip EXIF when you upload, but not all of them, and files sent as attachments, posted to forums or hosted on a personal site usually keep it. One photo of a front porch can include the exact address.
+:: mid
+### Usernames (Sherlock)
+**Sherlock** takes a username and checks it against hundreds of sites to see which have an account with that name. People reuse handles for years, so one old forum account can lead to a current one.
+
+```
+$ sherlock samdev
+$ sherlock samdev --print-found --timeout 10
+```
+
+It is a lead, not proof. A username match can be a different person with the same handle, and some sites answer "found" for everything. Confirm with a second signal (same avatar, same bio, same writing) before you believe it. Defensively, this is why separate handles for separate parts of your life matter.
+
+### Email addresses (Holehe)
+**Holehe** checks whether an email address is registered on a list of sites. It works by using each site's sign-up or "forgot password" flow and reading how the site responds, without sending the owner a message in most cases. The result is a list of services where that address has an account.
+
+```
+$ holehe name@example.com
+```
+
+For a defender that list is a map of what to secure or delete. For an attacker it is a list of where to try a stolen password or what to impersonate. Only check addresses that are yours or in scope, because it sends requests to those sites. Pair it with **Have I Been Pwned**, which tells you which breaches contained the address.
+
+### Domains (theHarvester)
+**theHarvester** collects emails, hostnames and subdomains for a domain from public sources such as search engines and certificate logs. Some sources need an API key.
+
+```
+$ theHarvester -d example.com -b crtsh,duckduckgo -l 100
+```
+
+Use it for your own domain to see what a recon pass finds: forgotten subdomains (`dev.`, `old.`, `vpn.`), staff email addresses, test sites that should not be reachable. Those subdomains often run old software.
+
+### Company emails (Hunter.io)
+**Hunter.io** shows the email pattern a company uses (for example `first.last@company.com`) and lists addresses it has seen on the public web. For a recruiter, a salesperson or a job seeker contacting a hiring manager, it is a normal tool. For an attacker the pattern is the first step in phishing a whole staff list, since guessing a name plus a pattern gives a working address.
+
+Defenders check what Hunter shows for their own domain, then expect the same list to be used against them: staff awareness, mail filtering, and SPF, DKIM and DMARC matter.
+
+### Voter registration records
+In some US states, voter files are public or available on request. Depending on the state they can include a **name, address, party affiliation and birth year or age**. Rules about who may use them and for what (usually election and political purposes, not commercial use or harassment) vary by state, and some states let certain people keep their address confidential, such as victims of stalking or domestic violence, judges and officers.
+
+Why it is in an OSINT guide: it is a clean example of data that is legal to hold but sensitive to combine with other data. Check your own state's rules, see what your record exposes, and use the confidentiality program if you qualify.
+
+### Aggregating: the OSINT Framework
+The **OSINT Framework** (`osintframework.com`) is not a tool, it is a directory: a big tree of links sorted by what you are looking for (usernames, email, domains, images, maps, records, threat intel). It is the right starting point when you have one piece of information and need to know what tool works with it. Check each link before you use it, because tools there change, move or go paid.
+:: complex
+### Photo geolocation and exposed cameras
+Two related ideas often get lumped together:
+
+**Where was this photo taken?** Without GPS metadata, you can still place a photo from what is in it: **language on signs**, road markings and which side cars drive on, utility poles, plants, architecture, shadows (time of day and hemisphere), skyline, and landmarks. Analysts do this by hand and with maps and street-level imagery. Newer **AI geolocation tools** (GeoSpy is one example) take a photo and guess a location. They can be wrong, and they can also be right more often than people expect. The defensive lesson is the same either way: before you post a photo, look at the **background**, not only the subject. Mailbox numbers, street signs, school logos, a distinctive view from a window.
+
+**What is facing the internet?** Search engines for devices (Shodan, Censys) index banners from internet-facing cameras, routers and other gear, and some "open camera" aggregator sites list video feeds that were never password-protected. Viewing a feed you were not given access to may count as unauthorized access depending on where you live, so do not browse them. Do use the same search on **your own** public IP and your own organization's ranges to see what a stranger would see.
+
+```
+$ shodan host YOUR_OWN_IP
+```
+
+For a home or small office: change default camera passwords, update firmware, turn off remote view or UPnP port forwarding you do not need, and put cameras on their own VLAN.
+
+### Aircraft sound as a location clue
+A creator called Callstow showed a technique that places where a video was filmed using the **sound of aircraft** in the audio. Treat the details below as his reported demo, not something verified here, and expect the accuracy to depend heavily on the recording.
+
+How it works, in physics terms:
+1. **Doppler effect.** An aircraft's engine and propeller noise has a pitch. As the plane approaches, the sound you hear is higher than the source emits, and as it passes and recedes it drops. Plotted as a **spectrogram** (frequency over time), a steady tone shows up as a falling curve. The shape of that curve depends on the plane's speed and how close its path passes to the listener. The tone does not need to be loud enough to notice, only visible in the spectrogram.
+2. **Match to flight data.** Aircraft broadcast position, altitude and speed over **ADS-B**, and public sites archive it. Compare the curve's timing and shape with flights known to be near a candidate area, which can narrow down the date and region.
+3. **Model the geometry.** With a candidate flight, the curve gives the closest-approach distance and timing. Combined with the plane's recorded track and altitude, you can solve for where on the ground the listener must have been, to a small area. In the demo he reportedly did this for two propeller planes and got possible locations for each, with the overlap giving a narrow spot, about 100 meters.
+
+Corrections to the popular retelling: the sound is **not a hidden signal** embedded in every video, and it doesn't "penetrate walls" in any special way. It is ordinary engine noise that any microphone records, muffled indoors. Not every video has usable aircraft audio, and it works best with a clean recording, a known time window and identifiable aircraft.
+
+The lesson is the same as with photos: **audio is a data source too**. If you post a video from somewhere you want kept private, consider the sounds in it (aircraft, trains, church bells, sirens, language) along with the picture, and delay posting or trim clips instead of assuming only the visuals matter.
+
+### Face search (PimEyes)
+**PimEyes** is a face search engine: upload a picture of a face and it returns public pages with similar faces. It makes one photo link to many contexts, so it is controversial and may be regulated: face data counts as biometric data in several jurisdictions, and using it on someone else raises serious privacy and safety problems (that is stalking technology in the wrong hands).
+
+The responsible uses are narrow: checking whether **your own** photos appear where you do not expect (for example an old account, a leaked image, or a fake profile using your picture), and authorized investigations. PimEyes has an opt-out process. Know what the service does so you can explain the risk to others and tell them how to lock down photos.
+
+### Automating: SpiderFoot
+**SpiderFoot** runs dozens of modules against a target (a domain, IP, email, username or name) and correlates what comes back: subdomains, leaked credentials, exposed services, linked accounts. It has a web UI you start locally:
+
+```
+$ spiderfoot -l 127.0.0.1:5001
+```
+
+Pick a scan type: **footprint** for the surface, **investigate** to dig, **passive** to stay off the target's systems. Automation produces a lot of noise and false links, so read results critically, and remember that some modules do actively touch the target. Run it only against what you own or are authorized to assess.
+
+### Doing it properly
+1. **Scope and purpose** first, in writing for client work.
+2. **Passive before active**, and log what you collected, from where and when.
+3. **Verify** each lead with a second independent signal. Rate confidence ("likely", "confirmed") in the report.
+4. **Minimize**: collect what the question needs, store it securely, delete it when done, and never publish private details.
+5. Know the law where you are: computer misuse laws, privacy and data protection laws (GDPR and similar), site terms of service. Unauthorized access, harassment and stalking are not "just OSINT".
+
+Missing-persons CTFs and volunteer OSINT groups give ethical practice: the rules and data are provided, the goal is helping.
+
+### Reducing your own exposure
+- **Photos**: turn off location for the camera app, strip metadata before posting (`exiftool -all= file.jpg`), check backgrounds.
+- **Usernames and emails**: different handles for personal and professional life, and **email aliases** per site so one address doesn't link everything. Delete accounts you no longer use.
+- **Passwords and MFA**: unique passwords in a manager, MFA everywhere, check addresses on Have I Been Pwned.
+- **Social profiles**: private by default, trim old posts, review tagged photos, and don't post travel in real time.
+- **Data brokers and public records**: find yourself on people-search sites and use their opt-out forms. Check what your voter record shows and whether your state offers address confidentiality. Use WHOIS privacy on domains you own.
+- **Face search**: search your own photos, request removal where you find them and use the service's opt-out if it has one.
+- **Devices**: check your public IP in Shodan, change default passwords, remove open ports.
+- **Companies**: audit staff exposure, publish fewer staff emails, run `theHarvester` and SpiderFoot on your own domain on a schedule.
+:: ref
+### photos
+exiftool file.jpg | show all metadata
+exiftool -gps:all file.jpg | location tags only
+exiftool -DateTimeOriginal -Model file.jpg | when and which camera
+exiftool -r dir | recurse through a folder
+exiftool -all= file.jpg | strip all metadata (keeps an _original backup)
+### usernames and emails
+sherlock name | check a username across sites
+sherlock name --print-found | list only hits
+holehe user@example.com | which sites have an account for this address
+### domains
+theHarvester -d example.com -b crtsh -l 100 | emails and subdomains for a domain
+whois example.com | registrar and registration data
+dig +short example.com | address records
+crt.sh | certificate transparency, finds subdomains
+### automation
+spiderfoot -l 127.0.0.1:5001 | start the web UI locally
+shodan host IP | what a search engine shows for an IP (use your own)
+### sites
+Hunter.io | email pattern and addresses for a company
+Have I Been Pwned | breaches that contained an email address
+OSINT Framework | directory of tools by category
+PimEyes | face search (own photos only, has an opt-out)
+Voter records | public in some US states, rules vary
+### terms
+OSINT | intelligence from public sources
+EXIF | metadata embedded in photos
+Passive recon | collecting without touching the target
+Active recon | interacting with target systems, needs authorization
+Pivot | using one finding to find the next
+Footprint | everything public about a person or organization
+### rules
+Scope | only own or authorized targets
+Verify | confirm leads with a second signal
+Minimize | collect only what the question needs
+:: lab
+host: laptop
+user: sam
+cwd: /home/sam/audit
+:: brief
+**Self-audit.** Sam (a fictional person) is about to apply for jobs and wants to post three photos on a personal site. Everything here is made up. Before the photos go public, find out what they leak.
+
+`ls` the folder, read `notes.txt`, then run `exiftool` on each photo. Exactly one of the three still has **GPS coordinates**. Submit its **file name**, e.g. `IMG_0000.jpg`. Then strip the metadata from it with `exiftool -all=` and check it again.
+:: answer
+IMG_0457.jpg
+:: hint
+You can run `exiftool IMG_0231.jpg` on each file, or run it on the whole folder with `exiftool .` and filter with `grep`.
+:: hint
+`exiftool . | grep -i -E "File Name|GPS"` shows the file names and the GPS lines together.
+:: hint
+The two photos taken with the camera app's location setting turned off have no GPS lines. One was taken with the phone's location setting on.
+:: solution
+Only **IMG_0457.jpg** has `GPS Position` and `GPS Latitude/Longitude` tags. IMG_0231.jpg was edited in an app that removed location, and IMG_0388.jpg was taken with location off, but both still show the **camera model and the date**, which is a smaller leak.
+
+The fix is `exiftool -all= IMG_0457.jpg` (ExifTool keeps `IMG_0457.jpg_original` as a backup, so delete that before uploading). Then reset the habit: turn off location for the camera app, and look at what is in the background of each photo as well. Next steps for Sam's footprint: `sherlock samdev` to see which sites share the handle, check the email on Have I Been Pwned, and look for the voter record and people-search sites.
+:: file /home/sam/audit/notes.txt
+Audit plan (my own stuff only)
+1. photos for personal site: IMG_0231.jpg IMG_0388.jpg IMG_0457.jpg
+2. username samdev: run sherlock, close old accounts
+3. email: check breaches, set up aliases
+4. people-search / voter record: opt out where possible
+:: file /home/sam/audit/IMG_0231.jpg
+(binary image data)
+:: file /home/sam/audit/IMG_0388.jpg
+(binary image data)
+:: file /home/sam/audit/IMG_0457.jpg
+(binary image data)
+:: cmd ^exiftool IMG_0231\.jpg$
+File Name                       : IMG_0231.jpg
+Camera Model Name               : Pixel 8
+Date/Time Original              : 2026:10:11 14:02:09
+Software                        : Photo Editor 4.1
+:: cmd ^exiftool IMG_0388\.jpg$
+File Name                       : IMG_0388.jpg
+Camera Model Name               : Pixel 8
+Date/Time Original              : 2026:10:19 18:41:55
+:: cmd ^exiftool IMG_0457\.jpg$
+File Name                       : IMG_0457.jpg
+Camera Model Name               : Pixel 8
+Date/Time Original              : 2026:11:02 09:15:30
+GPS Latitude                    : 40 deg 41' 21.00" N
+GPS Longitude                   : 74 deg 2' 42.00" W
+GPS Position                    : 40 deg 41' 21.00" N, 74 deg 2' 42.00" W
+:: cmd ^exiftool (-r )?\.$
+======== ./IMG_0231.jpg
+File Name                       : IMG_0231.jpg
+Camera Model Name               : Pixel 8
+Date/Time Original              : 2026:10:11 14:02:09
+Software                        : Photo Editor 4.1
+======== ./IMG_0388.jpg
+File Name                       : IMG_0388.jpg
+Camera Model Name               : Pixel 8
+Date/Time Original              : 2026:10:19 18:41:55
+======== ./IMG_0457.jpg
+File Name                       : IMG_0457.jpg
+Camera Model Name               : Pixel 8
+Date/Time Original              : 2026:11:02 09:15:30
+GPS Latitude                    : 40 deg 41' 21.00" N
+GPS Longitude                   : 74 deg 2' 42.00" W
+GPS Position                    : 40 deg 41' 21.00" N, 74 deg 2' 42.00" W
+:: cmd ^exiftool -all= IMG_0457\.jpg$
+    1 image files updated
+:: cmd ^sherlock samdev
+[*] Checking username samdev on:
+[+] GitHub: https://github.com/samdev
+[+] Reddit: https://www.reddit.com/user/samdev
+[+] OldForum: https://forum.example.org/members/samdev
+[*] Search completed with 3 results
+:: verify
+exiftool . | grep -i GPS
