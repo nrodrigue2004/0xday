@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13: file descriptors and syscalls :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 13: file descriptors and syscalls: open/read/write/close, readdir, stat, spawn and wait, programs load from disk.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os13-vfs</p>
+<h1>~/osdev/os13-vfs</h1>
+<p>Stage 13. File descriptors, open files, and the file system calls: open, read, write, close, readdir, stat, mkdir, unlink, spawn and wait. Programs now load from the disk.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os13-vfs">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> user programs use the filesystem the way Unix programs do: open a path, get a small integer back, read and write through it, close it. And <code>spawn</code> starts a program from a file on disk.</p>
+<h4>The idea of a file descriptor</h4>
+<p>A <strong>file descriptor</strong> (fd) is a small integer that means "one of my open files". The process does not hold the file or its position; it holds a number, and the kernel keeps a table per process mapping numbers to <strong>open file</strong> objects. Why indirection:</p>
+<ul><li>The kernel controls what a process can touch. A process can only use the descriptors it was given.</li><li>Everything can look the same: a disk file, the console, and (stage 14) a pipe are all "something you read and write".</li><li>Descriptors survive across <code>spawn</code>. A shell can hand a child a different stdout and the child never knows.</li></ul>
+<p>By convention <strong>0</strong> is standard input, <strong>1</strong> is standard output, <strong>2</strong> is standard error. Stage 13 makes them all the console.</p>
+<h4>What changed</h4>
+<ul><li>Each process has a table of 16 descriptors.</li><li>New system calls: <code>open</code>, <code>close</code>, <code>read</code> (and <code>write</code> works on any descriptor), <code>readdir</code>, <code>stat</code>, <code>mkdir</code>, <code>unlink</code>, <code>spawn</code>, <code>wait</code>.</li><li><code>spawn(path, argv, ...)</code> loads the ELF from the <strong>filesystem</strong>, builds the new process and puts <code>argc</code> and <code>argv</code> on its stack. The programs from stage 11 are no longer built into the kernel; they are files in <code>/bin</code>.</li><li>A <strong>user-space library</strong> (<code>user/ulib.h</code>) wraps system calls, and the first real tools exist: <code>cat</code>, <code>ls</code>, <code>hello</code>.</li></ul>
+<h4>Do it</h4>
+<p>Copy stage 12. Add <code>file.c</code>, <code>file.h</code>, the new syscalls, the ELF-from-disk spawn, new <code>crt0.asm</code> and <code>ulib.h</code>, and the programs in <code>user/</code> (mid tier or <code>os-src/s13-vfs</code>). Then:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p><code>/bin/fdtest</code> runs its checks and prints each result: reading an existing file, opening a missing one (<code>-1</code>), creating and writing a file, writing to a read-only descriptor (<code>-1</code>), handing the kernel a bad pointer (<code>-1</code>), listing a directory, spawning <code>cat</code> and waiting for its exit status.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Open files versus descriptors</h4>
+<p>Two structures:</p>
+<pre class="ex ex--code"><code>struct file {              // one per open()
+    int type;              // console or inode
+    int refs;              // how many descriptors point here
+    int readable, writable;
+    int ino; u32 off;      // which inode, and where we are in it
+    int append;
+};
+task-&gt;fds[16]              // per process: fd number -&gt; struct file *</code></pre>
+<p>The <strong>offset lives in the open file</strong>, not in the descriptor table. That is why two reads in a row continue where the first stopped, and why a child that inherits fd 1 shares its position with the parent: both descriptors point at the same <code>struct file</code>. <code>refs</code> counts descriptors; closing the last one frees the structure.</p>
+<h4>The system calls</h4>
+<div class="tbl"><table><thead><tr><th>No</th><th>Call</th><th>Notes</th></tr></thead><tbody><tr><td>5</td><td>open(path, flags)</td><td><code>O_CREAT</code>, <code>O_TRUNC</code>, <code>O_APPEND</code>, mode in the low bits; returns fd or -1</td></tr><tr><td>6</td><td>close(fd)</td><td></td></tr><tr><td>7</td><td>read(fd, buf, n)</td><td>returns bytes read, 0 at end of file</td></tr><tr><td>1</td><td>write(fd, buf, n)</td><td>generic now, any descriptor</td></tr><tr><td>8</td><td>readdir(path, i, name)</td><td>type of the i-th entry, or -1 at the end</td></tr><tr><td>9</td><td>stat(path, &amp;st)</td><td>type, size, inode</td></tr><tr><td>10 / 11</td><td>mkdir / unlink</td><td></td></tr><tr><td>12</td><td>spawn(path, argv, in, out)</td><td>starts a process, returns its pid or 0; <code>in</code>/<code>out</code> are descriptors to hand over as 0 and 1, or -1 to inherit</td></tr><tr><td>13</td><td>wait(pid)</td><td>blocks, returns the exit code</td></tr></tbody></table></div>
+<h4>Rules every syscall follows</h4>
+<ul><li>Every user pointer is checked with <code>vmm_user_ok</code> before the kernel touches it.</li><li>Paths are copied into a kernel buffer <strong>one byte at a time</strong> with a check per byte (<code>copy_str</code>), with a length limit. Checking "the first byte is mapped" is not enough; a string can run off the end of a page.</li><li>Errors are negative return values. Nothing leaks kernel pointers.</li><li>A descriptor number is validated: in range and non-null. Using the wrong one is an expected failure, not a crash.</li></ul>
+<h4>Loading from disk</h4>
+<p><code>proc_spawn</code> looks up the path, reads the whole ELF into a kernel buffer, builds a new address space, loads the segments, frees the buffer, and writes <code>argc</code>/<code>argv</code> into the new stack page through its physical address. The user stack at entry looks like:</p>
+<pre class="ex ex--code"><code>esp -&gt; [argc][argv0][argv1]...[NULL]
+        ... the argument strings, at the top of the stack page</code></pre>
+<p><code>crt0.asm</code> reads them and calls <code>main(argc, argv)</code>, then <code>exit(main&#x27;s result)</code>.</p>
+<h4>wait and exit codes</h4>
+<p>A process's exit code is stored in a small table keyed by pid until someone <code>wait</code>s for it. <code>wait</code> sleeps and rechecks. Ownership checking (only the parent may wait) is left as an exercise, as is a proper zombie state.</p>
+<h4>Cleanup on exit</h4>
+<p><code>teardown</code> closes every descriptor (dropping the references), switches back to the kernel page directory and only then frees the process's address space.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Where Unix would put things differently</h4>
+<ul><li>**<code>spawn</code> instead of <code>fork</code> + <code>exec</code>.** Unix creates a process as a copy of its parent (<code>fork</code>), and the child then replaces itself (<code>exec</code>). The gap between them is where a shell sets up redirections: the child rearranges its descriptors before exec. <code>spawn</code> (as in Windows <code>CreateProcess</code> and POSIX <code>posix_spawn</code>) takes the descriptor arrangement as arguments. It is simpler for a kernel with no copy-on-write yet. The exercise list has <code>fork</code>.</li><li><strong>VFS layer.</strong> Real kernels put a table of function pointers between the syscalls and the filesystem (<code>struct file_operations</code>: read, write, seek, ...), so a disk file, a pipe and a device all plug in. Here <code>file_read</code> is a <code>switch</code> on the type, which is a VFS in miniature. Stage 14 adds a third type, the pipe.</li><li><strong>Inode caching, dentries, mount points.</strong> Stage 12's filesystem is the only one.</li></ul>
+<h4>Race conditions and TOCTOU</h4>
+<p>Between <code>stat</code> and <code>open</code> the file can change. The safe pattern is to <code>open</code> first and <code>fstat</code> the descriptor. A syscall like <code>stat(path)</code> then <code>open(path)</code> is the classic time-of-check to time-of-use bug, and it is a real source of privilege escalation (a privileged program checks a path, an attacker swaps it for a link, the privileged program opens it). The kernel stays safe here because syscalls run with interrupts off, which makes each one atomic against other tasks on one CPU. That is an easy guarantee and an expensive one (long operations block timer ticks).</p>
+<h4>Non-blocking design</h4>
+<p><code>read</code> on the console (stage 14) and on a pipe sleeps by calling <code>task_sleep(1)</code> in a loop. It works, and it burns a wakeup every 10 ms. A proper design has <strong>wait queues</strong>: block the task on an object and wake it from the event (keyboard IRQ, pipe write).</p>
+<h4>Exercises</h4>
+<ol><li><strong>lseek.</strong> Add <code>lseek(fd, off, whence)</code> and use it to implement <code>tail</code>.</li><li><strong>dup.</strong> Add <code>dup(fd)</code> and <code>dup2(old, new)</code>. Redirect stdout in a child before it runs.</li><li><strong>fstat.</strong> Add <code>fstat(fd, &amp;st)</code> and rewrite a program to avoid <code>stat</code> then <code>open</code>.</li><li><strong>Mode and permissions.</strong> Add owner and mode bits to inodes and check them in <code>open</code>. Add a <code>uid</code> to processes. You are building a security model; try to break it.</li><li><strong>File descriptor limits.</strong> What happens at 16 open files? Make <code>NFD</code> a policy decision and test exhaustion.</li><li><strong>Fuzz the syscall layer.</strong> A user program that calls every syscall with random arguments: the kernel must never crash or leak. This is how real kernels are tested (syzkaller).</li><li><strong>fork.</strong> Implement it with a full copy of the address space, and run something with it.</li><li><strong>Zombies.</strong> Keep an exited process around until it is waited on; reparent orphans.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>file descriptors</h3><dl class="man"><dt><code>0 / 1 / 2</code></dt><dd>stdin / stdout / stderr</dd><dt><code>open(path, flags) | O_RDONLY 0, O_WRONLY 1, O_RDWR 2;</code></dt><dd>O_CREAT 0x40, O_TRUNC 0x200, O_APPEND 0x400</dd><dt><code>read(fd, buf, n)</code></dt><dd>bytes read; 0 = end of file; -1 = error</dd><dt><code>write(fd, buf, n)</code></dt><dd>bytes written</dd><dt><code>close(fd)</code></dt><dd>drop one reference</dd><dt><code>refs</code></dt><dd>how many descriptors share an open file; freed at 0</dd><dt><code>offset</code></dt><dd>stored in the open file, so dup'ed and inherited descriptors share it</dd></dl><h3>this os: syscalls (int 0x80)</h3><dl class="man"><dt><code>0 exit  1 write  2 getpid  3 sleep  4 yield</code></dt><dd>process basics</dd><dt><code>5 open  6 close  7 read</code></dt><dd>file io</dd><dt><code>8 readdir  9 stat  10 mkdir  11 unlink</code></dt><dd>directories and metadata</dd><dt><code>12 spawn  13 wait</code></dt><dd>processes</dd><dt><code>convention</code></dt><dd>eax = number; ebx ecx edx esi = arguments; eax = result, negative = error</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>*Operating Systems: Three Easy Pieces* (files and directories); xv6 book chapter 1 and 8 (file descriptors, the file layer); Linux man pages open(2), read(2), close(2); POSIX</p></section><nav class="pager"><a href="os12-disk-fs.html">&lt; 12: disk and filesystem</a><a href="os14-shell.html">14: a shell &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

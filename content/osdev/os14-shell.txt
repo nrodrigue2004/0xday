@@ -1,0 +1,122 @@
+tagline: Stage 14. A shell: a line-editing terminal, pipes, redirection, a working directory, and a handful of real programs. The OS is now usable.
+sheet: osdev
+sources: *Operating Systems: Three Easy Pieces* (interlude: process API, the pipes chapter in xv6); xv6 book chapter 1 (the shell); Kernighan and Pike, *The Unix Programming Environment*; POSIX shell command language
+:: simple
+> **Goal:** type commands at a prompt and watch programs run, connect them with `|`, and redirect their output into files, on your own kernel.
+
+```code
+0xday:/# ls
+0xday:/# echo hello > a.txt
+0xday:/# cat a.txt | grep hello | wc
+0xday:/# mkdir work
+0xday:/# cd work
+```
+
+### The pieces
+- **Console input.** The kernel reads the keyboard and the serial port, echoes characters, handles Backspace, and returns one finished line at a time. Ctrl-D ends input.
+- **Pipes.** `a | b` connects a's stdout to b's stdin through a kernel buffer.
+- **A working directory** per process, so relative paths work.
+- **A shell program** (`user/sh.c`): reads a line, splits it, runs it.
+- **Tools**: `ls cat echo mkdir rm wc grep hello`, each a small C program in `/bin`.
+
+### How a shell works
+It is an ordinary user program. For a normal command it does what the kernel does for any program:
+1. Read a line.
+2. Split into words. The first is the program, the rest are arguments.
+3. Start it with `spawn("/bin/<name>", args)`.
+4. `wait` for it to exit.
+5. Print the prompt again.
+A few commands (`cd`, `exit`, `pwd`) are **builtins**, because they must change the shell's own state; a separate process cannot change its parent's directory.
+
+### Do it
+Copy stage 13 and add `console.c`, pipes in `file.c`, the new syscalls, and the programs (mid tier or `os-src/s14-shell`).
+```code
+make run-nox
+```
+You get the prompt right in your terminal over the serial port. The same shell works in the QEMU window with the keyboard (`make run`). Type `help`, `halt` powers the machine off, Ctrl-A then X quits QEMU from the terminal.
+
+Checkpoint: if the first command hangs, the console is probably waiting on the wrong input source: check `kb_getc` and `serial_getc` both feed `console_read`.
+:: mid
+### Console input
+`console_read(buf, n)` is a tiny **line discipline**: it collects characters into a line buffer, echoing as it goes. Backspace (`0x08` or `0x7F`) removes the last character and prints `\b \b`, which moves back, overwrites with a space and moves back again. Enter ends the line; the whole line is returned, including the `\n`. If the caller asked for fewer bytes, the rest stays buffered for the next read. Ctrl-D on an empty line returns 0, which every Unix program treats as end of file. While waiting for a key the task sleeps 10 ms at a time, so the CPU can run other tasks.
+
+### Pipes
+```code
+struct pipe { u8 buf[1024]; u32 head, tail, count; int readers, writers; };
+```
+A pipe is a circular buffer plus a count of open **read ends** and **write ends**. Two `struct file`s point at it: one readable, one writable.
+- **Read**: if there is data, take it. If empty and no writers remain, return 0 (end of file). Otherwise sleep and retry.
+- **Write**: if full, sleep and retry. If no readers remain, fail.
+Why the counts matter: `cat motd.txt | wc` only terminates because `cat` exiting closes the last write end, so `wc`'s read finally returns 0. **If the shell keeps its own copy of the write end open, `wc` waits forever.** That is the classic pipe bug, and the reason `sh` closes every descriptor it opened as soon as the children have been spawned.
+
+### Redirection
+`cmd > file` opens the file (`O_CREAT | O_WRONLY | O_TRUNC`, or `O_APPEND` for `>>`) and passes the descriptor as the child's stdout. `cmd < file` passes a file as stdin. The program does not know. That is the entire point of descriptors.
+
+### The shell's parser
+`parse` walks the line once, splitting on spaces. The tokens `|`, `<`, `>`, `>>` are operators; everything else is a word. The result is an array of **stages** (one per `|`), each with its argument list and optional input or output file. No quoting, no variables, no globbing: a few dozen lines that do the useful 90 percent.
+
+### Running a pipeline
+For each stage: create a pipe to the next stage if any, open redirections, resolve the program (`/bin/<name>` unless it contains a `/`), `spawn`. Afterwards close all descriptors the shell opened, then `wait` for each child; the exit status of the last one is the status of the pipeline.
+
+### The working directory
+Each process has a `cwd` string (inherited by children). Every path syscall goes through `get_path`: absolute paths are used as given; relative ones are prefixed with the cwd; then the filesystem normalises `.` and `..`. `chdir` checks it is a directory, and stores the normalised path. Notice the kernel keeps the cwd, not the shell, because the **kernel** must resolve paths for every process.
+
+### The programs
+| Program | What it does |
+| --- | --- |
+| `ls [dir]` | list a directory with sizes (default: the current one) |
+| `cat files...` | print files |
+| `echo args...` | print arguments |
+| `mkdir`, `rm` | create directories, remove files and empty directories |
+| `wc [file]` | lines, words, bytes of a file or standard input |
+| `grep pattern [file]` | print lines containing a substring |
+| `hello` | print pid and arguments |
+All use only `ulib.h`: no libc, no printf, no malloc yet.
+:: complex
+### What fork gives a real shell
+Unix shells call `fork`, and the child sets up its own descriptors, then `exec`s. This kernel's `spawn` takes the two descriptors as arguments, so the shell never has a window of "child that shares my terminal but runs my code". You can see the trade-off: `spawn` cannot do `2>&1` or a `setsid`, but also cannot have fork-then-forget-to-close bugs. The exercises add `fork` and `exec` and rebuild the shell on them.
+
+### Signals, jobs, and the terminal
+Missing on purpose: **signals** (Ctrl-C kills the foreground job), **job control** (`&`, `fg`, `bg`), a **tty** abstraction with process groups, and terminal modes (raw versus cooked). They are a large part of what makes a Unix terminal feel right. Ctrl-C needs three pieces: the line discipline noticing byte `0x03`, a notion of the foreground process, and a way to deliver an asynchronous event to it.
+
+### Security of a shell
+- **Command injection** is a shell-level bug class: building a command line from untrusted text. Here a program name containing `|` is just a word, but you would have it again the day you add `$(...)` or `;`.
+- **PATH and cwd lookups.** The shell only searches `/bin`. Searching `.` is how an attacker plants a program named `ls`.
+- **Argument limits.** `spawn` copies 8 arguments of 63 bytes. Increasing limits without checking the user stack size causes stack overflows during process setup, the old `execve` bug class.
+- **Descriptor leaks.** A child inherits exactly fds 0, 1, 2. Passing every open descriptor to every child leaks access, one of the oldest privilege bugs in Unix systems (`O_CLOEXEC` exists for it).
+
+### What this OS can now do
+Boot, manage memory, run isolated processes, read and write a filesystem, run a shell with pipes and redirection. That is a complete, if small, Unix-like system. Everything after this is optional depth: drivers, networking, 64-bit, multicore, hardening.
+
+### Exercises
+1. **A text editor.** A line editor in the style of `ed`, or a simple full-screen editor using VGA cursor control. Write files, then `cat` them.
+2. **Quoting.** Add `"..."` and `'...'` to the parser so arguments can contain spaces.
+3. **Environment and PATH.** Pass an environment on the new stack; add `PATH` and a search through it.
+4. **`ps`, `kill`, `uptime`, `free`.** Export kernel state through new syscalls or through `/proc`-style files.
+5. **Background jobs.** `cmd &` runs without waiting. Collect finished children.
+6. **Signals.** Deliver a kill signal; make Ctrl-C stop the foreground process.
+7. **cp, mv, head, tail, sort, cut, tr.** A real toolbox. Then write a script runner so `sh file` executes commands from a file.
+8. **Wait queues.** Replace the `task_sleep(1)` loops in console and pipe reads with real blocking and wakeups.
+9. **Fork and exec.** Implement both and rebuild `sh` on them with `dup2`.
+:: ref
+### shell syntax (this shell)
+cmd arg ... | cmd | cmd | pipe stdout to stdin (put spaces around |)
+cmd > file | stdout to a file, truncate
+cmd >> file | stdout appended to a file
+cmd < file | stdin from a file
+cd [dir] / pwd / exit / halt / help | builtins
+### programs in /bin
+ls [dir] | list a directory
+cat file... | print files
+echo args... | print arguments
+mkdir dir / rm file | create / remove
+wc [file] | lines words bytes
+grep pattern [file] | lines containing a substring
+### pipes and terminals
+pipe(fds) | fds[0] read end, fds[1] write end
+EOF | all write ends closed and buffer empty: read returns 0
+close extra copies | the reader never sees EOF while any write end is open
+Ctrl-D | end of input on an empty line
+Ctrl-A X | quit QEMU in -serial mon:stdio mode
+### this os: more syscalls
+14 pipe(fds)  15 chdir(path)  16 getcwd(buf, n)  17 poweroff()
