@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1: toolchain and boot sector :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 1: toolchain and boot sector: gcc, nasm, ld, QEMU, gdb. Boot a 512-byte sector through the BIOS in real mode.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os1-toolchain</p>
+<h1>~/osdev/os1-toolchain</h1>
+<p>Stage 1. Install the toolchain, learn QEMU and gdb, and boot a 512-byte program the BIOS loads for you. Your first code runs on bare hardware.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os1-toolchain">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> build a 512-byte boot sector, run it in QEMU, and see your own message on screen with no operating system underneath.</p>
+<h4>Tools</h4>
+<ul><li><strong>gcc</strong> compiles C. <strong>nasm</strong> assembles x86 assembly. <strong>ld</strong> links object files using a script you control.</li><li><strong>QEMU</strong> pretends to be a PC. You will run your kernel in it hundreds of times.</li><li><strong>gdb</strong> can attach to QEMU and step through your kernel, even from the first instruction.</li></ul>
+<pre class="ex ex--code"><code>sudo apt install build-essential nasm qemu-system-x86 gdb
+nasm -v &amp;&amp; qemu-system-i386 --version &amp;&amp; gcc --version | head -1</code></pre>
+<p>On Windows use WSL2. On macOS see the mid tier.</p>
+<h4>What happens at power on</h4>
+<ol><li>The CPU starts in <strong>16-bit real mode</strong> at a fixed address that maps to the firmware (BIOS).</li><li>The BIOS tests hardware, then looks for a bootable disk.</li><li>It reads the <strong>first 512 bytes</strong> (sector 0) of that disk to memory address <code>0x7C00</code>.</li><li>If bytes 510 and 511 are <code>0x55 0xAA</code>, it jumps to <code>0x7C00</code>. Otherwise it says there is no bootable device.</li></ol>
+<p>That is all a boot sector is: 512 bytes, the last two being a signature. Your code is whatever fits in the other 510.</p>
+<h4>Do it</h4>
+<p>Make a folder, then type <code>boot.asm</code> from the mid tier. Build and run:</p>
+<pre class="ex ex--code"><code>nasm -f bin boot.asm -o boot.bin
+qemu-system-i386 -drive format=raw,file=boot.bin</code></pre>
+<p>After the BIOS banner you should see <code>0xday os: stage 1 boot sector alive</code>. Close the window to quit.</p>
+<p>Checkpoint: <code>ls -l boot.bin</code> says exactly 512 bytes. If it does not, the padding line is wrong.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The code</h4>
+<pre class="ex ex--code"><code>[bits 16]
+[org 0x7C00]
+
+start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov sp, 0x7C00
+    sti
+
+    mov si, msg
+    call puts
+
+hang:
+    hlt
+    jmp hang
+
+puts:
+    lodsb
+    test al, al
+    jz .done
+    mov ah, 0x0E
+    mov bx, 0x0007
+    int 0x10
+    jmp puts
+.done:
+    ret
+
+msg: db &quot;0xday os: stage 1 boot sector alive&quot;, 13, 10, 0
+
+times 510 - ($ - $$) db 0
+dw 0xAA55</code></pre>
+<p>The commented version is <a href="https://github.com/nrodrigue2004/0xday/blob/main/os-src/s1-boot-sector/boot.asm">os-src/s1-boot-sector/boot.asm</a>.</p>
+<h4>Line by line</h4>
+<ul><li><code>[bits 16]</code> tells nasm to emit 16-bit instructions. The CPU is in real mode.</li><li><code>[org 0x7C00]</code> tells nasm the code will sit at <code>0x7C00</code>, so labels like <code>msg</code> get correct addresses.</li><li><strong>Segments.</strong> Real mode addresses are <code>segment * 16 + offset</code>. The BIOS leaves segment registers in an unknown state, so we zero them. Some BIOSes jump to <code>0x07C0:0000</code> instead of <code>0x0000:7C00</code>, which is the same physical address; zeroing <code>ds</code> makes our <code>org</code> math work either way.</li><li><strong>Stack.</strong> <code>sp = 0x7C00</code> puts the stack just below our own code. It grows down, away from us. Nothing else is using that area yet.</li><li><code>cli</code> and <code>sti</code> stop interrupts while we change <code>ss</code> and <code>sp</code>. Loading <code>ss</code> already delays interrupts by one instruction, but doing it explicitly is the safe habit.</li><li>**<code>int 0x10</code>, <code>ah = 0x0E</code>** is the BIOS "teletype output" call: print the character in <code>al</code>, advance the cursor. This is the only output you get for free, and only in real mode. The BIOS goes away once we leave real mode.</li><li><code>lodsb</code> loads <code>[ds:si]</code> into <code>al</code> and increments <code>si</code>. We loop until a zero byte.</li><li><code>hlt</code> stops the CPU until an interrupt arrives, then the loop halts again. Better than spinning at 100 percent.</li><li><strong>Padding.</strong> <code>times 510 - ($ - $$) db 0</code> fills up to byte 510. <code>$</code> is the current address and <code>$$</code> is the section start. Then the 2-byte signature <code>0xAA55</code> (written little-endian, so it lands on disk as <code>55 AA</code>).</li></ul>
+<h4>The Makefile</h4>
+<pre class="ex ex--code"><code>all: boot.bin
+boot.bin: boot.asm
+	nasm -f bin $&lt; -o $@
+run: boot.bin
+	qemu-system-i386 -drive format=raw,file=boot.bin
+debug: boot.bin
+	qemu-system-i386 -drive format=raw,file=boot.bin -S -s</code></pre>
+<p><code>-S</code> freezes the CPU at the first instruction. <code>-s</code> opens a gdb server on port 1234. Makefile recipe lines start with a tab, not spaces.</p>
+<h4>Looking at the bytes</h4>
+<pre class="ex ex--code"><code>xxd boot.bin | head -3
+xxd boot.bin | tail -2
+ndisasm -b 16 -o 0x7C00 boot.bin | head -20</code></pre>
+<p><code>ndisasm</code> ships with nasm. The tail should end in <code>55aa</code>. The disassembly is your program turned back into instructions. Compare it with what you wrote.</p>
+<h4>macOS</h4>
+<pre class="ex ex--code"><code>brew install nasm qemu i686-elf-gcc i686-elf-binutils</code></pre>
+<p>The brew formulas are cross compilers: use <code>i686-elf-gcc</code> and <code>i686-elf-ld</code> where the later Makefiles say <code>gcc -m32</code> and <code>ld -m elf_i386</code>. Check the formula names with <code>brew search i686-elf</code> if they have changed.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Debugging from the first instruction</h4>
+<p>Two terminals:</p>
+<pre class="ex ex--code"><code>make debug
+gdb -ex &quot;set architecture i8086&quot; -ex &quot;target remote :1234&quot; -ex &quot;break *0x7c00&quot; -ex continue</code></pre>
+<p>Real mode in gdb is rough: it tracks <code>ip</code> and does not apply the segment base well. When it confuses you, use the QEMU monitor instead (Ctrl+Alt+2 in the window, or run with <code>-monitor stdio</code>):</p>
+<pre class="ex ex--code"><code>info registers
+xp /16i 0x7c00
+xp /8bx 0x7c00</code></pre>
+<p><code>xp</code> reads physical memory, so there is no segment math to get wrong.</p>
+<h4>The flags that save weeks later</h4>
+<pre class="ex ex--code"><code>qemu-system-i386 ... -d int,cpu_reset -no-reboot -D qemu.log</code></pre>
+<ul><li><code>-d int</code> logs every interrupt and exception, with registers.</li><li><code>-d cpu_reset</code> logs resets.</li><li><code>-no-reboot</code> stops QEMU rebooting on a <strong>triple fault</strong>, so instead of a silent loop you get a frozen machine and a log showing the fault that started it.</li></ul>
+<p>Learn this now. In stages 4 to 7 almost every bug looks like "the screen flickered and rebooted".</p>
+<h4>What the BIOS really does</h4>
+<p>The CPU resets with <code>cs:ip</code> pointing at <code>0xFFFF0</code>, 16 bytes below the 1 MiB mark, which is mapped to the BIOS ROM. That address holds a jump into the BIOS proper. After POST it runs interrupt <code>0x19</code>, which loads the boot sector, and it passes the boot drive number in <code>dl</code>. A real bootloader saves <code>dl</code>, because it needs it to read more from the same disk. We ignore it, because a program that only prints does not read anything.</p>
+<p>BIOS services (<code>int 0x10</code> video, <code>int 0x13</code> disk, <code>int 0x15</code> memory map) are real-mode only. This is why bootloaders do everything they need from the BIOS first, then switch to protected mode and never call it again.</p>
+<h4>BIOS versus UEFI</h4>
+<p>Modern PCs boot with <strong>UEFI</strong>, not BIOS. UEFI loads a PE executable (an <code>.efi</code> file) from a FAT partition, starts it already in 32 or 64-bit mode, and gives it a table of services including a framebuffer. There is no 512-byte sector and no real mode. QEMU's default firmware is a BIOS (SeaBIOS), and so is this course until stage 18, which covers UEFI properly. The Multiboot approach in stage 2 sidesteps both.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Hex.</strong> Print a byte as two hex digits with a routine called <code>print_hex</code>. You need it for everything that follows. (Number systems are in <a href="../basics.html">~/basics</a>.)</li><li><strong>Register dump.</strong> Print <code>ax</code>, <code>bx</code>, <code>cx</code>, <code>dx</code> at boot. Which values are the same every run? Which depend on the BIOS?</li><li><strong>Keyboard.</strong> Wait for a key with <code>int 0x16</code> and echo it. Then loop forever.</li><li><strong>Read a sector.</strong> Use <code>int 0x13</code> (<code>ah = 0x02</code>) to read sector 2 from the boot drive into <code>0x7E00</code> and print what is in it. Make a two-sector disk image with <code>cat boot.bin second.bin &gt; disk.img</code>. This is the first half of a bootloader.</li><li><strong>Break it on purpose.</strong> Remove the <code>0xAA55</code>. Predict what QEMU says, then run it. Change <code>org</code> to <code>0x7000</code> and predict what breaks.</li><li><strong>Triple fault.</strong> Execute <code>lidt</code> with a null table, then <code>int 3</code>. Run with <code>-d int -no-reboot</code> and read the log.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>qemu</h3><dl class="man"><dt><code>qemu-system-i386 -kernel k.elf</code></dt><dd>boot a Multiboot ELF directly, no disk needed</dd><dt><code>qemu-system-i386 -drive format=raw,file=d.img</code></dt><dd>boot a raw disk image through the BIOS</dd><dt><code>-serial stdio</code></dt><dd>connect the guest serial port (COM1) to this terminal</dd><dt><code>-display none</code></dt><dd>no window (use with -serial stdio for SSH or CI)</dd><dt><code>-S -s</code></dt><dd>freeze at the first instruction, gdb server on :1234</dd><dt><code>-d int,cpu_reset -no-reboot -D qemu.log</code></dt><dd>log faults and stop rebooting on a triple fault</dd><dt><code>-monitor stdio</code></dt><dd>QEMU monitor on this terminal (info registers, xp, quit)</dd><dt><code>Ctrl+Alt+2 / Ctrl+Alt+1</code></dt><dd>monitor / guest view in the window</dd><dt><code>-m 128M</code></dt><dd>guest RAM size</dd></dl><h3>qemu monitor</h3><dl class="man"><dt><code>info registers</code></dt><dd>CPU registers</dd><dt><code>xp /16bx 0xb8000</code></dt><dd>dump 16 bytes of physical memory in hex</dd><dt><code>xp /8i 0x7c00</code></dt><dd>disassemble 8 instructions at a physical address</dd><dt><code>info mem / info tlb</code></dt><dd>show mapped virtual memory and the TLB (once paging is on)</dd><dt><code>info lapic / info pic</code></dt><dd>interrupt controller state</dd></dl><h3>nasm and binutils</h3><dl class="man"><dt><code>nasm -f bin x.asm -o x.bin</code></dt><dd>flat binary (boot sector)</dd><dt><code>nasm -f elf32 x.asm -o x.o</code></dt><dd>32-bit ELF object to link with C</dd><dt><code>ndisasm -b 16 -o 0x7C00 boot.bin</code></dt><dd>disassemble raw 16-bit code</dd><dt><code>ld -m elf_i386 -T linker.ld -o k.elf a.o b.o</code></dt><dd>link with your own script</dd><dt><code>objdump -d -M intel k.elf</code></dt><dd>disassemble with Intel syntax</dd><dt><code>readelf -h k.elf / readelf -S k.elf</code></dt><dd>ELF header / sections and their addresses</dd><dt><code>nm k.elf | sort</code></dt><dd>symbol addresses (find where kmain landed)</dd><dt><code>xxd boot.bin</code></dt><dd>hex dump a binary</dd></dl><h3>real mode</h3><dl class="man"><dt><code>physical = segment * 16 + offset</code></dt><dd>how real mode forms addresses (up to about 1 MiB)</dd><dt><code>0x7C00</code></dt><dd>where the BIOS loads the boot sector</dd><dt><code>0xAA55</code></dt><dd>boot signature in the last 2 bytes of the sector</dd><dt><code>int 0x10 ah=0x0E</code></dt><dd>BIOS teletype print</dd><dt><code>int 0x13 ah=0x02</code></dt><dd>BIOS read sectors (CHS)</dd><dt><code>int 0x16 ah=0x00</code></dt><dd>BIOS wait for a key</dd><dt><code>int 0x15 eax=0xE820</code></dt><dd>BIOS memory map</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://wiki.osdev.org/Boot_Sequence">OSDev Wiki: Boot Sequence</a>, <a href="https://wiki.osdev.org/Real_Mode">OSDev Wiki: Real Mode</a>, Intel SDM vol. 3, chapter 9 (processor initialization)</p></section><nav class="pager"><a href="os0-roadmap.html">&lt; 0: roadmap</a><a href="os2-kernel-entry.html">2: boot to C &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

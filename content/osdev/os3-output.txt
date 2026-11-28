@@ -1,0 +1,170 @@
+tagline: Stage 3. Build a real console: VGA text driver with scrolling and cursor, a serial port driver, a printf-style printk and a panic screen. After this you can debug.
+sheet: osdev
+sources: [OSDev Wiki: Printing To Screen](https://wiki.osdev.org/Printing_To_Screen), [OSDev Wiki: Serial Ports](https://wiki.osdev.org/Serial_Ports), [OSDev Wiki: Inline Assembly](https://wiki.osdev.org/Inline_Assembly), 16550 UART datasheet
+:: simple
+> **Goal:** `printk("x = %d, p = %p\n", x, p)` works, output appears on the screen **and** in your host terminal, and a `panic()` shows a red screen.
+
+### Why this stage comes first
+Until now you can write a fixed string. From stage 4 on you need to see the values of registers, addresses and counters, constantly. A kernel you cannot print from is a kernel you cannot debug. So this stage is the debugging foundation for everything after it.
+
+### The pieces
+- **VGA driver** (`vga.c`): cursor position, colors, newline, backspace, tab, scrolling, and the hardware cursor.
+- **Serial driver** (`serial.c`): talks to the COM1 serial port. QEMU can connect it to your terminal, so kernel output lands in the shell where you ran `make`. This is the logging channel you keep forever, because it still works when the screen is broken and can be piped to a file.
+- **`printk`** (`printk.c`): a small `printf` that supports `%c %s %d %u %x %p %%` and widths like `%08x`.
+- **`string.c`**: `memcpy`, `memset`, `memmove`, `memcmp`, `strlen`. The compiler is allowed to emit calls to these even in freestanding mode, so they must exist.
+- **`panic`**: stop everything and print why.
+
+### Do it
+Copy `boot.asm` and `linker.ld` from stage 2, write the new files from the mid tier, then:
+```code
+make run-nox
+```
+With `-display none -serial stdio` the output appears right in your terminal. Plain `make run` shows both the window and the serial text. Quit with Ctrl+A then X (when QEMU is on a muxed stdio) or Ctrl+C.
+
+You should see the banner, a line with the multiboot pointer, the printk test (`-42 42 beef 0000c0de k ok %`), and 30 numbered lines proving that scrolling works.
+:: mid
+### Port I/O
+x86 has a second address space with 65536 ports, reached by the `in` and `out` instructions. C has no syntax for them, so we use inline assembly:
+```code
+static inline void outb(u16 port, u8 val)
+{
+    __asm__ volatile ("outb %0, %1" : : "a"(val), "Nd"(port));
+}
+static inline u8 inb(u16 port)
+{
+    u8 v;
+    __asm__ volatile ("inb %1, %0" : "=a"(v) : "Nd"(port));
+    return v;
+}
+```
+The constraints say: put `val` in `al` (`"a"`), put `port` in `dx` or an 8-bit immediate (`"Nd"`). `volatile` keeps the compiler from reordering or deleting the instruction. This header, `io.h`, is used by every driver from now on.
+
+### VGA text driver
+```code
+static volatile u16 *const buf = (volatile u16 *)0xB8000;
+static int cx, cy;
+static u8 attr = (VGA_BLACK << 4) | VGA_GREY;
+
+void vga_putc(char c)
+{
+    if (c == '\n')      { cx = 0; cy++; }
+    else if (c == '\r') { cx = 0; }
+    else if (c == '\b') { if (cx) { cx--; buf[cy * W + cx] = (u16)((attr << 8) | ' '); } }
+    else if (c == '\t') { cx = (cx + 8) & ~7; }
+    else                { buf[cy * W + cx] = (u16)((attr << 8) | (u8)c); cx++; }
+    if (cx >= W) { cx = 0; cy++; }
+    if (cy >= H) scroll();
+    cursor_update();
+}
+```
+- A cell is `(attribute << 8) | character`. The attribute is `(background << 4) | foreground`: 16 colors, and the top bit of the background can mean blink depending on the mode.
+- **Scrolling** copies rows 1 to 24 up one row and clears the last row.
+- **The hardware cursor** is not part of video memory. It lives in the CRT controller, reached through index port `0x3D4` and data port `0x3D5`: write register number 14 (high byte) or 15 (low byte), then the byte of the position.
+- Tab uses `(cx + 8) & ~7`, rounding up to the next multiple of 8 with a bit mask. Worth checking by hand for `cx = 0, 7, 8`.
+
+### Serial (16550 UART) on COM1, port base `0x3F8`
+```code
+void serial_init(void)
+{
+    outb(COM1 + 1, 0x00);   // no interrupts
+    outb(COM1 + 3, 0x80);   // DLAB on: expose the divisor
+    outb(COM1 + 0, 0x03);   // divisor 3 -> 115200 / 3 = 38400 baud
+    outb(COM1 + 1, 0x00);
+    outb(COM1 + 3, 0x03);   // 8 data bits, no parity, 1 stop
+    outb(COM1 + 2, 0xC7);   // enable and clear FIFOs
+    outb(COM1 + 4, 0x0B);   // DTR, RTS, OUT2
+}
+void serial_putc(char c)
+{
+    while (!(inb(COM1 + 5) & 0x20)) { }
+    outb(COM1, (u8)c);
+}
+```
+The **line status register** (offset 5) bit 5 says the transmit buffer is empty. We spin until it is, then write the byte. That is polling. In stage 5 you will move to interrupts. In QEMU the baud rate is cosmetic; on real hardware it must match. Serial terminals expect CR+LF, so `console_putc` sends `\r` before `\n`.
+
+### printk
+`printk` uses `<stdarg.h>`, a header that comes from the compiler rather than the C library, so it works in freestanding mode.
+```code
+void printk(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    for (; *fmt; fmt++) {
+        if (*fmt != '%') { console_putc(*fmt); continue; }
+        fmt++;
+        /* optional 0 flag, optional width */
+        switch (*fmt) {
+        case 'c': ...  case 's': ...  case 'd': ...
+        case 'u': ...  case 'x': ...  case 'p': ...  case '%': ...
+        }
+    }
+    va_end(ap);
+}
+```
+Number printing (`put_num`) converts by repeated division into a small buffer, digits in reverse, then prints them backwards with padding. Write it yourself before looking at the repo version: it is the classic kernel warm-up. Full source: [os-src/s3-output](https://github.com/nrodrigue2004/0xday/tree/main/os-src/s3-output).
+
+One subtle bug to avoid: negating the most negative `int` is undefined behavior in C. The reference code computes `0u - (u32)v` instead.
+
+### panic
+```code
+void panic(const char *msg)
+{
+    __asm__ volatile ("cli");
+    vga_color(VGA_WHITE, VGA_RED);
+    printk("\n*** KERNEL PANIC: %s\n", msg);
+    for (;;) __asm__ volatile ("hlt");
+}
+```
+Interrupts off, message, halt. Later stages extend it with a register dump and a stack trace.
+
+### Makefile targets
+```code
+run      qemu-system-i386 -kernel kernel.elf -serial stdio
+run-nox  qemu-system-i386 -kernel kernel.elf -display none -serial stdio
+debug    qemu-system-i386 -kernel kernel.elf -serial stdio -S -s
+```
+Add `-serial file:serial.log` to capture output for tests. The reference repo was tested this way: boot, read the log, compare.
+:: complex
+### Why the compiler needs memcpy
+Assigning a big struct or initialising a large array can compile to a call to `memcpy` or `memset`, even with `-ffreestanding`. If you do not provide them you get a baffling link error that points at code that never mentions them. Look at the generated assembly to see it: `gcc -m32 -S -O2 -ffreestanding file.c`. `string.c` implements them byte-by-byte on purpose. Optimise with `rep movsd` later, once it is measured to matter.
+
+### Things the console does not handle yet
+- Escape sequences and a real cursor-control protocol.
+- Locking. The moment two things can print at once (interrupt handlers, multiple CPUs), output interleaves. Stage 9 and stage 19 revisit this.
+- `%lld`, `%f`, `%5s` and `%-5s`. Add them when you need them, not before.
+- A scrollback buffer. VGA scrolling discards lines. Serial output is your scrollback.
+
+### A log level design
+Add `KERN_INFO`, `KERN_WARN`, `KERN_ERR` prefixes and a `printk` that colors by level. Keep a ring buffer of the last 16 KiB of log text in memory: it survives a panic and you can print it from the panic handler or read it from gdb with `x/s`.
+
+### Security angle
+The reference `printk` takes a format string from kernel code only. If you ever pass attacker-controlled text as the **format**, you get the format-string bug class (`%x` leaks stack, `%n` writes memory). Nothing here implements `%n`, on purpose. See the format-strings chapter in [~/rev](../rev.html). The habit for kernel code: `printk("%s", user_text)`, never `printk(user_text)`.
+
+### Exercises
+1. **Right-aligned widths.** Support `%5d`, `%-5d` and `%5s`. Write tests that compare your output with the host `printf`.
+2. **Hexdump.** Write `hexdump(void *p, size_t n)` printing 16 bytes per line with an ASCII column, like `xxd`. Use it on the first 64 bytes of the Multiboot info struct.
+3. **Ring buffer log.** Make `console_putc` also append to a 16 KiB ring buffer. In gdb, `x/s ring` shows history after a crash.
+4. **Colors by level.** Implement `KERN_ERR` in red and `KERN_WARN` in yellow without adding color escape codes to the serial output.
+5. **Serial input.** Poll COM1 (`inb(COM1 + 5) & 1`) and echo typed characters. You now have a simple input device with zero interrupt code, which is how you will test things until stage 5.
+6. **Time the serial wait.** Count how many times the busy loop spins per character at 38400 baud on QEMU. Why does it spin so little on QEMU and so much on hardware?
+7. **Kernel test harness.** Write `assert(cond)` that calls `panic` with the file and line. Use `__FILE__` and `__LINE__`.
+:: ref
+### i/o ports
+0xB8000 | VGA text buffer (memory, not a port): 80x25 cells of (attr<<8)|char
+0x3D4 / 0x3D5 | CRT controller index / data (reg 14 cursor high, 15 cursor low)
+0x3F8 (COM1) | serial data (and divisor low when DLAB set)
+COM1+1 | interrupt enable (divisor high when DLAB set)
+COM1+2 | FIFO control
+COM1+3 | line control (bit 7 = DLAB)
+COM1+4 | modem control
+COM1+5 | line status (bit 0 data ready, bit 5 transmit empty)
+### vga colors
+0 black | 1 blue | 2 green | 3 cyan
+4 red | 5 magenta | 6 brown | 7 light grey
+8 dark grey | 9 light blue | 10 light green | 11 light cyan
+12 light red | 13 light magenta | 14 yellow | 15 white
+### kernel c patterns
+volatile | hardware access: stop the compiler caching or deleting reads and writes
+__asm__ volatile ("outb %0, %1" : : "a"(v), "Nd"(p)) | inline asm: outputs : inputs : clobbers
+va_list va_start va_arg va_end | variadic arguments, from the compiler's stdarg.h
+static inline | header-only helpers such as inb and outb

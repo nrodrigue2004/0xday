@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3: screen, serial, printk :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 3: screen, serial, printk: VGA text, port I/O, UART, a printf for the kernel, panic.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os3-output</p>
+<h1>~/osdev/os3-output</h1>
+<p>Stage 3. Build a real console: VGA text driver with scrolling and cursor, a serial port driver, a printf-style printk and a panic screen. After this you can debug.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os3-output">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> <code>printk(&quot;x = %d, p = %p\n&quot;, x, p)</code> works, output appears on the screen <strong>and</strong> in your host terminal, and a <code>panic()</code> shows a red screen.</p>
+<h4>Why this stage comes first</h4>
+<p>Until now you can write a fixed string. From stage 4 on you need to see the values of registers, addresses and counters, constantly. A kernel you cannot print from is a kernel you cannot debug. So this stage is the debugging foundation for everything after it.</p>
+<h4>The pieces</h4>
+<ul><li><strong>VGA driver</strong> (<code>vga.c</code>): cursor position, colors, newline, backspace, tab, scrolling, and the hardware cursor.</li><li><strong>Serial driver</strong> (<code>serial.c</code>): talks to the COM1 serial port. QEMU can connect it to your terminal, so kernel output lands in the shell where you ran <code>make</code>. This is the logging channel you keep forever, because it still works when the screen is broken and can be piped to a file.</li><li>**<code>printk</code>** (<code>printk.c</code>): a small <code>printf</code> that supports <code>%c %s %d %u %x %p %%</code> and widths like <code>%08x</code>.</li><li>**<code>string.c</code>**: <code>memcpy</code>, <code>memset</code>, <code>memmove</code>, <code>memcmp</code>, <code>strlen</code>. The compiler is allowed to emit calls to these even in freestanding mode, so they must exist.</li><li>**<code>panic</code>**: stop everything and print why.</li></ul>
+<h4>Do it</h4>
+<p>Copy <code>boot.asm</code> and <code>linker.ld</code> from stage 2, write the new files from the mid tier, then:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>With <code>-display none -serial stdio</code> the output appears right in your terminal. Plain <code>make run</code> shows both the window and the serial text. Quit with Ctrl+A then X (when QEMU is on a muxed stdio) or Ctrl+C.</p>
+<p>You should see the banner, a line with the multiboot pointer, the printk test (<code>-42 42 beef 0000c0de k ok %</code>), and 30 numbered lines proving that scrolling works.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Port I/O</h4>
+<p>x86 has a second address space with 65536 ports, reached by the <code>in</code> and <code>out</code> instructions. C has no syntax for them, so we use inline assembly:</p>
+<pre class="ex ex--code"><code>static inline void outb(u16 port, u8 val)
+{
+    __asm__ volatile (&quot;outb %0, %1&quot; : : &quot;a&quot;(val), &quot;Nd&quot;(port));
+}
+static inline u8 inb(u16 port)
+{
+    u8 v;
+    __asm__ volatile (&quot;inb %1, %0&quot; : &quot;=a&quot;(v) : &quot;Nd&quot;(port));
+    return v;
+}</code></pre>
+<p>The constraints say: put <code>val</code> in <code>al</code> (<code>&quot;a&quot;</code>), put <code>port</code> in <code>dx</code> or an 8-bit immediate (<code>&quot;Nd&quot;</code>). <code>volatile</code> keeps the compiler from reordering or deleting the instruction. This header, <code>io.h</code>, is used by every driver from now on.</p>
+<h4>VGA text driver</h4>
+<pre class="ex ex--code"><code>static volatile u16 *const buf = (volatile u16 *)0xB8000;
+static int cx, cy;
+static u8 attr = (VGA_BLACK &lt;&lt; 4) | VGA_GREY;
+
+void vga_putc(char c)
+{
+    if (c == &#x27;\n&#x27;)      { cx = 0; cy++; }
+    else if (c == &#x27;\r&#x27;) { cx = 0; }
+    else if (c == &#x27;\b&#x27;) { if (cx) { cx--; buf[cy * W + cx] = (u16)((attr &lt;&lt; 8) | &#x27; &#x27;); } }
+    else if (c == &#x27;\t&#x27;) { cx = (cx + 8) &amp; ~7; }
+    else                { buf[cy * W + cx] = (u16)((attr &lt;&lt; 8) | (u8)c); cx++; }
+    if (cx &gt;= W) { cx = 0; cy++; }
+    if (cy &gt;= H) scroll();
+    cursor_update();
+}</code></pre>
+<ul><li>A cell is <code>(attribute &lt;&lt; 8) | character</code>. The attribute is <code>(background &lt;&lt; 4) | foreground</code>: 16 colors, and the top bit of the background can mean blink depending on the mode.</li><li><strong>Scrolling</strong> copies rows 1 to 24 up one row and clears the last row.</li><li><strong>The hardware cursor</strong> is not part of video memory. It lives in the CRT controller, reached through index port <code>0x3D4</code> and data port <code>0x3D5</code>: write register number 14 (high byte) or 15 (low byte), then the byte of the position.</li><li>Tab uses <code>(cx + 8) &amp; ~7</code>, rounding up to the next multiple of 8 with a bit mask. Worth checking by hand for <code>cx = 0, 7, 8</code>.</li></ul>
+<h4>Serial (16550 UART) on COM1, port base <code>0x3F8</code></h4>
+<pre class="ex ex--code"><code>void serial_init(void)
+{
+    outb(COM1 + 1, 0x00);   // no interrupts
+    outb(COM1 + 3, 0x80);   // DLAB on: expose the divisor
+    outb(COM1 + 0, 0x03);   // divisor 3 -&gt; 115200 / 3 = 38400 baud
+    outb(COM1 + 1, 0x00);
+    outb(COM1 + 3, 0x03);   // 8 data bits, no parity, 1 stop
+    outb(COM1 + 2, 0xC7);   // enable and clear FIFOs
+    outb(COM1 + 4, 0x0B);   // DTR, RTS, OUT2
+}
+void serial_putc(char c)
+{
+    while (!(inb(COM1 + 5) &amp; 0x20)) { }
+    outb(COM1, (u8)c);
+}</code></pre>
+<p>The <strong>line status register</strong> (offset 5) bit 5 says the transmit buffer is empty. We spin until it is, then write the byte. That is polling. In stage 5 you will move to interrupts. In QEMU the baud rate is cosmetic; on real hardware it must match. Serial terminals expect CR+LF, so <code>console_putc</code> sends <code>\r</code> before <code>\n</code>.</p>
+<h4>printk</h4>
+<p><code>printk</code> uses <code>&lt;stdarg.h&gt;</code>, a header that comes from the compiler rather than the C library, so it works in freestanding mode.</p>
+<pre class="ex ex--code"><code>void printk(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    for (; *fmt; fmt++) {
+        if (*fmt != &#x27;%&#x27;) { console_putc(*fmt); continue; }
+        fmt++;
+        /* optional 0 flag, optional width */
+        switch (*fmt) {
+        case &#x27;c&#x27;: ...  case &#x27;s&#x27;: ...  case &#x27;d&#x27;: ...
+        case &#x27;u&#x27;: ...  case &#x27;x&#x27;: ...  case &#x27;p&#x27;: ...  case &#x27;%&#x27;: ...
+        }
+    }
+    va_end(ap);
+}</code></pre>
+<p>Number printing (<code>put_num</code>) converts by repeated division into a small buffer, digits in reverse, then prints them backwards with padding. Write it yourself before looking at the repo version: it is the classic kernel warm-up. Full source: <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src/s3-output">os-src/s3-output</a>.</p>
+<p>One subtle bug to avoid: negating the most negative <code>int</code> is undefined behavior in C. The reference code computes <code>0u - (u32)v</code> instead.</p>
+<h4>panic</h4>
+<pre class="ex ex--code"><code>void panic(const char *msg)
+{
+    __asm__ volatile (&quot;cli&quot;);
+    vga_color(VGA_WHITE, VGA_RED);
+    printk(&quot;\n*** KERNEL PANIC: %s\n&quot;, msg);
+    for (;;) __asm__ volatile (&quot;hlt&quot;);
+}</code></pre>
+<p>Interrupts off, message, halt. Later stages extend it with a register dump and a stack trace.</p>
+<h4>Makefile targets</h4>
+<pre class="ex ex--code"><code>run      qemu-system-i386 -kernel kernel.elf -serial stdio
+run-nox  qemu-system-i386 -kernel kernel.elf -display none -serial stdio
+debug    qemu-system-i386 -kernel kernel.elf -serial stdio -S -s</code></pre>
+<p>Add <code>-serial file:serial.log</code> to capture output for tests. The reference repo was tested this way: boot, read the log, compare.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Why the compiler needs memcpy</h4>
+<p>Assigning a big struct or initialising a large array can compile to a call to <code>memcpy</code> or <code>memset</code>, even with <code>-ffreestanding</code>. If you do not provide them you get a baffling link error that points at code that never mentions them. Look at the generated assembly to see it: <code>gcc -m32 -S -O2 -ffreestanding file.c</code>. <code>string.c</code> implements them byte-by-byte on purpose. Optimise with <code>rep movsd</code> later, once it is measured to matter.</p>
+<h4>Things the console does not handle yet</h4>
+<ul><li>Escape sequences and a real cursor-control protocol.</li><li>Locking. The moment two things can print at once (interrupt handlers, multiple CPUs), output interleaves. Stage 9 and stage 19 revisit this.</li><li><code>%lld</code>, <code>%f</code>, <code>%5s</code> and <code>%-5s</code>. Add them when you need them, not before.</li><li>A scrollback buffer. VGA scrolling discards lines. Serial output is your scrollback.</li></ul>
+<h4>A log level design</h4>
+<p>Add <code>KERN_INFO</code>, <code>KERN_WARN</code>, <code>KERN_ERR</code> prefixes and a <code>printk</code> that colors by level. Keep a ring buffer of the last 16 KiB of log text in memory: it survives a panic and you can print it from the panic handler or read it from gdb with <code>x/s</code>.</p>
+<h4>Security angle</h4>
+<p>The reference <code>printk</code> takes a format string from kernel code only. If you ever pass attacker-controlled text as the <strong>format</strong>, you get the format-string bug class (<code>%x</code> leaks stack, <code>%n</code> writes memory). Nothing here implements <code>%n</code>, on purpose. See the format-strings chapter in <a href="../rev.html">~/rev</a>. The habit for kernel code: <code>printk(&quot;%s&quot;, user_text)</code>, never <code>printk(user_text)</code>.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Right-aligned widths.</strong> Support <code>%5d</code>, <code>%-5d</code> and <code>%5s</code>. Write tests that compare your output with the host <code>printf</code>.</li><li><strong>Hexdump.</strong> Write <code>hexdump(void *p, size_t n)</code> printing 16 bytes per line with an ASCII column, like <code>xxd</code>. Use it on the first 64 bytes of the Multiboot info struct.</li><li><strong>Ring buffer log.</strong> Make <code>console_putc</code> also append to a 16 KiB ring buffer. In gdb, <code>x/s ring</code> shows history after a crash.</li><li><strong>Colors by level.</strong> Implement <code>KERN_ERR</code> in red and <code>KERN_WARN</code> in yellow without adding color escape codes to the serial output.</li><li><strong>Serial input.</strong> Poll COM1 (<code>inb(COM1 + 5) &amp; 1</code>) and echo typed characters. You now have a simple input device with zero interrupt code, which is how you will test things until stage 5.</li><li><strong>Time the serial wait.</strong> Count how many times the busy loop spins per character at 38400 baud on QEMU. Why does it spin so little on QEMU and so much on hardware?</li><li><strong>Kernel test harness.</strong> Write <code>assert(cond)</code> that calls <code>panic</code> with the file and line. Use <code>__FILE__</code> and <code>__LINE__</code>.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>i/o ports</h3><dl class="man"><dt><code>0xB8000</code></dt><dd>VGA text buffer (memory, not a port): 80x25 cells of (attr&lt;&lt;8)|char</dd><dt><code>0x3D4 / 0x3D5</code></dt><dd>CRT controller index / data (reg 14 cursor high, 15 cursor low)</dd><dt><code>0x3F8 (COM1)</code></dt><dd>serial data (and divisor low when DLAB set)</dd><dt><code>COM1+1</code></dt><dd>interrupt enable (divisor high when DLAB set)</dd><dt><code>COM1+2</code></dt><dd>FIFO control</dd><dt><code>COM1+3</code></dt><dd>line control (bit 7 = DLAB)</dd><dt><code>COM1+4</code></dt><dd>modem control</dd><dt><code>COM1+5</code></dt><dd>line status (bit 0 data ready, bit 5 transmit empty)</dd></dl><h3>vga colors</h3><dl class="man"><dt><code>0 black | 1 blue | 2 green</code></dt><dd>3 cyan</dd><dt><code>4 red | 5 magenta | 6 brown</code></dt><dd>7 light grey</dd><dt><code>8 dark grey | 9 light blue | 10 light green</code></dt><dd>11 light cyan</dd><dt><code>12 light red | 13 light magenta | 14 yellow</code></dt><dd>15 white</dd></dl><h3>kernel c patterns</h3><dl class="man"><dt><code>volatile</code></dt><dd>hardware access: stop the compiler caching or deleting reads and writes</dd><dt><code>__asm__ volatile (&quot;outb %0, %1&quot; : : &quot;a&quot;(v), &quot;Nd&quot;(p))</code></dt><dd>inline asm: outputs : inputs : clobbers</dd><dt><code>va_list va_start va_arg va_end</code></dt><dd>variadic arguments, from the compiler's stdarg.h</dd><dt><code>static inline</code></dt><dd>header-only helpers such as inb and outb</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://wiki.osdev.org/Printing_To_Screen">OSDev Wiki: Printing To Screen</a>, <a href="https://wiki.osdev.org/Serial_Ports">OSDev Wiki: Serial Ports</a>, <a href="https://wiki.osdev.org/Inline_Assembly">OSDev Wiki: Inline Assembly</a>, 16550 UART datasheet</p></section><nav class="pager"><a href="os2-kernel-entry.html">&lt; 2: boot to C</a><span></span></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

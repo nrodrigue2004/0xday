@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2: boot to C :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 2: boot to C: Multiboot header, linker script, stack, kmain. First C code in protected mode.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os2-kernel-entry</p>
+<h1>~/osdev/os2-kernel-entry</h1>
+<p>Stage 2. Hand the boot problem to a Multiboot loader, write the entry stub and linker script, and run your first C code in 32-bit protected mode.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os2-kernel-entry">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> a kernel written in C, loaded at 1 MiB, that clears the screen and prints a line by writing directly to video memory.</p>
+<h4>The idea</h4>
+<p>Stage 1 showed what the BIOS gives you: 512 bytes and 16-bit mode. Getting from there to C code means loading a bigger file from disk, enabling the A20 line, building a GDT and switching to protected mode. That is a project of its own (stage 17).</p>
+<p><strong>Multiboot</strong> skips it. It is a standard that says: put a small header in your kernel file, and any compliant loader will load it, switch to 32-bit protected mode and jump to your entry point. GRUB does this. So does QEMU when you pass <code>-kernel</code>.</p>
+<h4>The three files</h4>
+<ul><li><code>boot.asm</code>: the Multiboot header, a stack, and a call to C. About 20 lines.</li><li><code>kernel.c</code>: your first C function, <code>kmain</code>.</li><li><code>linker.ld</code>: tells <code>ld</code> where to put everything in memory.</li></ul>
+<h4>Do it</h4>
+<p>Type the files from the mid tier, then:</p>
+<pre class="ex ex--code"><code>make
+qemu-system-i386 -kernel kernel.elf</code></pre>
+<p>The window shows <code>0xday os: stage 2 kernel running in C</code> in green.</p>
+<p>Checkpoint: if QEMU refuses with an error about loading an uncompressed kernel (the exact text varies by version), the Multiboot header is missing or beyond the first 8 KiB. Check <code>linker.ld</code> puts <code>.multiboot</code> first.</p>
+<h4>Why video memory works like this</h4>
+<p>In text mode the screen is memory at <code>0xB8000</code>: 80 columns by 25 rows, each cell 2 bytes (character, color). Writing there changes the screen. No driver, no system call. That is the next two stages' foundation.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>boot.asm</h4>
+<pre class="ex ex--code"><code>MB_MAGIC  equ 0x1BADB002
+MB_FLAGS  equ 0
+MB_CHECK  equ -(MB_MAGIC + MB_FLAGS)
+
+section .multiboot
+align 4
+    dd MB_MAGIC
+    dd MB_FLAGS
+    dd MB_CHECK
+
+section .bss
+align 16
+stack_bottom:
+    resb 16384
+stack_top:
+
+section .text
+global _start
+extern kmain
+
+_start:
+    mov esp, stack_top
+    push 0
+    popf
+    sub esp, 8
+    push ebx
+    push eax
+    call kmain
+.hang:
+    cli
+    hlt
+    jmp .hang</code></pre>
+<ul><li><strong>The header</strong> is three 32-bit words: a magic number, flags, and a checksum chosen so the three sum to zero. The loader scans the first 8 KiB of the file for the magic, 4-byte aligned.</li><li><strong>The stack</strong> is 16 KiB reserved in <code>.bss</code> (zero-initialised memory that takes no space in the file). The loader gives you no usable stack, so <code>mov esp, stack_top</code> comes first. The stack grows down, so we point at the end.</li><li><strong>State on entry</strong> (from the spec): <code>eax = 0x2BADB002</code> proves a Multiboot loader started you, <code>ebx</code> points to an info structure (memory size, memory map, command line, modules), paging is off, interrupts are off, segments are flat. The GDT is the loader's, which you must not rely on. Stage 4 replaces it.</li><li><strong>The call.</strong> The i386 C calling convention pushes arguments right to left: <code>push ebx</code> (second argument) then <code>push eax</code> (first). The <code>sub esp, 8</code> before them keeps the stack 16-byte aligned at the call, which matters once the compiler uses SSE or you call into libraries that assume it.</li><li><code>kmain</code> should never return; if it does we <code>cli; hlt</code> forever.</li></ul>
+<h4>linker.ld</h4>
+<pre class="ex ex--code"><code>ENTRY(_start)
+SECTIONS
+{
+    . = 1M;
+    .text   : ALIGN(4K) { *(.multiboot) *(.text .text.*) }
+    .rodata : ALIGN(4K) { *(.rodata .rodata.*) }
+    .data   : ALIGN(4K) { *(.data .data.*) }
+    .bss    : ALIGN(4K) { *(COMMON) *(.bss .bss.*) }
+    kernel_end = .;
+}</code></pre>
+<ul><li><code>. = 1M</code> sets the location counter. Everything below 1 MiB is a mess of BIOS, video and legacy memory, so kernels load at 1 MiB by convention.</li><li>Each section is aligned to 4 KiB. That matters in stage 7, when you map pages and want to mark code read-only and data non-executable.</li><li><code>kernel_end</code> is a symbol the C code can read to know where the kernel stops. Stage 6 uses it to avoid handing out the kernel's own memory.</li></ul>
+<h4>kernel.c</h4>
+<pre class="ex ex--code"><code>typedef unsigned char  u8;
+typedef unsigned short u16;
+typedef unsigned int   u32;
+#define VGA ((volatile u16 *)0xB8000)
+
+void kmain(u32 magic, u32 mbi)
+{
+    (void)mbi;
+    for (int i = 0; i &lt; 80 * 25; i++)
+        VGA[i] = (0x07 &lt;&lt; 8) | &#x27; &#x27;;
+    const char *s = &quot;0xday os: stage 2 kernel running in C&quot;;
+    for (int i = 0; s[i]; i++)
+        VGA[i] = (0x0A &lt;&lt; 8) | (u8)s[i];
+    if (magic != 0x2BADB002) {
+        const char *e = &quot;bad multiboot magic&quot;;
+        for (int i = 0; e[i]; i++)
+            VGA[80 + i] = (0x0C &lt;&lt; 8) | (u8)e[i];
+    }
+}</code></pre>
+<p><code>volatile</code> matters: without it the compiler may decide those writes have no visible effect and delete them. Video memory is a device, not ordinary RAM.</p>
+<h4>Compiler flags, each with a reason</h4>
+<div class="tbl"><table><thead><tr><th>Flag</th><th>Why</th></tr></thead><tbody><tr><td><code>-m32</code></td><td>build 32-bit code on a 64-bit host</td></tr><tr><td><code>-ffreestanding</code></td><td>no hosted C library; <code>main</code> is not special; do not assume <code>memcpy</code> and friends are builtin</td></tr><tr><td><code>-fno-pic -fno-pie</code></td><td>position-dependent code at a fixed address; PIE would add relocations the kernel cannot resolve</td></tr><tr><td><code>-fno-stack-protector</code></td><td>the canary needs a runtime that does not exist yet</td></tr><tr><td><code>-mgeneral-regs-only</code></td><td>never touch SSE registers; the kernel has not enabled them</td></tr><tr><td><code>-nostdlib</code></td><td>link nothing by default</td></tr><tr><td><code>-Wall -Wextra</code></td><td>free bug finding</td></tr></tbody></table></div>
+<p>The linker flags: <code>-m elf_i386</code> for 32-bit ELF output, <code>-T linker.ld</code> for your script, <code>-z noexecstack</code> so the toolchain does not warn about an executable stack.</p>
+<h4>Inspect what you built</h4>
+<pre class="ex ex--code"><code>readelf -h kernel.elf | grep -E &quot;Entry|Class|Machine&quot;
+readelf -S kernel.elf
+nm kernel.elf | sort
+objdump -d -M intel kernel.elf | head -30
+grub-file --is-x86-multiboot kernel.elf &amp;&amp; echo ok</code></pre>
+<p>The entry address should be at or just above <code>0x100000</code>. The <code>.multiboot</code> bytes should sit at the very start of <code>.text</code>. <code>grub-file</code> is in the <code>grub-common</code> package and is optional.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Debugging C in the kernel</h4>
+<pre class="ex ex--code"><code>make debug
+gdb kernel.elf -ex &quot;target remote :1234&quot; -ex &quot;break kmain&quot; -ex continue</code></pre>
+<p>Because the kernel is 32-bit protected mode with flat segments, gdb works normally here: <code>bt</code>, <code>info locals</code>, <code>x/16xw 0xb8000</code>, <code>layout asm</code>. Use <code>stepi</code> through the <code>_start</code> stub once and watch <code>esp</code> change.</p>
+<h4>Multiboot internals</h4>
+<ul><li>Flags in the header ask the loader for things: bit 0 page-align modules, bit 1 provide a memory map, bit 2 request a video mode. We set none. Stage 6 sets bit 1.</li><li>The info structure at <code>ebx</code> has a flags word first: always test the bit before using a field, because the loader only fills in what it knows.</li><li>Multiboot 1 loads 32-bit ELF only. <strong>Multiboot 2</strong> has a tag-based header and supports UEFI and 64-bit via a trampoline. We use version 1 because it is simpler and QEMU supports it directly.</li><li>QEMU's <code>-kernel</code> loads the ELF segments according to the program headers (<code>readelf -l kernel.elf</code>). The physical and virtual addresses are equal for now. In stage 7 you can link the kernel at a high virtual address, such as <code>0xC0000000</code>, and keep the physical load address at 1 MiB.</li></ul>
+<h4>The loader's state is not yours</h4>
+<p>Segment registers hold valid selectors for a GDT that lives in the loader's memory. If you overwrite that memory or reload a segment register before setting up your own GDT, you triple fault. This is the reason stage 4 is first, before anything touches <code>cs</code>, <code>ds</code> or interrupts.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Wrong checksum.</strong> Change <code>MB_CHECK</code> by one. What does QEMU say? Now move <code>.multiboot</code> after <code>.text</code> in the linker script and compare.</li><li><strong>Stack overflow.</strong> Make <code>kmain</code> recurse forever. Where does it crash? Add a guard: put a known magic value at the bottom of <code>stack_bottom</code> and check it. The real fix is a guard page (stage 7).</li><li><strong>Read the Multiboot info.</strong> Print <code>mbi-&gt;mem_lower</code> and <code>mem_upper</code> in hex using a hand-written <code>print_hex</code> that writes to VGA. Compare with QEMU's <code>-m</code> setting.</li><li><strong>Memory layout.</strong> Print the address of <code>kmain</code>, <code>kernel_end</code>, and a stack variable. Match them with <code>nm kernel.elf</code>.</li><li><strong>Make it fail.</strong> Initialise a large local array in <code>kmain</code> and build with <code>-O2</code>. Read the link error. This is why stage 3 adds <code>string.c</code>.</li><li><strong>Without the loader.</strong> Boot the same ELF through GRUB: build an ISO with <code>grub-mkrescue</code> (packages <code>grub-pc-bin</code>, <code>xorriso</code>, <code>mtools</code>) and run it with <code>-cdrom</code>. Confirm <code>eax</code> is still <code>0x2BADB002</code>.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>multiboot (v1)</h3><dl class="man"><dt><code>header magic 0x1BADB002</code></dt><dd>header: magic, flags, checksum; checksum = -(magic+flags); in the first 8 KiB, 4-byte aligned</dd><dt><code>eax = 0x2BADB002</code></dt><dd>on entry: proves a Multiboot loader started the kernel</dd><dt><code>ebx</code></dt><dd>on entry: physical address of the multiboot info struct</dd><dt><code>state on entry</code></dt><dd>protected mode, paging off, interrupts off, flat segments, no usable stack</dd><dt><code>flags bit 1</code></dt><dd>request a memory map from the loader (used from stage 6)</dd></dl><h3>linker script</h3><dl class="man"><dt><code>ENTRY(sym)</code></dt><dd>set the entry point</dd><dt><code>. = 1M</code></dt><dd>location counter: load at 1 MiB</dd><dt><code>ALIGN(4K)</code></dt><dd>page-align a section (needed for paging later)</dd><dt><code>sym = .</code></dt><dd>define a symbol from C-visible address (kernel_end)</dd><dt><code>KEEP(*(.sect))</code></dt><dd>stop --gc-sections removing a section</dd></dl><h3>gcc for kernels</h3><dl class="man"><dt><code>-m32 -ffreestanding -nostdlib</code></dt><dd>32-bit, no hosted libc</dd><dt><code>-fno-pic -fno-pie</code></dt><dd>fixed-address, position-dependent code</dd><dt><code>-fno-stack-protector</code></dt><dd>no canary until the runtime exists</dd><dt><code>-mgeneral-regs-only</code></dt><dd>forbid SSE/FPU use in kernel code</dd><dt><code>-Wall -Wextra -O2</code></dt><dd>warnings and optimisation</dd></dl><h3>i386 C calling convention (cdecl)</h3><dl class="man"><dt><code>args</code></dt><dd>pushed right to left on the stack</dd><dt><code>return value</code></dt><dd>eax (edx:eax for 64-bit)</dd><dt><code>caller-saved</code></dt><dd>eax ecx edx</dd><dt><code>callee-saved</code></dt><dd>ebx esi edi ebp (and esp)</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://www.gnu.org/software/grub/manual/multiboot/multiboot.html">Multiboot specification 0.6.96</a>, <a href="https://wiki.osdev.org/Bare_Bones">OSDev Wiki: Bare Bones</a>, <a href="https://wiki.osdev.org/Multiboot">OSDev Wiki: Multiboot</a>, GNU ld manual (linker scripts)</p></section><nav class="pager"><a href="os1-toolchain.html">&lt; 1: toolchain and boot sector</a><a href="os3-output.html">3: screen, serial, printk &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
