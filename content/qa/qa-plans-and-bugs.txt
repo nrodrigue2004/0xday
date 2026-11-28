@@ -1,0 +1,150 @@
+tagline: The documents are half the job. Write test plans and cases people can run, and bug reports a developer can act on without asking you a single question.
+sheet: qa
+:: simple
+### Why paper matters
+Testing that cannot be explained cannot be repeated, reviewed or trusted. The documents are not bureaucracy for its own sake; they answer: what are we testing, how, who does it, and how will we know we are done?
+
+### A test plan, in one page
+A plan is a short agreement, not a novel. A useful one covers:
+- **Scope**: what is in, what is explicitly out
+- **Approach**: manual, automated, which levels, which tools
+- **Environments and data**: where tests run, what accounts and data they need
+- **Entry and exit criteria**: when testing can start, and what "done" means (for example, no open critical bugs, 95 percent of planned cases run)
+- **Risks**: what could derail it (late build, shared test environment, no test data)
+- **Roles and schedule**
+
+### A test case
+One check, written so someone else can run it and get the same answer.
+```
+ID:        TC-142
+Title:     Login rejects an expired password
+Precondition: user "demo" exists, password expired yesterday
+Steps:     1. Open /login
+           2. Enter demo / OldPass1!
+           3. Click Sign in
+Expected:  Message "Your password has expired", reset link shown, no session created
+Priority:  High
+```
+Good cases are **specific** (exact data, exact expected result), **independent** (do not rely on another case running first), and have **one reason to fail**.
+
+### A bug report
+The only thing a developer reads. A good one has:
+- **Title** that says what and where: "Checkout: total shows $0.00 after removing coupon", not "checkout broken"
+- **Environment**: build, browser or device, OS, account type
+- **Steps to reproduce**: numbered, minimal, from a clean state
+- **Expected** result and **actual** result
+- **Evidence**: screenshot, log line, request ID, short video
+- **Severity** and **frequency**: always, sometimes (how often), once
+
+```
+$ cat ~/qa/bugs/BUG-212.txt
+```
+:: mid
+### Severity versus priority
+They are different questions and teams mix them up constantly.
+- **Severity**: how bad is the effect on the system or user? (critical: data loss or outage; major: key feature broken; minor: workaround exists; trivial: cosmetic)
+- **Priority**: how soon do we fix it, given business context?
+
+A typo in the company name on the home page is low severity and high priority. A crash in a feature used once a year by two people is high severity and low priority. QA proposes severity; the product owner and team set priority.
+
+### Bug life cycle
+`new` to `triaged` to `assigned` to `in progress` to `fixed` to `verified` to `closed`, with side exits: `duplicate`, `cannot reproduce`, `won't fix`, `works as designed`, and `reopened` when the fix fails. **Verify fixes** on the build that contains them, in the same environment, and rerun the original steps plus nearby ones.
+
+### Getting from "it broke" to a minimal reproduction
+1. Reproduce it twice from a clean state
+2. Remove steps until it stops reproducing, then put the last one back
+3. Vary one thing at a time: browser, account, data, network
+4. Find the boundary: when did it start working? (build, date, flag)
+5. Collect the evidence: console errors, network response, server log and request ID
+
+### Traceability
+Link requirement to test cases to bugs. A **traceability matrix** answers "is every requirement covered?" and "which tests should I rerun if this requirement changes?" In tools this is a link field in Jira, Xray, TestRail or Zephyr.
+
+### Writing test cases from a user story
+Story: "As a shopper I can apply one coupon per order." Acceptance criteria are examples: valid coupon applies; second coupon is rejected; expired coupon shows a message; coupon plus gift card. Each example becomes a case. Ask about the ones the story does not mention (stacking with sale price, minimum spend, currency rounding).
+
+### Tools
+Jira (issues, workflows), TestRail, Xray and Zephyr (test management), Confluence or Notion (plans), a spreadsheet is a legitimate start. The artifact matters more than the tool.
+:: complex
+### Test strategy versus test plan
+A **strategy** is long-lived and org-wide: levels, tools, quality gates, environments, who owns what. A **plan** is per project or release. If you are asked for "the strategy", write about principles and trade-offs; if asked for "the plan", write dates, scope and exit criteria.
+
+### Triage meetings that work
+Bring data: count by severity, age, by component, escape rate. Decide each bug in under two minutes: fix now, fix in this release, defer with a named owner and date, or close. Never leave "later" without an owner. Look for the cluster: eight bugs in one module is a design problem, not eight bugs.
+
+### Metrics that mean something
+- **Defect escape rate**: bugs found in production divided by all bugs found. The number that matters most.
+- **Mean time to detect / fix** by severity
+- **Flaky test rate** (see CI chapter)
+- **Reopen rate**: fixes that did not fix
+
+Avoid counting "bugs found per tester" as performance. It rewards filing trivia and punishes people who prevent bugs.
+
+### Release readiness
+A go/no-go checklist is evidence, not a vote: open blockers, regression pass rate, performance versus baseline, known issues and their workarounds, rollback plan, monitoring in place, support briefed. QA's job is to **inform** the decision with facts and risks, not to be the gate everyone blames.
+
+### Communicating a hard message
+"This is not ready" lands better as: what I tested, what I found, what the user impact is, what options we have (fix, ship with a flag off, ship with a known issue and a workaround), and my recommendation. Bring a decision, not just a problem.
+
+### Interview checks
+- Walk through a bug report you wrote and what made it easy to fix
+- Severity versus priority with an example of each extreme
+- What would be in your exit criteria
+- How do you handle "cannot reproduce" from a developer
+- What do you do when you disagree with a release decision
+:: ref
+### bug report fields
+title | what and where, specific
+environment | build, device, OS, browser, account
+steps | numbered, minimal, from clean state
+expected / actual | two lines, side by side
+evidence | screenshot, log, request ID
+severity | critical, major, minor, trivial
+priority | when we fix it (business call)
+### life cycle
+new, triaged, assigned, fixed, verified, closed | normal path
+duplicate, cannot reproduce, won't fix | side exits
+reopened | fix failed verification
+:: lab
+host: qa
+user: tester
+cwd: /home/tester/qa
+:: brief
+Three bug reports are waiting in `~/qa/bugs/`. A developer bounced one of them back with "cannot reproduce, no steps". Which report is **missing its steps to reproduce**?
+
+Submit the ID, e.g. `submit BUG-100`.
+:: answer
+BUG-214
+:: hint
+`ls bugs` then `cat` each report. Look for the section named Steps.
+:: hint
+`grep -L Steps bugs/*` lists the files that do not contain the word.
+:: solution
+BUG-214 has a title, environment and a screenshot, but no steps and no expected result, so the developer has nothing to repeat. The fix is to add numbered steps from a clean state and a line saying what should have happened.
+:: verify
+grep -L Steps bugs/*
+:: file /home/tester/qa/bugs/BUG-212.txt
+Title: Checkout total shows $0.00 after removing coupon
+Env: build 4.8.1, Chrome 128, Windows 11, member account
+Steps:
+1. Add item SKU-77 to cart
+2. Apply coupon SPRING10
+3. Remove coupon from the cart page
+Expected: total returns to $39.00
+Actual: total shows $0.00, order can be placed
+Severity: critical  Frequency: always
+:: file /home/tester/qa/bugs/BUG-213.txt
+Title: Profile page: avatar upload rejects .jpeg files
+Env: build 4.8.1, Safari 17, macOS
+Steps:
+1. Open Profile
+2. Choose a file named photo.jpeg (240 KB)
+Expected: image uploads
+Actual: error "Unsupported type"; photo.jpg works
+Severity: minor  Frequency: always
+:: file /home/tester/qa/bugs/BUG-214.txt
+Title: Search is broken
+Env: build 4.8.1
+Evidence: screenshot attached (search-error.png)
+Severity: major
+Notes: happens a lot

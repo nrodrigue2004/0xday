@@ -1,0 +1,165 @@
+tagline: Build the pipeline that turns a commit into a tested, versioned artifact and a safe deployment. Stages, GitHub Actions, secrets, caching, and the mistakes that make pipelines the weakest link.
+sheet: devops
+:: simple
+### What a pipeline is
+A **pipeline** is a script the server runs on every change: fetch the code, build it, test it, package it, and (maybe) deploy it. It is defined in a file in the repo, so it is reviewed, versioned and reproducible like everything else (**pipeline as code**).
+
+- **CI (continuous integration)**: merge small changes often; each one is built and tested automatically
+- **Continuous delivery**: every passing change is *ready* to ship; a human presses the button
+- **Continuous deployment**: every passing change ships automatically
+
+### Stages
+```
+lint -> unit tests -> build artifact -> integration tests -> push to registry -> deploy staging -> smoke test -> deploy prod
+```
+Cheap and fast first, expensive later. Stop at the first failure and say clearly why.
+
+### GitHub Actions in one screen
+A workflow lives in `.github/workflows/ci.yml`.
+```
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm ci
+      - run: npm test
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t shop:${{ github.sha }} .
+```
+Vocabulary: **event** (`on`) triggers a **workflow**; a workflow has **jobs** (each on a fresh **runner**); jobs have **steps** (`run` a command or `uses` a reusable **action**). `needs` orders jobs; without it they run in parallel.
+
+### The one rule
+A pipeline is only useful if **red means stop**. Protect `main` with required status checks and reviews so nobody merges a failing build.
+
+```
+$ cat ~/devops/ci/deploy.yml
+```
+:: mid
+### Artifacts and versions
+Build **once**, deploy the same artifact everywhere. Rebuilding for each environment means production runs something you never tested. Tag artifacts immutably with the commit SHA or a semantic version (`1.8.2`); never deploy `latest`. Store them in a registry (container registry, package registry), and keep metadata: which commit, which pipeline run.
+
+### Secrets
+- Put secrets in the CI secret store (`${{ secrets.NAME }}`), never in the repo or the workflow file
+- Prefer **short-lived credentials**: OIDC lets a workflow assume a cloud role without a stored key
+- Scope tokens narrowly (`permissions:` in Actions; default to read-only)
+- Logs mask known secrets but not derived ones; do not echo variables for "debugging"
+- Rotate anything that ever appears in a log
+
+### Speed
+- **Cache** dependencies (`cache: npm`, `actions/cache`) and Docker layers
+- **Matrix** builds test several versions in parallel: `strategy: matrix: node: [18, 20, 22]`
+- **Path filters** skip jobs when only docs changed
+- **Concurrency** groups cancel superseded runs: `concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }`
+- Aim for a PR check under ten minutes; people stop waiting after that
+
+### Environments and approvals
+GitHub **environments** (`staging`, `production`) hold their own secrets and can require a reviewer before a deploy job runs. Deploy to staging automatically; production after a smoke test and, where the business needs it, a manual approval.
+
+### Other CI systems
+**GitLab CI** (`.gitlab-ci.yml`, stages and jobs, built-in registry), **Jenkins** (self-hosted, `Jenkinsfile`, plugins, still everywhere in enterprises), **CircleCI**, **Azure DevOps Pipelines**, **Argo Workflows**. The ideas map one to one: triggers, jobs, artifacts, secrets, caching.
+
+### Reusable pieces
+Do not copy a 200-line workflow into thirty repos. Use **reusable workflows** (`workflow_call`), composite actions or shared templates, and version them like code.
+:: complex
+### The pipeline is an attack target
+It holds deploy credentials and runs code from pull requests, which makes it the best door into production.
+- **`pull_request_target` and `workflow_run`** run with secrets in the context of the base repo; checking out and running untrusted PR code there hands secrets to the author. Use plain `pull_request` for untrusted code.
+- **Pin third-party actions to a commit SHA**, not a tag that can move
+- **Minimal `permissions:`** on the workflow token, per job
+- **Self-hosted runners** on public repos can be taken over by a PR; keep them for private code and ephemeral
+- Never interpolate untrusted input (`${{ github.event.pull_request.title }}`) directly into `run:` scripts: **script injection**. Pass it through an environment variable.
+- Dependency confusion and typosquatting: lockfiles (`npm ci`, `pip install --require-hashes`), private registries with scoping
+
+### Supply chain basics
+Generate an **SBOM** (software bill of materials: Syft, CycloneDX), scan images and dependencies (Trivy, Grype, Dependabot), **sign** artifacts (Sigstore cosign) and verify the signature at deploy, and record **provenance** (SLSA levels: where and how it was built).
+
+### Testing the pipeline itself
+Pipelines are code and break. Lint workflows (`actionlint`), run them locally (`act`), keep them small, and watch pipeline reliability and duration as metrics.
+
+### Monorepos and multi-service
+Build only what changed (path filters, Bazel, Nx, Turborepo), version services independently, and use contract tests so one service's deploy does not silently break another's.
+
+### Database migrations in the pipeline
+Run migrations as a separate, reviewed step, make them **backward compatible** (expand, deploy, contract, covered in the deployment strategies chapter), and never let the app auto-migrate on startup in a multi-instance deployment without locking.
+
+### Interview checks
+- Walk through a pipeline for a web app from commit to production
+- Continuous delivery versus continuous deployment
+- Where do secrets live and how do you keep them out of logs
+- A teammate's PR changes the workflow to print the environment: what is the risk
+- Why build once and promote the same artifact
+:: ref
+### github actions
+on: push / pull_request / schedule / workflow_dispatch | triggers
+runs-on: ubuntu-latest | the runner image
+needs: [job] | run after another job
+if: github.ref == 'refs/heads/main' | conditional job or step
+uses: actions/checkout@v4 | reuse an action (pin versions)
+secrets.NAME | read a stored secret
+permissions: contents: read | least privilege for the token
+environment: production | per-environment secrets and approvals
+strategy: matrix: | run a job across versions
+concurrency: group | cancel superseded runs
+### git for pipelines
+git tag v1.8.2 && git push --tags | release marker
+git log --oneline v1.8.1..v1.8.2 | what shipped
+git revert sha | undo a change safely
+### good habits
+build once, promote the artifact | same bits in every environment
+immutable tags (sha or semver) | never deploy latest
+red blocks merge | required status checks
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/ci
+:: brief
+`deploy.yml` is the pipeline for the storefront. After last week's outage, someone says "production deployed even though the tests were failing."
+
+Find the **name of the job** that has no `needs:` line, which lets it run in parallel with the tests instead of after them.
+
+Submit the job name, e.g. `submit build`.
+:: answer
+deploy
+:: hint
+Each job in the file has a name at the top and optionally `needs:`. Jobs without `needs` start immediately.
+:: hint
+`grep -n "needs\|^  [a-z]*:" deploy.yml` lists job names and their dependencies together.
+:: solution
+`deploy` has no `needs: [test, build]`, so GitHub starts it at the same time as `test`. If `test` fails, `deploy` has already shipped. Add `needs: [test, build]` (and `if: github.ref == 'refs/heads/main'`), and make production an environment with a required reviewer.
+:: verify
+grep -n "needs\|^  [a-z]*:" deploy.yml
+:: file /home/ops/devops/ci/deploy.yml
+name: storefront
+on:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm test
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t storefront:${{ github.sha }} .
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/deploy.sh production

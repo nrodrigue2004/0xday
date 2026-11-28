@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>browser automation: Playwright and Selenium :: ~/qa :: 0xDay</title>
+<meta name="description" content="Software testing and qa, browser automation: Playwright and Selenium: Locators, waits, page objects, traces, flaky tests. Lab: find the sleep that makes the test flaky.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">qa --chapter qa-web-automation</p>
+<h1>~/qa/qa-web-automation</h1>
+<p>Drive a real browser from code with Playwright (and Selenium) without building a suite that fails every third run. Locators, waits, page objects and how to debug the flaky ones.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="qa-web-automation">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Browser automation</strong> means a script opens a browser, clicks, types and checks what the page shows, the way a user would. It tests the whole stack at once, which is its strength and its cost: it is the slowest and most fragile layer of the pyramid. Use it for the <strong>few journeys that matter</strong>: sign up, log in, search, check out.</p>
+<h4>The tools</h4>
+<ul><li><strong>Playwright</strong>: modern, fast, auto-waits, ships Chromium, Firefox and WebKit, has Python, JavaScript, Java and .NET APIs. Best default today.</li><li><strong>Selenium (WebDriver)</strong>: the long-standing standard; every language, huge install base, many job listings still ask for it. More manual waiting.</li><li><strong>Cypress</strong>: JavaScript only, runs inside the browser, great developer experience, narrower browser reach.</li></ul>
+<h4>A first Playwright test (Python)</h4>
+<pre class="ex"><code><span class="cm"># pip install pytest-playwright &amp;&amp; playwright install</span>
+<span class="o">from playwright.sync_api import Page, expect</span>
+<span class="o"></span>
+<span class="o">def test_login_shows_dashboard(page: Page):</span>
+<span class="o">    page.goto(&quot;https://staging.example.test/login&quot;)</span>
+<span class="o">    page.get_by_label(&quot;Email&quot;).fill(&quot;demo@example.test&quot;)</span>
+<span class="o">    page.get_by_label(&quot;Password&quot;).fill(&quot;Demo-Pass-1&quot;)</span>
+<span class="o">    page.get_by_role(&quot;button&quot;, name=&quot;Sign in&quot;).click()</span>
+<span class="o">    expect(page.get_by_role(&quot;heading&quot;, name=&quot;Dashboard&quot;)).to_be_visible()</span></code></pre>
+<p>Run with <code>pytest --headed</code> to watch it, or headless (default) in CI.</p>
+<h4>Locators: how you find things</h4>
+<p>Prefer what a user would see or a screen reader would announce:</p>
+<ol><li><strong>Role and name</strong>: <code>get_by_role(&quot;button&quot;, name=&quot;Pay&quot;)</code></li><li><strong>Label / placeholder / text</strong>: <code>get_by_label</code>, <code>get_by_placeholder</code>, <code>get_by_text</code></li><li><strong>Test id</strong>: <code>get_by_test_id(&quot;cart-total&quot;)</code> (an attribute such as <code>data-testid</code> the developers add for you)</li><li>Last resort: CSS or XPath, tied to layout and breaks when the design changes</li></ol>
+<p class="callout">If you cannot find a stable locator, that is feedback for the developers: ask for a test id or an accessible name. Both help real users, too.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/qa/web/login_test.py</span><button class="run" type="button" data-cmd="cat ~/qa/web/login_test.py" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Waiting: the cause of most flakiness</h4>
+<p>The page is asynchronous. A script that clicks before the button exists, or reads text before the request returns, fails sometimes. The two bad fixes are <code>sleep(5)</code> (slow when it works, still fails when the server is slow) and retrying everything blindly.</p>
+<p>Playwright <strong>auto-waits</strong>: actions wait until the element is visible, enabled and stable, and <code>expect(...)</code> assertions <strong>retry</strong> until a timeout. Rely on that. In Selenium, use explicit waits for a condition:</p>
+<pre class="ex"><code><span class="o">WebDriverWait(driver, 10).until(EC.visibility_of_element_located((By.ID, &quot;total&quot;)))</span></code></pre>
+<p>Never mix in <code>implicitly_wait</code> and explicit waits; the timeouts compound unpredictably. Wait for a <strong>condition</strong> (element visible, response received, URL changed), never for a duration.</p>
+<h4>Page objects</h4>
+<p>Keep locators out of the tests. A class per page hides the mechanics, so when the login form changes you fix one file.</p>
+<pre class="ex"><code><span class="o">class LoginPage:</span>
+<span class="o">    def __init__(self, page): self.page = page</span>
+<span class="o">    def login(self, email, pw):</span>
+<span class="o">        self.page.get_by_label(&quot;Email&quot;).fill(email)</span>
+<span class="o">        self.page.get_by_label(&quot;Password&quot;).fill(pw)</span>
+<span class="o">        self.page.get_by_role(&quot;button&quot;, name=&quot;Sign in&quot;).click()</span></code></pre>
+<p>Tests then read like the story: <code>LoginPage(page).login(user, pw)</code>; <code>expect(...)</code>.</p>
+<h4>Test data and state</h4>
+<ul><li>Create data through the <strong>API</strong> or a seeded database, not through ten clicks of UI setup. UI only for what you are testing.</li><li>Reuse a logged-in session (<code>storage_state</code> in Playwright) so a hundred tests do not log in a hundred times.</li><li>Each test makes its own data (unique emails with a timestamp or UUID) and tests never depend on order.</li></ul>
+<h4>Debugging a failure</h4>
+<ul><li><strong>Trace viewer</strong>: <code>--tracing on</code>, then <code>playwright show-trace trace.zip</code> replays every step with DOM snapshots and network.</li><li>Screenshots and video on failure, console logs, and the network log.</li><li><code>page.pause()</code> or <code>PWDEBUG=1</code> opens the inspector; <code>playwright codegen URL</code> records actions as starter code.</li></ul>
+<h4>Beyond the happy path</h4>
+<p>Cross-browser projects, mobile viewport emulation (<code>devices[&quot;iPhone 13&quot;]</code>), network interception to simulate a 500 from an API, file upload and download, iframes, multiple tabs, and accessibility checks with axe (<code>@axe-core/playwright</code>).</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Why UI tests flake, and the checklist</h4>
+<p>Intermittent failure comes from: fixed sleeps; shared or dirty test data; tests that depend on order; animations and overlays covering the target; third-party scripts and ads; real network calls to flaky services; timezones and dates; resource starvation on CI runners; actual race conditions in the product (yes, sometimes the test is right). Triage by <strong>reproducing in a loop</strong> (<code>--repeat-each 50</code>), reading the trace of a failing run, and asking whether the product or the test is wrong.</p>
+<h4>Flaky tests are a defect with an owner</h4>
+<p>Quarantine a flaky test (tag it, run it separately, do not block merges) and file a bug with a deadline. A suite where people say "just rerun it" has stopped telling the truth. Track the <strong>flake rate</strong> per test and fix the top offenders first.</p>
+<h4>Architecture of a healthy UI suite</h4>
+<ul><li>Small: dozens of journeys, not hundreds of permutations (push permutations to unit and API tests)</li><li>Parallel: shard across workers and CI machines (<code>--workers</code>, <code>--shard=1/4</code>)</li><li>Isolated: fresh browser context per test (cheap in Playwright), no shared accounts</li><li>Reproducible: pinned browser versions, a stable seeded environment, containers in CI</li><li>Observable: traces, videos, logs uploaded as CI artifacts</li></ul>
+<h4>Visual and accessibility testing</h4>
+<p>Screenshot comparison (<code>expect(page).to_have_screenshot()</code>, Percy, Chromatic) catches CSS regressions that assertions miss, at the cost of noise from fonts and animations. Accessibility scans (axe) catch roughly a third of WCAG problems automatically; the rest needs a human using a keyboard and a screen reader.</p>
+<h4>Security awareness</h4>
+<p>Never put real credentials in test code or repos; read them from environment variables or the CI secret store. Run against staging with test accounts. Do not point automation at sites you do not own.</p>
+<h4>Interview checks</h4>
+<ul><li>Why <code>sleep</code> is wrong, and what you do instead</li><li>Locator strategy: what you prefer and why</li><li>Explain the page object pattern and when it is overkill</li><li>A test fails 1 in 10 runs on CI but never locally: your steps</li><li>Selenium versus Playwright trade-offs</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The login test passes locally and fails about one run in three on CI. <code>login_test.py</code> is the script and <code>ci-runs.txt</code> shows the last five runs on the shared CI runner.</p>
+<p>Find the <strong>line number</strong> in <code>login_test.py</code> of the line that most likely causes the flakiness.</p>
+<p>Submit the number, e.g. <code>submit 3</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/qa.html">cheatsheet</a></span></h2><h3>playwright (python)</h3><dl class="man"><dt><code>page.goto(url)</code></dt><dd>open a page</dd><dt><code>page.get_by_role(&quot;button&quot;, name=&quot;Pay&quot;)</code></dt><dd>locate by accessible role</dd><dt><code>page.get_by_label(&quot;Email&quot;).fill(x)</code></dt><dd>type into a labelled field</dd><dt><code>page.get_by_test_id(&quot;id&quot;).click()</code></dt><dd>click by data-testid</dd><dt><code>expect(locator).to_be_visible()</code></dt><dd>auto-retrying assertion</dd><dt><code>expect(page).to_have_url(re)</code></dt><dd>assert URL</dd><dt><code>page.route(&quot;**/api/*&quot;, handler)</code></dt><dd>intercept or mock requests</dd><dt><code>context.storage_state(path=f)</code></dt><dd>save a logged-in session</dd></dl><h3>cli</h3><dl class="man"><dt><code>playwright install</code></dt><dd>download browsers</dd><dt><code>playwright codegen URL</code></dt><dd>record actions as code</dd><dt><code>playwright show-trace trace.zip</code></dt><dd>replay a failed run</dd><dt><code>pytest --headed --slowmo 300</code></dt><dd>watch the run</dd><dt><code>pytest --tracing on</code></dt><dd>record traces</dd><dt><code>pytest --browser firefox</code></dt><dd>pick a browser</dd></dl><h3>selenium</h3><dl class="man"><dt><code>driver.find_element(By.ID, &quot;x&quot;)</code></dt><dd>find element</dd><dt><code>WebDriverWait(driver, 10).until(EC.visibility_of_element_located(...))</code></dt><dd>explicit wait</dd></dl></section><nav class="pager"><a href="qa-pytest.html">&lt; pytest and automated unit tests</a><a href="qa-api-testing.html">API testing &gt;</a></nav><p><a href="../qa.html">cd ~/qa</a>  · <a href="../courses/QA300.html">QA300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "qa-web-automation", "title": "browser automation: Playwright and Selenium", "user": "tester", "host": "qa", "brief": "The login test passes locally and fails about one run in three on CI. <code>login_test.py<\/code> is the script and <code>ci-runs.txt<\/code> shows the last five runs on the shared CI runner.\n\nFind the <strong>line number<\/strong> in <code>login_test.py<\/code> of the line that most likely causes the flakiness.\n\nSubmit the number, e.g. <code>submit 3<\/code>.", "hints": ["Look at the CI timings: the failures happen when the page takes longer than one second to load.", "<code>grep -n sleep login_test.py<\/code> shows the line with a fixed wait."], "answers": ["19581e27de7ced00ff1ce50b2047e7a567c76b1cbaebabe5ef03f7c3017bb5b7"], "solution": "TGluZSA5IGlzIDxjb2RlPnRpbWUuc2xlZXAoMSk8L2NvZGU+LiBJdCB3YWl0cyBvbmUgc2Vjb25kIGFuZCB0aGVuIHJlYWRzIHRoZSBkYXNoYm9hcmQgaGVhZGluZy4gT24gYSBzbG93IHJ1bm5lciB0aGUgbG9naW4gcmVkaXJlY3QgdGFrZXMgbW9yZSB0aGFuIGEgc2Vjb25kLCBzbyB0aGUgaGVhZGluZyBpcyBub3QgdGhlcmUgeWV0LiBSZXBsYWNlIGl0IHdpdGggPGNvZGU+ZXhwZWN0KHBhZ2UuZ2V0X2J5X3JvbGUoJnF1b3Q7aGVhZGluZyZxdW90OywgbmFtZT0mcXVvdDtEYXNoYm9hcmQmcXVvdDspKS50b19iZV92aXNpYmxlKCk8L2NvZGU+LCB3aGljaCByZXRyaWVzIHVudGlsIHRoZSBjb25kaXRpb24gaXMgdHJ1ZS4K", "fs": {"/home/tester/qa/web/login_test.py": "import time\nfrom playwright.sync_api import Page, expect\n\ndef test_login(page: Page):\n    page.goto(\"https://staging.example.test/login\")\n    page.get_by_label(\"Email\").fill(\"demo@example.test\")\n    page.get_by_label(\"Password\").fill(\"Demo-Pass-1\")\n    page.get_by_role(\"button\", name=\"Sign in\").click()\n    time.sleep(1)\n    assert page.locator(\"h1\").inner_text() == \"Dashboard\"\n", "/home/tester/qa/web/ci-runs.txt": "run 501  login_test  PASS  redirect took 0.4s\nrun 502  login_test  PASS  redirect took 0.7s\nrun 503  login_test  FAIL  redirect took 1.8s   AssertionError: '' != 'Dashboard'\nrun 504  login_test  PASS  redirect took 0.6s\nrun 505  login_test  FAIL  redirect took 2.2s   AssertionError: '' != 'Dashboard'\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/tester/qa/web", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

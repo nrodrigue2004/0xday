@@ -1,0 +1,174 @@
+tagline: Write real automated tests in Python with pytest: asserts, fixtures, parametrize, mocking and reading a failure. The same ideas carry to JUnit, Jest and every other framework.
+sheet: qa
+:: simple
+**pytest** is the most common Python test framework. A test is a function whose name starts with `test_`, and it fails if an `assert` is false or an exception escapes.
+
+```
+# shipping.py
+def shipping_cost(weight_kg, express=False):
+    if weight_kg <= 0:
+        raise ValueError("weight must be positive")
+    base = 5 if weight_kg <= 1 else 5 + (weight_kg - 1) * 2
+    return base * 2 if express else base
+
+# test_shipping.py
+import pytest
+from shipping import shipping_cost
+
+def test_one_kilo_is_base_price():
+    assert shipping_cost(1) == 5
+
+def test_express_doubles_price():
+    assert shipping_cost(1, express=True) == 10
+
+def test_zero_weight_is_rejected():
+    with pytest.raises(ValueError):
+        shipping_cost(0)
+```
+Run them with `pytest` from the project folder. pytest finds `test_*.py` files on its own. A dot is a pass, `F` is a failure, `E` is an error in setup.
+
+### The shape of a good test
+**Arrange, act, assert.** Set up the data, call the thing, check the result. One behavior per test and a name that reads like a sentence. When it fails at 2 a.m. the name should tell you what broke.
+
+### Reading a failure
+pytest prints the line, the values on both sides of the assert, and a diff for strings and lists. Read the top of the traceback for *where*, the `assert` line for *what*, and the diff for *how far off*.
+
+```
+$ cat ~/qa/pytest-run.txt
+```
+:: mid
+### Parametrize: many cases, one test
+Boundary tables belong here. Each row is reported separately.
+```
+@pytest.mark.parametrize("kg, expected", [
+    (0.5, 5), (1, 5), (1.01, 5.02), (2, 7), (10, 23),
+])
+def test_standard_prices(kg, expected):
+    assert shipping_cost(kg) == pytest.approx(expected)
+```
+Use `pytest.approx` for floats; `0.1 + 0.2 == 0.3` is false.
+
+### Fixtures: setup you can share
+A fixture is a function that builds something a test needs and hands it over by name. Put shared ones in `conftest.py` and every test in the folder can use them.
+```
+@pytest.fixture
+def db(tmp_path):
+    conn = sqlite3.connect(tmp_path / "t.db")
+    conn.execute("CREATE TABLE users(id INTEGER, name TEXT)")
+    yield conn          # test runs here
+    conn.close()        # cleanup after
+
+def test_insert(db):
+    db.execute("INSERT INTO users VALUES (1,'pat')")
+    assert db.execute("SELECT name FROM users").fetchone() == ("pat",)
+```
+`tmp_path` is built in: a clean temp folder per test. Fixtures have scopes (`function`, `module`, `session`); wider scopes are faster and risk tests leaking state into each other.
+
+### Test doubles: isolate the thing under test
+Do not call a real payment API from a unit test. Replace it with a **fake** (simple working stand-in), a **stub** (fixed answers) or a **mock** (records calls so you can assert on them).
+```
+def test_sends_receipt(monkeypatch):
+    sent = []
+    monkeypatch.setattr("orders.send_email", lambda to, body: sent.append(to))
+    place_order(user="pat@example.com", cart=[...])
+    assert sent == ["pat@example.com"]
+```
+`unittest.mock.patch` and `MagicMock` do the same job. Patch where the name is **used**, not where it is defined.
+
+### Markers and selection
+```
+@pytest.mark.slow
+@pytest.mark.skip(reason="blocked by BUG-212")
+@pytest.mark.xfail(reason="known bug", strict=True)
+```
+`pytest -m "not slow"`, `pytest -k express`, `pytest tests/test_shipping.py::test_zero_weight_is_rejected`, `pytest -x` (stop at first failure), `pytest --lf` (last failed), `pytest -vv`. An `xfail` with `strict=True` turns red when the bug gets fixed, so you remember to remove the marker.
+
+### Coverage
+`pip install pytest-cov`, then `pytest --cov=shipping --cov-report=term-missing`. The report lists the lines nothing ran. Read the **missing** column as a to-do list of untested paths.
+:: complex
+### Designing tests that last
+- Test **behavior**, not implementation. If a refactor breaks tests but not the product, the tests were too tied to internals.
+- Make failures **self-explaining**: assert on the specific thing, add context with `assert x == y, f"order {oid}"`.
+- Keep tests **independent** and order-free. Install `pytest-randomly` to shuffle test order on every run and expose hidden coupling.
+- Avoid **logic in tests** (loops and ifs). If the test needs a debugger, it needs simplifying.
+- Keep **test data** in builders or factories (`make_user(admin=True)`) so a schema change touches one place.
+- Control **time and randomness**: inject the clock, seed the generator (`freezegun` or a clock parameter).
+
+### Property-based testing
+Instead of writing examples, state a rule that must always hold and let a tool generate hundreds of inputs. `hypothesis` shrinks a failing input to the smallest one.
+```
+from hypothesis import given, strategies as st
+@given(st.lists(st.integers()))
+def test_sort_is_idempotent(xs):
+    assert sorted(sorted(xs)) == sorted(xs)
+```
+
+### Speed
+A suite you can run in under a minute gets run. Use `pytest -n auto` (pytest-xdist) to run in parallel, `--durations=10` to find slow tests, and move slow ones behind a marker for a nightly job. Tests that touch the network, the clock or a shared database are the usual cause of both slowness and flakiness.
+
+### Other languages, same ideas
+JUnit 5 and Mockito (Java), Jest and Vitest (JavaScript), xUnit and NUnit (C#), Go's built-in `testing`. Fixtures are `@BeforeEach` or `beforeEach`; parametrize is `@ParameterizedTest` or `test.each`. Learn the concepts once.
+
+### Interview checks
+- Write a test for FizzBuzz or a shipping calculator with boundaries on a whiteboard
+- Mock versus stub versus fake
+- Why is a test that sleeps for one second a smell
+- Where would you refuse to mock
+- What does `pytest -x --lf` do
+:: ref
+### running
+pytest | run everything found
+pytest -x | stop at the first failure
+pytest --lf | rerun only last failures
+pytest -k name | run tests matching an expression
+pytest -m "not slow" | select by marker
+pytest path::test_name | one test
+pytest -vv | verbose, full diffs
+pytest --durations=10 | ten slowest tests
+pytest -n auto | parallel (xdist)
+pytest --cov=pkg --cov-report=term-missing | coverage with missing lines
+### in code
+@pytest.fixture | shared setup, yield for cleanup
+@pytest.mark.parametrize("a,b", rows) | many cases, one test
+pytest.raises(Exc) | assert an exception
+pytest.approx(x) | compare floats
+monkeypatch.setattr(target, value) | replace something for one test
+tmp_path | clean temp folder fixture
+:: lab
+host: qa
+user: tester
+cwd: /home/tester/qa
+:: brief
+Last night's CI run failed and `pytest-run.txt` holds the output. The developer says "the express shipping change broke something." Read the failure and find which **parametrized case** failed.
+
+Submit the full test ID shown in brackets as it appears, for example `test_standard_prices[0.5-5]`.
+:: answer
+test_standard_prices[1.01-5.02]
+:: hint
+`grep FAILED pytest-run.txt` lists failures in one line each.
+:: hint
+Read the assert diff: it compares what the code returned with what was expected for one weight.
+:: solution
+The case `1.01-5.02` failed: the code returned 5.0 instead of 5.02, because the weight above 1 kg should add `(w - 1) * 2` but the new code rounds the weight down first. Only a boundary just above 1 kg shows it, which is why that row is in the table.
+:: verify
+grep FAILED pytest-run.txt
+:: file /home/tester/qa/pytest-run.txt
+============ test session starts ============
+collected 7 items
+
+test_shipping.py ..F....                                   [100%]
+
+================= FAILURES ==================
+_______ test_standard_prices[1.01-5.02] _______
+
+kg = 1.01, expected = 5.02
+
+    def test_standard_prices(kg, expected):
+>       assert shipping_cost(kg) == pytest.approx(expected)
+E       assert 5.0 == 5.02 +- 5.0e-06
+E        +  where 5.0 = shipping_cost(1.01)
+
+test_shipping.py:14: AssertionError
+========== short test summary info ==========
+FAILED test_shipping.py::test_standard_prices[1.01-5.02] - assert 5.0 == 5.02 +- 5.0e-06
+======= 1 failed, 6 passed in 0.08s ========

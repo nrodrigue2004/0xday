@@ -96,3 +96,7 @@ node scripts/check_dojo.js        # or: node scripts/check_dojo.js c python
 ## ~/ai/chat
 
 Browser-only study assistant (`chat.js`, page from `build_chat.py`). `build_chat.index()` runs last in `build.py`: it reads the finished HTML of guides, Security+ notes, cheatsheets, drills, basics, cloud, code, careers, interview and ai pages, plus the glossary and Security+ flashcards, and writes `ai/chat-index.json` (about 1.4 MB). The browser ranks chunks with BM25 and quotes the best ones with links. The optional local model mode loads WebLLM from jsDelivr (version pinned in `chat.js`) and runs a small model on the visitor's GPU; it is off by default. There is no API key anywhere and there must never be one: a hosted model would need a small proxy server to hold the key.
+
+## ~/qa and ~/devops
+
+Job-track sections for QA and DevOps/SRE. Chapters are `content/<section>/<slug>.txt` in the learn-guide format; order, blurbs and the course link (QA300, DVO300) are in `SECTIONS` in `build_sectracks.py`. A chapter's `sheet:` header publishes its `:: ref` as a man page (`man qa`, `man devops`, `man docker`, `man kubectl`, `man terraform`), and `sheet_summary:` sets a new page's summary. Question banks are `content/courses/QA300.txt` and `DVO300.txt`. Lab data is fictional; keep `:: answer` and `:: verify` in sync when you edit.

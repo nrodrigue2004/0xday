@@ -567,6 +567,8 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("web", "web.html", "OWASP Top 10, Burp, auth, access control, APIs", f'{len(SECT["web"])} chapters'),
        ("pentest", "pentest.html", "methodology, enumeration, privesc, AD, pivoting, reports", f'{len(SECT["pentest"])} chapters'),
        ("grc", "grc.html", "frameworks, risk, policy, audits, privacy, ethics (GRC200)", f'{len(SECT["grc"])} chapters + worksheet'),
+       ("qa", "qa.html", "test design, pytest, Playwright, API testing, CI and load tests (QA300)", f'{len(SECT["qa"])} chapters'),
+       ("devops", "devops.html", "CI/CD, Docker, Kubernetes, Terraform, observability, incidents, deployments (DVO300)", f'{len(SECT["devops"])} chapters'),
        ("history", "history.html", "Ada Lovelace to quantum computers, hacking timeline", f'{len(HISTORY)} chapters'),
        ("cases", "cases.html", "real exploits and malware: code, patches, labs", f'{len(CASES)} cases'),
        ("hardware", "hardware.html", "local LLM server, knowledge base, Raspberry Pi, voice assistant, home SIEM, honeypot, phishing sim, badges and radio, solar power", f'{len(HARDWARE)} chapters'),
@@ -608,7 +610,7 @@ page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>E
 # ---------- study hub: every lab tile, grouped ----------
 GROUPS = [("start here", ["start", "courses", "transcript", "capstones", "log"]),
           ("cert prep", ["secplus", "comptia", "certs"]),
-          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "history", "cases", "osdev", "hardware"]),
+          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "qa", "devops", "history", "cases", "osdev", "hardware"]),
           ("practice", ["dojo", "bigo", "arcade", "drills", "glossary", "ossim", "dbsim", "ctf", "man"]),
           ("career prep", ["careers", "interview", "jobs", "bullets"])]
 _seen = set(); _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'

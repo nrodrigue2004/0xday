@@ -1,0 +1,231 @@
+## 0
+Q: What does the change failure rate measure?
+* The share of deployments that cause a failure needing a fix or rollback
+- How fast pipelines run
+- How many bugs exist in the backlog
+- How many servers fail per year
+? It is one of the four DORA metrics.
+
+Q: What is toil in SRE?
+* Manual, repetitive, automatable work that scales with the service and has no lasting value
+- Any work that is hard
+- Writing documentation
+- On-call shifts
+? SRE teams cap toil and automate the worst of it.
+
+Q: What does an error budget represent?
+* The amount of unreliability allowed by the SLO, equal to 100 percent minus the target
+- The money set aside for outages
+- The number of engineers on call
+- The size of the log storage
+? 99.9 percent leaves 0.1 percent of failures.
+
+Q: Which statement best describes DevOps?
+* Shared ownership of building and running software, with small, automated, measured changes
+- A team that owns the servers
+- A tool you install
+- A job title for the person who deploys on Fridays
+? It is a way of working, not just a role.
+
+## 1
+Q: What is the benefit of building an artifact once and promoting it?
+* Production runs the exact bits that were tested
+- It saves disk space only
+- It avoids version control
+- It removes the need for tests
+? Rebuilding per environment can ship something untested.
+
+Q: In GitHub Actions, what does needs: test do on a job?
+* The job waits for the test job to succeed before starting
+- It installs the test package
+- It runs the job twice
+- It skips the test job
+? Without needs, jobs run in parallel.
+
+Q: Where should deploy credentials be kept?
+* In the CI secret store, preferably as short-lived credentials via OIDC
+- In the workflow file
+- In the README
+- In a public environment variable
+? Never in the repo.
+
+Q: Why pin third-party actions to a commit SHA?
+* A tag can be moved to malicious code; a SHA cannot
+- SHAs are faster
+- Tags are not supported
+- It is required for caching
+? Supply chain risk.
+
+## 2
+Q: Why copy requirements.txt and install before copying the rest of the source in a Dockerfile?
+* The dependency layer is cached and reused when only source code changes
+- Docker requires that order
+- It makes the image smaller by compression
+- It hides the source
+? Layer order controls cache reuse.
+
+Q: How does a container differ from a virtual machine?
+* A container is an isolated process sharing the host kernel; a VM runs its own guest OS
+- A container always has more security
+- A VM has no operating system
+- They are identical
+? Containers start fast but isolate less.
+
+Q: Why must secrets not be set with ENV in a Dockerfile?
+* They stay in image layers and can be read by anyone who can pull the image
+- ENV is deprecated
+- They are deleted at runtime
+- Docker encrypts them twice
+? docker history prints the commands.
+
+Q: What is the purpose of a multi-stage build?
+* Build in a large image and copy only the result into a small final image
+- Run containers on many machines
+- Cache the registry
+- Encrypt the layers
+? It keeps compilers and build tools out of production.
+
+## 3
+Q: What is the role of a Kubernetes Deployment?
+* Keeps a desired number of identical pods running and manages rolling updates
+- Routes external HTTP traffic
+- Stores secrets
+- Provides a persistent disk
+? It reconciles desired and actual pods.
+
+Q: What does the reason OOMKilled on a container mean?
+* The container exceeded its memory limit and was killed
+- The image was not found
+- The readiness probe failed
+- The node was deleted
+? Exit code 137.
+
+Q: What happens to a pod that fails its readiness probe?
+* It is removed from Service endpoints but not restarted
+- It is deleted forever
+- It is restarted immediately
+- Nothing
+? A failing liveness probe triggers the restart.
+
+Q: Which command shows the events that explain why a pod is Pending?
+* kubectl describe pod
+- kubectl apply
+- kubectl delete pod
+- kubectl scale
+? Events are at the bottom of describe.
+
+## 4
+Q: What does terraform plan do?
+* Shows what would change without changing anything
+- Applies the configuration
+- Destroys all resources
+- Formats the files
+? Always read it before apply.
+
+Q: What does -/+ mean in a plan?
+* The resource will be destroyed and recreated
+- The resource will be created
+- The resource is unchanged
+- The state is locked
+? A replacement on a database means data loss.
+
+Q: Why store Terraform state remotely with locking?
+* So the team shares one record and two applies cannot collide
+- To make plans faster
+- To avoid providers
+- Because state is encrypted automatically
+? Local state is a team risk.
+
+Q: Why prefer for_each over count for similar resources?
+* Items are keyed by name, so removing one does not renumber and destroy the others
+- It is faster
+- count is deprecated
+- for_each needs no state
+? Index shifts cause surprise destroys.
+
+## 5
+Q: Which are the four golden signals?
+* Latency, traffic, errors, saturation
+- CPU, memory, disk, network
+- Logs, metrics, traces, events
+- Uptime, cost, speed, size
+? From the Google SRE book.
+
+Q: A 99.9 percent SLO over 30 days allows about how much full outage?
+* About 43 minutes
+- About 4 minutes
+- About 7 hours
+- None
+? 0.1 percent of 43,200 minutes.
+
+Q: What should a page alert on?
+* Symptoms users feel, with an actionable runbook
+- Every CPU spike
+- Anything that changes
+- Only disk usage
+? Alert fatigue hides real pages.
+
+Q: Why is an unbounded label such as user ID dangerous in Prometheus?
+* It creates huge numbers of time series and can overload it
+- Labels cannot be strings
+- It slows the browser
+- It deletes old data
+? That is the cardinality problem.
+
+## 6
+Q: What is the first priority when a bad deploy causes an outage?
+* Mitigate, for example roll back, then diagnose
+- Find who to blame
+- Write the postmortem
+- Wait for more data
+? Stop the harm first.
+
+Q: What does an incident commander do?
+* Coordinates the response and decides, without typing the fixes
+- Writes all the code
+- Talks only to the press
+- Owns the postmortem alone
+? Separating roles keeps response calm.
+
+Q: What does blameless mean in a postmortem?
+* Focus on how the system allowed the failure, not who erred
+- No one is responsible for anything
+- Nothing is recorded
+- Only managers speak
+? Fear hides information.
+
+Q: Which is a good postmortem action item?
+* Specific, owned and dated, such as adding a lock-time check to migration review by Dec 12
+- Be more careful
+- Try harder next time
+- Avoid deploying
+? Vague items do not change anything.
+
+## 7
+Q: In a canary release, what do you compare the canary against?
+* A baseline running the old version at the same time
+- Last month's average
+- Nothing; trust it
+- The developer's laptop
+? Compare like with like under the same traffic.
+
+Q: What is the safe order for removing a database column in use?
+* Stop code using it, deploy, then drop it in a later release (expand and contract)
+- Drop it and deploy together
+- Rename it in place
+- Restart the database
+? Old code must keep working during a rollout and rollback.
+
+Q: What is a feature flag best used for?
+* Releasing code gradually and turning it off instantly without a deploy
+- Hiding secrets
+- Speeding up builds
+- Replacing tests
+? Separate deploying from releasing.
+
+Q: What does GitOps mean?
+* Git is the source of truth for desired state and a controller applies it
+- Using git for backups
+- Deploying from laptops
+- Writing code in Git only
+? Rollback is a git revert.

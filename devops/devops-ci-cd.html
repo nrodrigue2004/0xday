@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CI/CD pipelines :: ~/devops :: 0xDay</title>
+<meta name="description" content="Devops and sre, CI/CD pipelines: Stages, GitHub Actions, artifacts, secrets, caching, pipeline security. Lab: find the job that ignores failing tests.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">devops --chapter devops-ci-cd</p>
+<h1>~/devops/devops-ci-cd</h1>
+<p>Build the pipeline that turns a commit into a tested, versioned artifact and a safe deployment. Stages, GitHub Actions, secrets, caching, and the mistakes that make pipelines the weakest link.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="devops-ci-cd">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>What a pipeline is</h4>
+<p>A <strong>pipeline</strong> is a script the server runs on every change: fetch the code, build it, test it, package it, and (maybe) deploy it. It is defined in a file in the repo, so it is reviewed, versioned and reproducible like everything else (<strong>pipeline as code</strong>).</p>
+<ul><li><strong>CI (continuous integration)</strong>: merge small changes often; each one is built and tested automatically</li><li><strong>Continuous delivery</strong>: every passing change is *ready* to ship; a human presses the button</li><li><strong>Continuous deployment</strong>: every passing change ships automatically</li></ul>
+<h4>Stages</h4>
+<pre class="ex"><code><span class="o">lint -&gt; unit tests -&gt; build artifact -&gt; integration tests -&gt; push to registry -&gt; deploy staging -&gt; smoke test -&gt; deploy prod</span></code></pre>
+<p>Cheap and fast first, expensive later. Stop at the first failure and say clearly why.</p>
+<h4>GitHub Actions in one screen</h4>
+<p>A workflow lives in <code>.github/workflows/ci.yml</code>.</p>
+<pre class="ex"><code><span class="o">name: ci</span>
+<span class="o">on:</span>
+<span class="o">  pull_request:</span>
+<span class="o">  push:</span>
+<span class="o">    branches: [main]</span>
+<span class="o">jobs:</span>
+<span class="o">  test:</span>
+<span class="o">    runs-on: ubuntu-latest</span>
+<span class="o">    steps:</span>
+<span class="o">      - uses: actions/checkout@v4</span>
+<span class="o">      - uses: actions/setup-node@v4</span>
+<span class="o">        with: { node-version: 20, cache: npm }</span>
+<span class="o">      - run: npm ci</span>
+<span class="o">      - run: npm test</span>
+<span class="o">  build:</span>
+<span class="o">    needs: test</span>
+<span class="o">    runs-on: ubuntu-latest</span>
+<span class="o">    steps:</span>
+<span class="o">      - uses: actions/checkout@v4</span>
+<span class="o">      - run: docker build -t shop:${{ github.sha }} .</span></code></pre>
+<p>Vocabulary: <strong>event</strong> (<code>on</code>) triggers a <strong>workflow</strong>; a workflow has <strong>jobs</strong> (each on a fresh <strong>runner</strong>); jobs have <strong>steps</strong> (<code>run</code> a command or <code>uses</code> a reusable <strong>action</strong>). <code>needs</code> orders jobs; without it they run in parallel.</p>
+<h4>The one rule</h4>
+<p>A pipeline is only useful if <strong>red means stop</strong>. Protect <code>main</code> with required status checks and reviews so nobody merges a failing build.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/devops/ci/deploy.yml</span><button class="run" type="button" data-cmd="cat ~/devops/ci/deploy.yml" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Artifacts and versions</h4>
+<p>Build <strong>once</strong>, deploy the same artifact everywhere. Rebuilding for each environment means production runs something you never tested. Tag artifacts immutably with the commit SHA or a semantic version (<code>1.8.2</code>); never deploy <code>latest</code>. Store them in a registry (container registry, package registry), and keep metadata: which commit, which pipeline run.</p>
+<h4>Secrets</h4>
+<ul><li>Put secrets in the CI secret store (<code>${{ secrets.NAME }}</code>), never in the repo or the workflow file</li><li>Prefer <strong>short-lived credentials</strong>: OIDC lets a workflow assume a cloud role without a stored key</li><li>Scope tokens narrowly (<code>permissions:</code> in Actions; default to read-only)</li><li>Logs mask known secrets but not derived ones; do not echo variables for "debugging"</li><li>Rotate anything that ever appears in a log</li></ul>
+<h4>Speed</h4>
+<ul><li><strong>Cache</strong> dependencies (<code>cache: npm</code>, <code>actions/cache</code>) and Docker layers</li><li><strong>Matrix</strong> builds test several versions in parallel: <code>strategy: matrix: node: [18, 20, 22]</code></li><li><strong>Path filters</strong> skip jobs when only docs changed</li><li><strong>Concurrency</strong> groups cancel superseded runs: <code>concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }</code></li><li>Aim for a PR check under ten minutes; people stop waiting after that</li></ul>
+<h4>Environments and approvals</h4>
+<p>GitHub <strong>environments</strong> (<code>staging</code>, <code>production</code>) hold their own secrets and can require a reviewer before a deploy job runs. Deploy to staging automatically; production after a smoke test and, where the business needs it, a manual approval.</p>
+<h4>Other CI systems</h4>
+<p><strong>GitLab CI</strong> (<code>.gitlab-ci.yml</code>, stages and jobs, built-in registry), <strong>Jenkins</strong> (self-hosted, <code>Jenkinsfile</code>, plugins, still everywhere in enterprises), <strong>CircleCI</strong>, <strong>Azure DevOps Pipelines</strong>, <strong>Argo Workflows</strong>. The ideas map one to one: triggers, jobs, artifacts, secrets, caching.</p>
+<h4>Reusable pieces</h4>
+<p>Do not copy a 200-line workflow into thirty repos. Use <strong>reusable workflows</strong> (<code>workflow_call</code>), composite actions or shared templates, and version them like code.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>The pipeline is an attack target</h4>
+<p>It holds deploy credentials and runs code from pull requests, which makes it the best door into production.</p>
+<ul><li>**<code>pull_request_target</code> and <code>workflow_run</code>** run with secrets in the context of the base repo; checking out and running untrusted PR code there hands secrets to the author. Use plain <code>pull_request</code> for untrusted code.</li><li><strong>Pin third-party actions to a commit SHA</strong>, not a tag that can move</li><li>**Minimal <code>permissions:</code>** on the workflow token, per job</li><li><strong>Self-hosted runners</strong> on public repos can be taken over by a PR; keep them for private code and ephemeral</li><li>Never interpolate untrusted input (<code>${{ github.event.pull_request.title }}</code>) directly into <code>run:</code> scripts: <strong>script injection</strong>. Pass it through an environment variable.</li><li>Dependency confusion and typosquatting: lockfiles (<code>npm ci</code>, <code>pip install --require-hashes</code>), private registries with scoping</li></ul>
+<h4>Supply chain basics</h4>
+<p>Generate an <strong>SBOM</strong> (software bill of materials: Syft, CycloneDX), scan images and dependencies (Trivy, Grype, Dependabot), <strong>sign</strong> artifacts (Sigstore cosign) and verify the signature at deploy, and record <strong>provenance</strong> (SLSA levels: where and how it was built).</p>
+<h4>Testing the pipeline itself</h4>
+<p>Pipelines are code and break. Lint workflows (<code>actionlint</code>), run them locally (<code>act</code>), keep them small, and watch pipeline reliability and duration as metrics.</p>
+<h4>Monorepos and multi-service</h4>
+<p>Build only what changed (path filters, Bazel, Nx, Turborepo), version services independently, and use contract tests so one service's deploy does not silently break another's.</p>
+<h4>Database migrations in the pipeline</h4>
+<p>Run migrations as a separate, reviewed step, make them <strong>backward compatible</strong> (expand, deploy, contract, covered in the deployment strategies chapter), and never let the app auto-migrate on startup in a multi-instance deployment without locking.</p>
+<h4>Interview checks</h4>
+<ul><li>Walk through a pipeline for a web app from commit to production</li><li>Continuous delivery versus continuous deployment</li><li>Where do secrets live and how do you keep them out of logs</li><li>A teammate's PR changes the workflow to print the environment: what is the risk</li><li>Why build once and promote the same artifact</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>deploy.yml</code> is the pipeline for the storefront. After last week's outage, someone says "production deployed even though the tests were failing."</p>
+<p>Find the <strong>name of the job</strong> that has no <code>needs:</code> line, which lets it run in parallel with the tests instead of after them.</p>
+<p>Submit the job name, e.g. <code>submit build</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/devops.html">cheatsheet</a></span></h2><h3>github actions</h3><dl class="man"><dt><code>on: push / pull_request / schedule / workflow_dispatch</code></dt><dd>triggers</dd><dt><code>runs-on: ubuntu-latest</code></dt><dd>the runner image</dd><dt><code>needs: [job]</code></dt><dd>run after another job</dd><dt><code>if: github.ref == &#x27;refs/heads/main&#x27;</code></dt><dd>conditional job or step</dd><dt><code>uses: actions/checkout@v4</code></dt><dd>reuse an action (pin versions)</dd><dt><code>secrets.NAME</code></dt><dd>read a stored secret</dd><dt><code>permissions: contents: read</code></dt><dd>least privilege for the token</dd><dt><code>environment: production</code></dt><dd>per-environment secrets and approvals</dd><dt><code>strategy: matrix:</code></dt><dd>run a job across versions</dd><dt><code>concurrency: group</code></dt><dd>cancel superseded runs</dd></dl><h3>git for pipelines</h3><dl class="man"><dt><code>git tag v1.8.2 &amp;&amp; git push --tags</code></dt><dd>release marker</dd><dt><code>git log --oneline v1.8.1..v1.8.2</code></dt><dd>what shipped</dd><dt><code>git revert sha</code></dt><dd>undo a change safely</dd></dl><h3>good habits</h3><dl class="man"><dt><code>build once, promote the artifact</code></dt><dd>same bits in every environment</dd><dt><code>immutable tags (sha or semver)</code></dt><dd>never deploy latest</dd><dt><code>red blocks merge</code></dt><dd>required status checks</dd></dl></section><nav class="pager"><a href="devops-foundations.html">&lt; DevOps and SRE foundations</a><a href="devops-docker.html">containers and Docker &gt;</a></nav><p><a href="../devops.html">cd ~/devops</a>  · <a href="../courses/DVO300.html">DVO300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "devops-ci-cd", "title": "CI/CD pipelines", "user": "ops", "host": "ops", "brief": "<code>deploy.yml<\/code> is the pipeline for the storefront. After last week's outage, someone says \"production deployed even though the tests were failing.\"\n\nFind the <strong>name of the job<\/strong> that has no <code>needs:<\/code> line, which lets it run in parallel with the tests instead of after them.\n\nSubmit the job name, e.g. <code>submit build<\/code>.", "hints": ["Each job in the file has a name at the top and optionally <code>needs:<\/code>. Jobs without <code>needs<\/code> start immediately.", "<code>grep -n &quot;needs\\|^  [a-z]*:&quot; deploy.yml<\/code> lists job names and their dependencies together."], "answers": ["b7bd55c11b781b0ccc43aa6e57f9dadf0660e9d1d4e27e0979ee43a407d454ae"], "solution": "PGNvZGU+ZGVwbG95PC9jb2RlPiBoYXMgbm8gPGNvZGU+bmVlZHM6IFt0ZXN0LCBidWlsZF08L2NvZGU+LCBzbyBHaXRIdWIgc3RhcnRzIGl0IGF0IHRoZSBzYW1lIHRpbWUgYXMgPGNvZGU+dGVzdDwvY29kZT4uIElmIDxjb2RlPnRlc3Q8L2NvZGU+IGZhaWxzLCA8Y29kZT5kZXBsb3k8L2NvZGU+IGhhcyBhbHJlYWR5IHNoaXBwZWQuIEFkZCA8Y29kZT5uZWVkczogW3Rlc3QsIGJ1aWxkXTwvY29kZT4gKGFuZCA8Y29kZT5pZjogZ2l0aHViLnJlZiA9PSAmI3gyNztyZWZzL2hlYWRzL21haW4mI3gyNzs8L2NvZGU+KSwgYW5kIG1ha2UgcHJvZHVjdGlvbiBhbiBlbnZpcm9ubWVudCB3aXRoIGEgcmVxdWlyZWQgcmV2aWV3ZXIuCg==", "fs": {"/home/ops/devops/ci/deploy.yml": "name: storefront\non:\n  push:\n    branches: [main]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm ci\n      - run: npm test\n  build:\n    runs-on: ubuntu-latest\n    needs: test\n    steps:\n      - uses: actions/checkout@v4\n      - run: docker build -t storefront:${{ github.sha }} .\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ./scripts/deploy.sh production\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/ops/devops/ci", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

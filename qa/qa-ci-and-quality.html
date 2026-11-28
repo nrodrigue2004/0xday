@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CI, performance and quality metrics :: ~/qa :: 0xDay</title>
+<meta name="description" content="Software testing and qa, CI, performance and quality metrics: Tests in the pipeline, flaky policy, k6 load tests, gates, escape rate. Lab: find the endpoint that fails the p95 budget.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">qa --chapter qa-ci-and-quality</p>
+<h1>~/qa/qa-ci-and-quality</h1>
+<p>Tests that do not run on every change are decorations. Wire tests into CI, keep the suite trustworthy, measure performance under load, and report quality with numbers people believe.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="qa-ci-and-quality">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Tests belong in the pipeline</h4>
+<p>A <strong>CI (continuous integration)</strong> server builds and tests every change automatically. If a test fails, the change does not merge. That is the whole point: the suite is the team's safety net, and it only works if it runs <strong>every time</strong> and people <strong>trust</strong> the result.</p>
+<h4>A typical test stage</h4>
+<pre class="ex"><code><span class="o">on: pull_request</span>
+<span class="o">jobs:</span>
+<span class="o">  test:</span>
+<span class="o">    runs-on: ubuntu-latest</span>
+<span class="o">    steps:</span>
+<span class="o">      - uses: actions/checkout@v4</span>
+<span class="o">      - uses: actions/setup-python@v5</span>
+<span class="o">        with: { python-version: &quot;3.12&quot; }</span>
+<span class="o">      - run: pip install -r requirements.txt</span>
+<span class="o">      - run: pytest --junitxml=report.xml --cov=app</span>
+<span class="o">      - uses: actions/upload-artifact@v4</span>
+<span class="o">        if: always()</span>
+<span class="o">        with: { name: test-report, path: report.xml }</span></code></pre>
+<p><code>if: always()</code> uploads the report even when tests fail, which is exactly when you want it.</p>
+<h4>Fast feedback first</h4>
+<p>Order stages by cost: lint and unit tests (seconds) before integration (minutes) before UI (longer). Fail fast. A developer who waits 40 minutes for an answer stops waiting and starts guessing.</p>
+<h4>Reading a failed run</h4>
+<p>Open the job log, find the first red step, read the assertion and the diff, check whether it also fails on <code>main</code> (broken main versus your change), and look at artifacts (screenshots, traces, logs). Decide: product bug, test bug, environment problem, or flake.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/qa/ci/k6-summary.txt</span><button class="run" type="button" data-cmd="cat ~/qa/ci/k6-summary.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Flaky tests</h4>
+<p>A flaky test passes and fails on the same code. Cost: every red build gets a shrug, real failures get ignored, and rerun-until-green becomes habit. Policy that works: <strong>detect</strong> (rerun failures once, record that they flipped), <strong>quarantine</strong> (move out of the blocking set), <strong>ticket with an owner and a date</strong>, <strong>fix or delete</strong>. A deleted flaky test is more honest than one everyone ignores.</p>
+<h4>Test reports and visibility</h4>
+<p>Output <strong>JUnit XML</strong> (a common format) so CI can show per-test results, history and slowest tests. Tools: Allure, ReportPortal, the built-in test tab in GitHub Actions, GitLab and Jenkins. Trend lines (duration, failure rate, flake rate) matter more than a single run.</p>
+<h4>Parallelism and speed</h4>
+<p>Split by file or by timing across machines (<code>pytest -n auto</code>, Playwright <code>--shard</code>), cache dependencies, use slim containers, and run expensive suites on merge or nightly rather than on every push. Measure <strong>time to feedback</strong> as a quality metric in itself.</p>
+<h4>Environments and test data</h4>
+<ul><li><strong>Ephemeral environments</strong> per pull request (containers) beat one shared "staging" everyone fights over</li><li><strong>Seed data</strong> from scripts, never from a copy of production; if you must use production-shaped data, anonymize it</li><li>Reset state between runs; unique names so parallel tests do not collide</li><li>Mock or sandbox third parties (payment sandboxes, fake email inbox such as MailHog)</li></ul>
+<h4>Quality gates</h4>
+<p>Rules a build must pass: all tests green, coverage on <strong>changed</strong> lines above a threshold, no new critical findings from the dependency and code scanners, lint clean, performance within budget. Gates should be few, automatic and explainable.</p>
+<h4>Performance testing basics</h4>
+<p>Questions: how fast, how many users, where does it break, does it recover?</p>
+<ul><li><strong>Load test</strong>: expected traffic. <strong>Stress</strong>: beyond it until it breaks. <strong>Soak</strong>: hours at steady load, finds leaks. <strong>Spike</strong>: sudden burst.</li><li>Measure <strong>percentiles</strong>, not averages. p95 of 800 ms means 1 in 20 requests is slower than that. Averages hide the pain.</li><li>Tools: <strong>k6</strong> (JavaScript scripts, great for CI), JMeter, Locust (Python), Gatling.</li></ul>
+<pre class="ex"><code><span class="o">// k6</span>
+<span class="o">export const options = { thresholds: { http_req_failed: [&quot;rate&lt;0.01&quot;], http_req_duration: [&quot;p(95)&lt;500&quot;] } };</span>
+<span class="o">export default function () { http.get(&quot;https://staging.example.test/api/products&quot;); sleep(1); }</span></code></pre>
+<p><code>k6 run script.js</code> exits non-zero when a threshold fails, so CI can gate on it.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Mutation testing and test quality</h4>
+<p>Coverage tells you what ran; mutation testing tells you what is <strong>checked</strong> (see the fundamentals chapter). Run it nightly on core modules, not on every push.</p>
+<h4>Regression suite design</h4>
+<p>Tag tests by purpose: <code>smoke</code> (minutes, every deploy), <code>regression</code> (on merge or nightly), <code>slow</code> or <code>e2e</code>. Every production bug gets a <strong>regression test</strong> before the fix merges; over time the suite becomes the team's memory. Prune: delete tests for removed features and duplicates that test the same thing at three levels.</p>
+<h4>Release testing and canaries</h4>
+<p>Before release: smoke on the release candidate, regression pass rate, performance versus the last release, upgrade and rollback rehearsed. After: <strong>synthetic monitoring</strong> (a script that logs in and buys something every five minutes against production) and dashboards. QA that stops at "deployed" misses the failures that only show under real traffic.</p>
+<h4>Security checks in the test pipeline</h4>
+<p>Dependency scanning (<code>pip-audit</code>, <code>npm audit</code>, Dependabot), secret scanning (gitleaks), SAST (Semgrep, CodeQL), DAST against staging (OWASP ZAP baseline). Treat findings as bugs with severity, triaged like any others. See the <a href="../sdl.html">secure development track</a>.</p>
+<h4>Accessibility and localization</h4>
+<p>Automated axe scans in the UI suite, plus a manual keyboard-only and screen-reader pass for key flows. Localization: long German strings, right-to-left text, date, number and currency formats, character sets.</p>
+<h4>Career map</h4>
+<p>Manual QA analyst, then QA automation engineer, then SDET (software developer in test) who builds frameworks and tooling, then test lead or quality engineering manager. Lateral moves into DevOps (see the <a href="../devops.html">DevOps track</a>), development, security testing and product. Certifications such as ISTQB Foundation are common in listings; the portfolio matters more: a public repo with a Playwright suite, an API suite and a CI workflow.</p>
+<h4>Interview checks</h4>
+<ul><li>A suite takes 45 minutes: how do you speed it up</li><li>Your first steps with a flaky test</li><li>Why p95 over average</li><li>What belongs in a quality gate, and what would you refuse to gate on</li><li>Design a test strategy for a new payments feature</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The nightly load test ran against staging. <code>k6-summary.txt</code> has the thresholds the team agreed (<strong>p95 under 500 ms</strong>) and the per-endpoint results. Exactly one endpoint breaks the threshold.</p>
+<p>Submit its <strong>path</strong>, e.g. <code>submit /api/x</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/qa.html">cheatsheet</a></span></h2><h3>k6</h3><dl class="man"><dt><code>k6 run script.js</code></dt><dd>run a load test</dd><dt><code>k6 run --vus 50 --duration 2m script.js</code></dt><dd>50 virtual users for two minutes</dd><dt><code>thresholds: http_req_duration p(95)&lt;500</code></dt><dd>fail the run when p95 is over 500 ms</dd><dt><code>thresholds: http_req_failed rate&lt;0.01</code></dt><dd>fail when over 1 percent of requests fail</dd></dl><h3>ci</h3><dl class="man"><dt><code>pytest --junitxml=report.xml</code></dt><dd>machine-readable results</dd><dt><code>if: always()</code></dt><dd>upload artifacts even on failure</dd><dt><code>--shard=1/4</code></dt><dd>run one quarter of the suite</dd><dt><code>pytest -n auto</code></dt><dd>use every core</dd></dl><h3>metrics</h3><dl class="man"><dt><code>defect escape rate</code></dt><dd>production bugs / all bugs</dd><dt><code>flake rate</code></dt><dd>flipped results / runs</dd><dt><code>time to feedback</code></dt><dd>push to result</dd><dt><code>p95 / p99</code></dt><dd>latency a slow request actually sees</dd></dl></section><nav class="pager"><a href="qa-api-testing.html">&lt; API testing</a><span></span></nav><p><a href="../qa.html">cd ~/qa</a>  · <a href="../courses/QA300.html">QA300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "qa-ci-and-quality", "title": "CI, performance and quality metrics", "user": "tester", "host": "qa", "brief": "The nightly load test ran against staging. <code>k6-summary.txt<\/code> has the thresholds the team agreed (<strong>p95 under 500 ms<\/strong>) and the per-endpoint results. Exactly one endpoint breaks the threshold.\n\nSubmit its <strong>path<\/strong>, e.g. <code>submit /api/x<\/code>.", "hints": ["Compare each endpoint's p(95) column with the 500 ms threshold. The units are ms.", "<code>grep api k6-summary.txt | awk &#x27;$3 &gt; 500&#x27;<\/code> lists endpoint rows where the third column (p95) is over 500."], "answers": ["48f11ad2af671dcb99cc95dd1c1d8ff108ad1d4f61b19a6c392630bc54732feb"], "solution": "PGNvZGU+L2FwaS9zZWFyY2g8L2NvZGU+IGhhcyBhIHA5NSBvZiAxMjQwIG1zIHdpdGggYW4gYXZlcmFnZSBvZiBvbmx5IDIxMCBtcy4gVGhlIGF2ZXJhZ2UgbG9va2VkIGZpbmU7IHRoZSBzbG93ZXN0IDUgcGVyY2VudCBvZiB1c2VycyB3YWl0ZWQgb3ZlciBhIHNlY29uZC4gVGhlIHVzdWFsIG5leHQgc3RlcCBpcyB0aGUgcXVlcnkgcGxhbiAoYSBtaXNzaW5nIGluZGV4KSBvciBhIGNvbGQgY2FjaGUuCg==", "fs": {"/home/tester/qa/ci/k6-summary.txt": "# threshold: p95 < 500 ms, errors < 1%\n# path           avg_ms  p95_ms  errors\n/api/products    120     310     0.0%\n/api/cart        95      240     0.1%\n/api/search      210     1240    0.2%\n/api/checkout    180     480     0.4%\n/api/profile     60      150     0.0%\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/tester/qa/ci", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

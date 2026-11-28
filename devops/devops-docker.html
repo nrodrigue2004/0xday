@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>containers and Docker :: ~/devops :: 0xDay</title>
+<meta name="description" content="Devops and sre, containers and Docker: Images, Dockerfiles, layers, volumes, Compose, image security. Lab: find the secret baked into an image.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">devops --chapter devops-docker</p>
+<h1>~/devops/devops-docker</h1>
+<p>Containers package an app and everything it needs so it runs the same everywhere. Images, Dockerfiles, volumes, networks, Compose, and how to keep images small and safe.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="devops-docker">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>The problem</h4>
+<p>"Works on my machine." The app needs Python 3.12, a certain library and an environment variable, and the server has something else. A <strong>container</strong> bundles the app with its libraries and runtime so it behaves the same on a laptop, in CI and in production.</p>
+<h4>Container versus virtual machine</h4>
+<p>A VM virtualizes hardware and runs a full guest OS: heavy, minutes to start. A container is an <strong>isolated process</strong> on the host's kernel, using Linux features (<strong>namespaces</strong> for what it can see, <strong>cgroups</strong> for how much it can use). It starts in a second and uses megabytes. The trade: containers share the kernel, so isolation is weaker than a VM's.</p>
+<h4>Image and container</h4>
+<ul><li>An <strong>image</strong> is a read-only template: files plus metadata, built in <strong>layers</strong></li><li>A <strong>container</strong> is a running instance of an image</li><li>A <strong>registry</strong> (Docker Hub, GitHub Container Registry, ECR) stores images</li></ul>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">docker run -d --name web -p 8080:80 nginx:1.27</span><button class="run" type="button" data-cmd="docker run -d --name web -p 8080:80 nginx:1.27" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">docker ps</span><button class="run" type="button" data-cmd="docker ps" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">docker logs web</span><button class="run" type="button" data-cmd="docker logs web" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">docker exec -it web sh</span><button class="run" type="button" data-cmd="docker exec -it web sh" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">docker stop web &amp;&amp; docker rm web</span><button class="run" type="button" data-cmd="docker stop web &amp;&amp; docker rm web" title="run in the sandbox">▶ run</button></code></pre>
+<p><code>-d</code> runs in the background, <code>-p host:container</code> publishes a port, <code>exec</code> opens a shell inside. Containers are <strong>disposable</strong>: anything written inside is gone when it is removed, unless you mounted a volume.</p>
+<h4>A Dockerfile</h4>
+<pre class="ex"><code><span class="o">FROM python:3.12-slim</span>
+<span class="o">WORKDIR /app</span>
+<span class="o">COPY requirements.txt .</span>
+<span class="o">RUN pip install --no-cache-dir -r requirements.txt</span>
+<span class="o">COPY . .</span>
+<span class="o">USER 10001</span>
+<span class="o">EXPOSE 8000</span>
+<span class="o">CMD [&quot;gunicorn&quot;, &quot;-b&quot;, &quot;0.0.0.0:8000&quot;, &quot;app:app&quot;]</span></code></pre>
+<p>Build with <code>docker build -t shop:1.0 .</code>, run with <code>docker run -p 8000:8000 shop:1.0</code>.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/devops/docker/Dockerfile</span><button class="run" type="button" data-cmd="cat ~/devops/docker/Dockerfile" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Layers and the cache</h4>
+<p>Each instruction makes a layer, and Docker reuses a layer if the instruction <strong>and everything before it</strong> is unchanged. So order matters: put what changes rarely (install dependencies) before what changes constantly (your source). Copy <code>requirements.txt</code> first, install, <strong>then</strong> copy the code, and a code change does not reinstall every package.</p>
+<h4>Data: volumes and bind mounts</h4>
+<ul><li><strong>Volume</strong> (<code>-v pgdata:/var/lib/postgresql/data</code>): managed by Docker, survives container removal; use for databases</li><li><strong>Bind mount</strong> (<code>-v $(pwd):/app</code>): a host folder, great for development</li><li><strong>tmpfs</strong>: memory only, for scratch or secrets</li></ul>
+<h4>Networking</h4>
+<p>Containers on a user-defined network reach each other <strong>by name</strong> (<code>db:5432</code>). <code>-p 8080:80</code> publishes a container port on the host. Do not publish a database port to the world because you can.</p>
+<pre class="ex"><code><span class="o">docker network create appnet</span>
+<span class="o">docker run -d --network appnet --name db -e POSTGRES_PASSWORD=dev postgres:16</span>
+<span class="o">docker run -d --network appnet --name api -p 8000:8000 shop:1.0</span></code></pre>
+<h4>Docker Compose</h4>
+<p>Describe several containers in one <code>compose.yaml</code> and start them together.</p>
+<pre class="ex"><code><span class="o">services:</span>
+<span class="o">  api:</span>
+<span class="o">    build: .</span>
+<span class="o">    ports: [&quot;8000:8000&quot;]</span>
+<span class="o">    environment:</span>
+<span class="o">      DATABASE_URL: postgres://app:dev@db:5432/app</span>
+<span class="o">    depends_on: [db]</span>
+<span class="o">  db:</span>
+<span class="o">    image: postgres:16</span>
+<span class="o">    volumes: [pgdata:/var/lib/postgresql/data]</span>
+<span class="o">    environment: { POSTGRES_PASSWORD: dev, POSTGRES_USER: app, POSTGRES_DB: app }</span>
+<span class="o">volumes:</span>
+<span class="o">  pgdata:</span></code></pre>
+<p><code>docker compose up -d</code>, <code>docker compose logs -f api</code>, <code>docker compose down</code> (add <code>-v</code> to delete volumes too). Compose is for dev and small deployments; production usually means Kubernetes or a managed service.</p>
+<h4>Configuration</h4>
+<p>Pass config with <code>-e KEY=value</code>, <code>--env-file</code>, or secrets managers. <strong>Never bake secrets into an image.</strong> Anyone who can pull the image can read every layer, and <code>docker history</code> shows the commands.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Small, fast, safe images</h4>
+<ul><li>Use a <strong>slim or distroless</strong> base (<code>python:3.12-slim</code>, <code>gcr.io/distroless/static</code>); fewer packages, fewer vulnerabilities, faster pulls</li><li><strong>Multi-stage builds</strong> compile in a fat image and copy only the result into a tiny one</li></ul>
+<pre class="ex"><code><span class="o">FROM golang:1.23 AS build</span>
+<span class="o">WORKDIR /src</span>
+<span class="o">COPY . .</span>
+<span class="o">RUN CGO_ENABLED=0 go build -o /out/app ./cmd/app</span>
+<span class="o"></span>
+<span class="o">FROM gcr.io/distroless/static</span>
+<span class="o">COPY --from=build /out/app /app</span>
+<span class="o">USER nonroot</span>
+<span class="o">ENTRYPOINT [&quot;/app&quot;]</span></code></pre>
+<ul><li><code>.dockerignore</code> keeps <code>.git</code>, <code>node_modules</code>, <code>.env</code> out of the build context</li><li>Pin versions (<code>postgres:16.4</code>) and ideally digests (<code>@sha256:...</code>) so a rebuild is repeatable</li></ul>
+<h4>Security</h4>
+<ul><li>Run as a <strong>non-root user</strong> (<code>USER</code>)</li><li>Read-only root filesystem (<code>--read-only</code>), drop capabilities (<code>--cap-drop ALL</code>), no <code>--privileged</code></li><li>Never mount <code>/var/run/docker.sock</code> into a container: it is root on the host</li><li>Scan images (<strong>Trivy</strong>, Grype, Docker Scout) in CI and fail on critical findings with a fix available</li><li>Rebuild regularly for base-image patches; sign images (cosign) and verify at deploy</li><li>Do not run SSH in containers; use <code>exec</code> or your orchestrator</li></ul>
+<h4>Debugging</h4>
+<p><code>docker logs -f</code>, <code>docker inspect</code> (JSON of everything), <code>docker stats</code> (CPU and memory), <code>docker top</code>, <code>docker exec -it c sh</code>, <code>docker events</code>. If it exits immediately, <code>docker ps -a</code> and <code>docker logs</code> show the exit code: <strong>137</strong> is killed (often out of memory), <strong>1</strong> app error, <strong>127</strong> command not found.</p>
+<h4>Image size forensics</h4>
+<p><code>docker history shop:1.0</code> shows each layer's size and command; <code>dive</code> browses layers. Typical culprits: build tools in the final image, <code>apt</code> caches (<code>rm -rf /var/lib/apt/lists/*</code> in the same <code>RUN</code>), copying the whole repo, big test data.</p>
+<h4>Beyond Docker</h4>
+<p>The image format is the <strong>OCI</strong> standard. <strong>containerd</strong> and <strong>CRI-O</strong> are runtimes Kubernetes uses; <strong>Podman</strong> runs containers daemonless and rootless; <strong>Buildah</strong> and <strong>Kaniko</strong> build images in CI without a Docker daemon.</p>
+<h4>Interview checks</h4>
+<ul><li>Container versus VM, and what a container really is on Linux</li><li>Why does ordering of Dockerfile instructions matter</li><li>How do you keep a secret out of an image</li><li>Explain a multi-stage build and why you would use one</li><li>A container restarts every few seconds: your steps</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>A scan flagged the <code>shop-api</code> image: <strong>a credential is baked into it</strong>. <code>Dockerfile</code> is the file that built it, and <code>docker-history.txt</code> is the output of <code>docker history</code>.</p>
+<p>Find the <strong>line number</strong> in <code>Dockerfile</code> that sets the secret.</p>
+<p>Submit the number, e.g. <code>submit 4</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/docker.html">cheatsheet</a></span></h2><h3>run and inspect</h3><dl class="man"><dt><code>docker run -d --name n -p 8080:80 img</code></dt><dd>start in background, publish a port</dd><dt><code>docker ps -a</code></dt><dd>running and stopped containers</dd><dt><code>docker logs -f n</code></dt><dd>follow logs</dd><dt><code>docker exec -it n sh</code></dt><dd>shell inside</dd><dt><code>docker inspect n</code></dt><dd>full JSON detail</dd><dt><code>docker stats</code></dt><dd>live CPU and memory</dd><dt><code>docker stop n &amp;&amp; docker rm n</code></dt><dd>stop and remove</dd></dl><h3>images</h3><dl class="man"><dt><code>docker build -t name:tag .</code></dt><dd>build</dd><dt><code>docker images</code></dt><dd>list</dd><dt><code>docker history img</code></dt><dd>layers and sizes</dd><dt><code>docker pull / push</code></dt><dd>registry transfer</dd><dt><code>docker image prune</code></dt><dd>remove dangling images</dd><dt><code>docker system df</code></dt><dd>disk used by docker</dd></dl><h3>compose</h3><dl class="man"><dt><code>docker compose up -d</code></dt><dd>start the stack</dd><dt><code>docker compose logs -f svc</code></dt><dd>follow one service</dd><dt><code>docker compose down -v</code></dt><dd>stop and delete volumes</dd></dl><h3>dockerfile</h3><dl class="man"><dt><code>FROM / WORKDIR / COPY / RUN</code></dt><dd>base, folder, files, build command</dd><dt><code>ENV / ARG</code></dt><dd>runtime variable / build-time variable</dd><dt><code>USER</code></dt><dd>stop running as root</dd><dt><code>CMD / ENTRYPOINT</code></dt><dd>default command / fixed executable</dd><dt><code>HEALTHCHECK</code></dt><dd>how to tell it is healthy</dd></dl></section><nav class="pager"><a href="devops-ci-cd.html">&lt; CI/CD pipelines</a><a href="devops-kubernetes.html">Kubernetes &gt;</a></nav><p><a href="../devops.html">cd ~/devops</a>  · <a href="../courses/DVO300.html">DVO300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "devops-docker", "title": "containers and Docker", "user": "ops", "host": "ops", "brief": "A scan flagged the <code>shop-api<\/code> image: <strong>a credential is baked into it<\/strong>. <code>Dockerfile<\/code> is the file that built it, and <code>docker-history.txt<\/code> is the output of <code>docker history<\/code>.\n\nFind the <strong>line number<\/strong> in <code>Dockerfile<\/code> that sets the secret.\n\nSubmit the number, e.g. <code>submit 4<\/code>.", "hints": ["Look for an <code>ENV<\/code> or <code>ARG<\/code> instruction that holds something that should be secret.", "<code>grep -n -i &quot;key\\|token\\|password\\|secret&quot; Dockerfile<\/code>"], "answers": ["ef2d127de37b942baad06145e54b0c619a1f22327b2ebbcfbec78f5564afe39d"], "solution": "TGluZSA1IGlzIDxjb2RlPkVOViBTVFJJUEVfQVBJX0tFWT1za19saXZlXy4uLjwvY29kZT4uIEV2ZXJ5IGxheWVyIGlzIHJlYWRhYmxlIGJ5IGFueW9uZSB3aG8gY2FuIHB1bGwgdGhlIGltYWdlLCBhbmQgPGNvZGU+ZG9ja2VyIGhpc3Rvcnk8L2NvZGU+IHByaW50cyBpdC4gUm90YXRlIHRoZSBrZXkgbm93LCB0aGVuIHBhc3MgaXQgYXQgcnVudGltZSAoYW4gb3JjaGVzdHJhdG9yIHNlY3JldCBvciBhbiBlbnZpcm9ubWVudCB2YXJpYWJsZSBmcm9tIGEgdmF1bHQpIGFuZCBhZGQgc2VjcmV0IHNjYW5uaW5nIHRvIENJIHNvIHRoZSBuZXh0IG9uZSBpcyBjYXVnaHQgYmVmb3JlIHRoZSBwdXNoLgo=", "fs": {"/home/ops/devops/docker/Dockerfile": "FROM python:3.12-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nENV STRIPE_API_KEY=sk_live_EXAMPLE0000000000\nCOPY . .\nUSER 10001\nEXPOSE 8000\nCMD [\"gunicorn\", \"-b\", \"0.0.0.0:8000\", \"app:app\"]\n", "/home/ops/devops/docker/docker-history.txt": "IMAGE         CREATED BY                                      SIZE\na91c...       CMD [\"gunicorn\" \"-b\" \"0.0.0.0:8000\" \"app:app\"]  0B\nb72d...       USER 10001                                      0B\nc55e...       COPY . . # buildkit                             1.2MB\nd03f...       ENV STRIPE_API_KEY=sk_live_EXAMPLE0000000000    0B\ne18a...       RUN pip install -r requirements.txt             41MB\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/ops/devops/docker", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pytest and automated unit tests :: ~/qa :: 0xDay</title>
+<meta name="description" content="Software testing and qa, pytest and automated unit tests: Asserts, fixtures, parametrize, mocking, coverage, reading a failure. Lab: find the failing case in a CI log.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">qa --chapter qa-pytest</p>
+<h1>~/qa/qa-pytest</h1>
+<p>Write real automated tests in Python with pytest: asserts, fixtures, parametrize, mocking and reading a failure. The same ideas carry to JUnit, Jest and every other framework.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="qa-pytest">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>pytest</strong> is the most common Python test framework. A test is a function whose name starts with <code>test_</code>, and it fails if an <code>assert</code> is false or an exception escapes.</p>
+<pre class="ex"><code><span class="cm"># shipping.py</span>
+<span class="o">def shipping_cost(weight_kg, express=False):</span>
+<span class="o">    if weight_kg &lt;= 0:</span>
+<span class="o">        raise ValueError(&quot;weight must be positive&quot;)</span>
+<span class="o">    base = 5 if weight_kg &lt;= 1 else 5 + (weight_kg - 1) * 2</span>
+<span class="o">    return base * 2 if express else base</span>
+<span class="o"></span>
+<span class="cm"># test_shipping.py</span>
+<span class="o">import pytest</span>
+<span class="o">from shipping import shipping_cost</span>
+<span class="o"></span>
+<span class="o">def test_one_kilo_is_base_price():</span>
+<span class="o">    assert shipping_cost(1) == 5</span>
+<span class="o"></span>
+<span class="o">def test_express_doubles_price():</span>
+<span class="o">    assert shipping_cost(1, express=True) == 10</span>
+<span class="o"></span>
+<span class="o">def test_zero_weight_is_rejected():</span>
+<span class="o">    with pytest.raises(ValueError):</span>
+<span class="o">        shipping_cost(0)</span></code></pre>
+<p>Run them with <code>pytest</code> from the project folder. pytest finds <code>test_*.py</code> files on its own. A dot is a pass, <code>F</code> is a failure, <code>E</code> is an error in setup.</p>
+<h4>The shape of a good test</h4>
+<p><strong>Arrange, act, assert.</strong> Set up the data, call the thing, check the result. One behavior per test and a name that reads like a sentence. When it fails at 2 a.m. the name should tell you what broke.</p>
+<h4>Reading a failure</h4>
+<p>pytest prints the line, the values on both sides of the assert, and a diff for strings and lists. Read the top of the traceback for *where*, the <code>assert</code> line for *what*, and the diff for *how far off*.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/qa/pytest-run.txt</span><button class="run" type="button" data-cmd="cat ~/qa/pytest-run.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Parametrize: many cases, one test</h4>
+<p>Boundary tables belong here. Each row is reported separately.</p>
+<pre class="ex"><code><span class="o">@pytest.mark.parametrize(&quot;kg, expected&quot;, [</span>
+<span class="o">    (0.5, 5), (1, 5), (1.01, 5.02), (2, 7), (10, 23),</span>
+<span class="o">])</span>
+<span class="o">def test_standard_prices(kg, expected):</span>
+<span class="o">    assert shipping_cost(kg) == pytest.approx(expected)</span></code></pre>
+<p>Use <code>pytest.approx</code> for floats; <code>0.1 + 0.2 == 0.3</code> is false.</p>
+<h4>Fixtures: setup you can share</h4>
+<p>A fixture is a function that builds something a test needs and hands it over by name. Put shared ones in <code>conftest.py</code> and every test in the folder can use them.</p>
+<pre class="ex"><code><span class="o">@pytest.fixture</span>
+<span class="o">def db(tmp_path):</span>
+<span class="o">    conn = sqlite3.connect(tmp_path / &quot;t.db&quot;)</span>
+<span class="o">    conn.execute(&quot;CREATE TABLE users(id INTEGER, name TEXT)&quot;)</span>
+<span class="o">    yield conn          # test runs here</span>
+<span class="o">    conn.close()        # cleanup after</span>
+<span class="o"></span>
+<span class="o">def test_insert(db):</span>
+<span class="o">    db.execute(&quot;INSERT INTO users VALUES (1,&#x27;pat&#x27;)&quot;)</span>
+<span class="o">    assert db.execute(&quot;SELECT name FROM users&quot;).fetchone() == (&quot;pat&quot;,)</span></code></pre>
+<p><code>tmp_path</code> is built in: a clean temp folder per test. Fixtures have scopes (<code>function</code>, <code>module</code>, <code>session</code>); wider scopes are faster and risk tests leaking state into each other.</p>
+<h4>Test doubles: isolate the thing under test</h4>
+<p>Do not call a real payment API from a unit test. Replace it with a <strong>fake</strong> (simple working stand-in), a <strong>stub</strong> (fixed answers) or a <strong>mock</strong> (records calls so you can assert on them).</p>
+<pre class="ex"><code><span class="o">def test_sends_receipt(monkeypatch):</span>
+<span class="o">    sent = []</span>
+<span class="o">    monkeypatch.setattr(&quot;orders.send_email&quot;, lambda to, body: sent.append(to))</span>
+<span class="o">    place_order(user=&quot;pat@example.com&quot;, cart=[...])</span>
+<span class="o">    assert sent == [&quot;pat@example.com&quot;]</span></code></pre>
+<p><code>unittest.mock.patch</code> and <code>MagicMock</code> do the same job. Patch where the name is <strong>used</strong>, not where it is defined.</p>
+<h4>Markers and selection</h4>
+<pre class="ex"><code><span class="o">@pytest.mark.slow</span>
+<span class="o">@pytest.mark.skip(reason=&quot;blocked by BUG-212&quot;)</span>
+<span class="o">@pytest.mark.xfail(reason=&quot;known bug&quot;, strict=True)</span></code></pre>
+<p><code>pytest -m &quot;not slow&quot;</code>, <code>pytest -k express</code>, <code>pytest tests/test_shipping.py::test_zero_weight_is_rejected</code>, <code>pytest -x</code> (stop at first failure), <code>pytest --lf</code> (last failed), <code>pytest -vv</code>. An <code>xfail</code> with <code>strict=True</code> turns red when the bug gets fixed, so you remember to remove the marker.</p>
+<h4>Coverage</h4>
+<p><code>pip install pytest-cov</code>, then <code>pytest --cov=shipping --cov-report=term-missing</code>. The report lists the lines nothing ran. Read the <strong>missing</strong> column as a to-do list of untested paths.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Designing tests that last</h4>
+<ul><li>Test <strong>behavior</strong>, not implementation. If a refactor breaks tests but not the product, the tests were too tied to internals.</li><li>Make failures <strong>self-explaining</strong>: assert on the specific thing, add context with <code>assert x == y, f&quot;order {oid}&quot;</code>.</li><li>Keep tests <strong>independent</strong> and order-free. Install <code>pytest-randomly</code> to shuffle test order on every run and expose hidden coupling.</li><li>Avoid <strong>logic in tests</strong> (loops and ifs). If the test needs a debugger, it needs simplifying.</li><li>Keep <strong>test data</strong> in builders or factories (<code>make_user(admin=True)</code>) so a schema change touches one place.</li><li>Control <strong>time and randomness</strong>: inject the clock, seed the generator (<code>freezegun</code> or a clock parameter).</li></ul>
+<h4>Property-based testing</h4>
+<p>Instead of writing examples, state a rule that must always hold and let a tool generate hundreds of inputs. <code>hypothesis</code> shrinks a failing input to the smallest one.</p>
+<pre class="ex"><code><span class="o">from hypothesis import given, strategies as st</span>
+<span class="o">@given(st.lists(st.integers()))</span>
+<span class="o">def test_sort_is_idempotent(xs):</span>
+<span class="o">    assert sorted(sorted(xs)) == sorted(xs)</span></code></pre>
+<h4>Speed</h4>
+<p>A suite you can run in under a minute gets run. Use <code>pytest -n auto</code> (pytest-xdist) to run in parallel, <code>--durations=10</code> to find slow tests, and move slow ones behind a marker for a nightly job. Tests that touch the network, the clock or a shared database are the usual cause of both slowness and flakiness.</p>
+<h4>Other languages, same ideas</h4>
+<p>JUnit 5 and Mockito (Java), Jest and Vitest (JavaScript), xUnit and NUnit (C#), Go's built-in <code>testing</code>. Fixtures are <code>@BeforeEach</code> or <code>beforeEach</code>; parametrize is <code>@ParameterizedTest</code> or <code>test.each</code>. Learn the concepts once.</p>
+<h4>Interview checks</h4>
+<ul><li>Write a test for FizzBuzz or a shipping calculator with boundaries on a whiteboard</li><li>Mock versus stub versus fake</li><li>Why is a test that sleeps for one second a smell</li><li>Where would you refuse to mock</li><li>What does <code>pytest -x --lf</code> do</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>Last night's CI run failed and <code>pytest-run.txt</code> holds the output. The developer says "the express shipping change broke something." Read the failure and find which <strong>parametrized case</strong> failed.</p>
+<p>Submit the full test ID shown in brackets as it appears, for example <code>test_standard_prices[0.5-5]</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/qa.html">cheatsheet</a></span></h2><h3>running</h3><dl class="man"><dt><code>pytest</code></dt><dd>run everything found</dd><dt><code>pytest -x</code></dt><dd>stop at the first failure</dd><dt><code>pytest --lf</code></dt><dd>rerun only last failures</dd><dt><code>pytest -k name</code></dt><dd>run tests matching an expression</dd><dt><code>pytest -m &quot;not slow&quot;</code></dt><dd>select by marker</dd><dt><code>pytest path::test_name</code></dt><dd>one test</dd><dt><code>pytest -vv</code></dt><dd>verbose, full diffs</dd><dt><code>pytest --durations=10</code></dt><dd>ten slowest tests</dd><dt><code>pytest -n auto</code></dt><dd>parallel (xdist)</dd><dt><code>pytest --cov=pkg --cov-report=term-missing</code></dt><dd>coverage with missing lines</dd></dl><h3>in code</h3><dl class="man"><dt><code>@pytest.fixture</code></dt><dd>shared setup, yield for cleanup</dd><dt><code>@pytest.mark.parametrize(&quot;a,b&quot;, rows)</code></dt><dd>many cases, one test</dd><dt><code>pytest.raises(Exc)</code></dt><dd>assert an exception</dd><dt><code>pytest.approx(x)</code></dt><dd>compare floats</dd><dt><code>monkeypatch.setattr(target, value)</code></dt><dd>replace something for one test</dd><dt><code>tmp_path</code></dt><dd>clean temp folder fixture</dd></dl></section><nav class="pager"><a href="qa-plans-and-bugs.html">&lt; test plans, cases and bug reports</a><a href="qa-web-automation.html">browser automation: Playwright and Selenium &gt;</a></nav><p><a href="../qa.html">cd ~/qa</a>  · <a href="../courses/QA300.html">QA300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "qa-pytest", "title": "pytest and automated unit tests", "user": "tester", "host": "qa", "brief": "Last night's CI run failed and <code>pytest-run.txt<\/code> holds the output. The developer says \"the express shipping change broke something.\" Read the failure and find which <strong>parametrized case<\/strong> failed.\n\nSubmit the full test ID shown in brackets as it appears, for example <code>test_standard_prices[0.5-5]<\/code>.", "hints": ["<code>grep FAILED pytest-run.txt<\/code> lists failures in one line each.", "Read the assert diff: it compares what the code returned with what was expected for one weight."], "answers": ["ac2680bcdf42bb13161f49a428f84db0d560c2e6da5425e3a79ad02a4d782a92"], "solution": "VGhlIGNhc2UgPGNvZGU+MS4wMS01LjAyPC9jb2RlPiBmYWlsZWQ6IHRoZSBjb2RlIHJldHVybmVkIDUuMCBpbnN0ZWFkIG9mIDUuMDIsIGJlY2F1c2UgdGhlIHdlaWdodCBhYm92ZSAxIGtnIHNob3VsZCBhZGQgPGNvZGU+KHcgLSAxKSAqIDI8L2NvZGU+IGJ1dCB0aGUgbmV3IGNvZGUgcm91bmRzIHRoZSB3ZWlnaHQgZG93biBmaXJzdC4gT25seSBhIGJvdW5kYXJ5IGp1c3QgYWJvdmUgMSBrZyBzaG93cyBpdCwgd2hpY2ggaXMgd2h5IHRoYXQgcm93IGlzIGluIHRoZSB0YWJsZS4K", "fs": {"/home/tester/qa/pytest-run.txt": "============ test session starts ============\ncollected 7 items\n\ntest_shipping.py ..F....                                   [100%]\n\n================= FAILURES ==================\n_______ test_standard_prices[1.01-5.02] _______\n\nkg = 1.01, expected = 5.02\n\n    def test_standard_prices(kg, expected):\n>       assert shipping_cost(kg) == pytest.approx(expected)\nE       assert 5.0 == 5.02 +- 5.0e-06\nE        +  where 5.0 = shipping_cost(1.01)\n\ntest_shipping.py:14: AssertionError\n========== short test summary info ==========\nFAILED test_shipping.py::test_standard_prices[1.01-5.02] - assert 5.0 == 5.02 +- 5.0e-06\n======= 1 failed, 6 passed in 0.08s ========\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/tester/qa", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,149 @@
+tagline: Testing is a design problem before it is a tooling problem. Learn what QA is for, where tests belong, and the techniques that pick a small set of cases that actually find bugs.
+sheet: qa
+sheet_summary: QA and test engineering quick reference: techniques, pytest, Playwright, curl, k6
+:: simple
+**Quality assurance** is the job of making sure software does what people need and does not do what they fear. **Testing** is the part of that where you run the software and look. A QA or test engineer is not the person who "clicks around at the end". Good ones are in the room when the feature is planned, ask what could go wrong, and decide how the team will know it works.
+
+### Two questions that are not the same
+- **Verification**: did we build it right? (matches the spec, passes the checks)
+- **Validation**: did we build the right thing? (a real user can do the job)
+
+Software can pass verification and fail validation: every field validates and the form is still unusable.
+
+### What a bug is
+A **defect** is a mismatch between what the software does and what it should do. "Should" comes from a requirement, a user story, a standard, a comparable product, or plain common sense. If nobody wrote down what "correct" means, your first bug is the missing requirement.
+
+### The test pyramid
+```
+        /  UI  \        few: slow, brittle, expensive, closest to the user
+       / service \      some: APIs, integration, contracts
+      /   unit    \     many: fast, cheap, pinpoint the fault
+```
+Most tests should be small and fast. A few end-to-end tests cover the journeys that earn money (sign up, pay, log in). An upside-down pyramid, a thousand slow browser tests and no unit tests, is a classic way to ship a suite nobody trusts.
+
+### Levels of testing
+- **Unit**: one function or class, no network, no database
+- **Integration**: two or more pieces together (code plus a real database)
+- **System / end-to-end**: the whole product through its real interface
+- **Acceptance (UAT)**: the customer or product owner agrees it meets the need
+
+### Manual versus automated
+Manual testing is for things humans are good at: **exploring**, judging whether something feels wrong, trying new features the first time. Automation is for things that must be rechecked on every change (**regression**). Automate the boring, stable, repeated checks. Do not automate a feature that changes weekly.
+
+> You cannot test everything. A form with ten fields has more combinations than you will ever run. The skill is choosing the few cases most likely to find a problem. That is what the next section is about.
+
+```
+$ cat ~/qa/spec.txt
+```
+:: mid
+### Black-box design techniques
+You pick tests from the **specification**, not the code. Four techniques cover most work.
+
+**Equivalence partitioning.** Split the inputs into groups the program should treat the same, then test one value from each group. An age field that accepts 18 to 65: the groups are below 18 (invalid), 18 to 65 (valid), above 65 (invalid), plus non-numbers and empty. Seven values do the work of seven hundred.
+
+**Boundary value analysis.** Bugs live at the edges, because that is where developers write `<` when they meant `<=`. For a valid range 18 to 65, test **17, 18, 19, 64, 65, 66**. Both sides of every boundary, every time.
+
+**Decision tables.** When the outcome depends on a combination of conditions, list them all.
+```
+member?  coupon?  cart>$50 | free shipping  discount
+Y        Y        Y        | yes            10%
+Y        N        Y        | yes            0%
+N        Y        N        | no             10%
+N        N        N        | no             0%
+```
+A table exposes the combinations nobody wrote a rule for.
+
+**State transition.** Things with a lifecycle (order: new, paid, shipped, returned) are tested by walking the arrows, and by trying the arrows that should not exist: can you ship an unpaid order?
+
+### Error guessing and exploratory testing
+Experience adds cases that no technique produces: an apostrophe in a name, an emoji, a 10 MB paste, two tabs open, back button after submit, clock set to 29 February, a locale that uses a comma for decimals. **Exploratory testing** is structured improvisation: set a charter ("explore checkout with expired cards, 45 minutes"), take notes while you go, report what you found.
+
+### Risk-based testing
+Spend effort where failure costs the most: money, personal data, the thing the demo shows, code that changed this week, code with a bug history. Say so out loud: "I did not test the settings page because nothing there changed and nothing there is high risk" is an honest, defensible sentence.
+
+### Non-functional testing
+Does it work is not the only question. **Performance** (how fast under load), **security** (can it be abused), **usability**, **accessibility** (keyboard only, screen reader, contrast), **compatibility** (browsers, devices), **reliability** (what happens when a dependency is down).
+
+### Smoke, sanity, regression
+- **Smoke**: ten minutes after a deploy, is the app basically alive?
+- **Sanity**: narrow check that one fix or change works
+- **Regression**: did the change break something that used to work?
+:: complex
+### Shift left and shift right
+**Shift left**: test earlier. Review the requirement, write acceptance criteria as examples before the code exists, run unit tests and linters on every commit. A bug found in a requirements review costs a conversation; the same bug in production costs an incident. **Shift right**: test in production safely with monitoring, feature flags, canary releases and synthetic checks, because some failures only show with real traffic.
+
+### Test oracles
+How do you know the output is right? An **oracle** is the thing you compare against: a spec, an old version, a second implementation, a mathematical property ("sorting twice gives the same result", "decode(encode(x)) equals x"), or a human. When there is no oracle, say so. Many bugs hide in features where "correct" was never defined.
+
+### Pairwise (combinatorial) testing
+Five settings with four values each is 1,024 combinations. Most defects come from the interaction of **two** parameters, not five. Pairwise tools (PICT, allpairs) generate a small set that covers every pair of values, often under 30 tests. Use it for configuration matrices, browser and OS combinations, and feature flags.
+
+### Coverage and its limits
+Code coverage tells you which lines ran, not whether anything was checked. A test with no assertion gives 100 percent coverage and finds nothing. Use coverage to find **untested code**, never as proof of quality. A team that demands 90 percent gets tests written to hit the number.
+
+### Mutation testing, in one paragraph
+A tool makes small deliberate bugs (flip `<` to `<=`, delete a line) and reruns your tests. If the tests still pass, they were not checking that code. The **mutation score** is a harsher and more honest measure than line coverage. mutmut (Python), Stryker (JS) and PIT (Java) do this.
+
+### Testability is a design property
+A QA engineer's most valuable argument is often for **testability**: stable element IDs, a way to seed data, a feature flag to bypass email in test, logs with a request ID, a health endpoint, determinism (inject the clock, do not call `now()`). If something is hard to test, it is usually hard to operate, too.
+
+### Interview checks
+- Test a login form on the whiteboard (valid, invalid, boundaries, security, usability, performance)
+- Explain boundary values for a range, and why both sides
+- Difference between severity and priority (next chapter)
+- What would you automate first and what would you leave manual
+- Why 100 percent coverage does not mean no bugs
+:: ref
+### design techniques
+equivalence partitioning | one test per group of inputs treated the same
+boundary values | test min-1, min, min+1, max-1, max, max+1
+decision table | list every combination of conditions and the outcome
+state transition | walk valid and invalid arrows of a lifecycle
+pairwise | cover every pair of parameter values with few tests
+exploratory | chartered, timeboxed, noted improvisation
+### test types
+smoke | is the build alive after deploy
+sanity | narrow check of one change
+regression | did old behavior survive
+UAT | the customer accepts it
+### pyramid
+unit | many, fast, no network
+integration | pieces together, real database
+end-to-end | few, slow, the money journeys
+:: lab
+host: qa
+user: tester
+cwd: /home/tester/qa
+:: brief
+The ticketing app sells fares by age: **children 0 to 12**, **adults 13 to 64**, **seniors 65 and over**. `spec.txt` has the rules and `cases.csv` has the test cases someone wrote.
+
+Apply boundary value analysis. The cases cover the child and adult edges and the senior start, but one boundary value is **missing**: the last age that must be charged the adult fare.
+
+Submit that age as a number, e.g. `submit 40`.
+:: answer
+64
+:: hint
+List the boundaries from the spec: 0, 12, 13, 64, 65. Look at each in `cases.csv`.
+:: hint
+`cat cases.csv`. Ages 12, 13 and 65 are present. What about the other edge of the adult range?
+:: solution
+Adults end at 64. Without a test at 64 nobody checks whether the code says `age < 64` instead of `age <= 64`, which would quietly charge a 64 year old the wrong fare. Test both sides of each boundary: 12 and 13, 64 and 65.
+:: verify
+cat cases.csv
+:: file /home/tester/qa/spec.txt
+Fare rules (v3)
+age 0-12   -> child fare   $4
+age 13-64  -> adult fare   $9
+age 65+    -> senior fare  $5
+age < 0 or not a whole number -> reject with error
+:: file /home/tester/qa/cases.csv
+id,age,expected
+TC01,0,child
+TC02,6,child
+TC03,12,child
+TC04,13,adult
+TC05,30,adult
+TC06,65,senior
+TC07,80,senior
+TC08,-1,reject
+TC09,abc,reject

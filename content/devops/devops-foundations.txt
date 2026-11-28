@@ -1,0 +1,150 @@
+tagline: DevOps is a way of shipping software, not a job title for the person who owns the servers. Learn the loop, the vocabulary, the four numbers that measure it, and the Linux and git you need before any tool.
+sheet: devops
+sheet_summary: DevOps and SRE quick reference: pipelines, delivery metrics, SLOs, the commands you reach for first
+:: simple
+### The problem it solves
+Developers want to ship changes. Operators want nothing to break. When those are two teams who only meet at release time, you get slow, risky, stressful releases: huge batches, a handoff, a weekend deploy, and nobody quite owns the outcome.
+
+**DevOps** says: the people who build it also run it, changes go out in small pieces, and the boring parts (build, test, deploy, monitor) are automated so doing the safe thing is also the easy thing.
+
+### The loop
+```
+plan -> code -> build -> test -> release -> deploy -> operate -> monitor -> (back to plan)
+```
+Every box has tools, and the point is that they connect. A commit triggers a build, the build runs tests, a passing build becomes an artifact, the artifact is deployed, monitoring watches it, and what monitoring learns feeds the next plan.
+
+### SRE in one paragraph
+**Site reliability engineering** is how Google (and now everyone) describes the same goal with an engineering mindset: treat operations as a software problem. SREs write code to run systems, set explicit reliability targets (SLOs), and spend a fixed share of time removing **toil** (manual, repetitive work). DevOps is the philosophy; SRE is one concrete way to practice it. Job listings use the titles almost interchangeably: DevOps engineer, platform engineer, SRE, cloud engineer.
+
+### What you need first
+You cannot automate what you cannot do by hand. Before any tool in this track, be comfortable with:
+- the Linux command line, processes, services, logs, permissions ([Linux guide](../learn/linux-command-line.html))
+- shell scripting ([bash scripting](../learn/bash-scripting.html))
+- git: branches, merges, tags ([git guide](../learn/git-github.html))
+- networking basics: DNS, TCP ports, HTTP, load balancers ([networking](../learn/networking-tcp-ip-dhcp-nat-subnets.html))
+- one programming language, Python for most people
+
+```
+$ cat ~/devops/deploys.csv
+```
+:: mid
+### The four numbers (DORA metrics)
+Years of research (the DORA program) found four measures that separate high-performing delivery teams from the rest, and that speed and stability go **together**, not against each other.
+- **Deployment frequency**: how often you ship to production
+- **Lead time for changes**: commit to running in production
+- **Change failure rate**: share of deployments that cause a failure needing a fix or rollback
+- **Time to restore service**: how fast you recover from a failure
+
+Elite teams deploy many times a day with lead times under a day. They are not reckless; small changes are easier to test, review and undo. Use the numbers to find bottlenecks, **never to rank people**.
+
+### CALMS
+A mnemonic for the culture: **C**ulture (shared ownership, blameless), **A**utomation, **L**ean (small batches, limit work in progress), **M**easurement, **S**haring (docs, postmortems, internal talks).
+
+### The toolchain map
+| area | examples |
+| source and review | GitHub, GitLab, pull requests, branch protection |
+| build and CI | GitHub Actions, GitLab CI, Jenkins |
+| artifacts | container registries, package registries |
+| containers and orchestration | Docker, Kubernetes |
+| infrastructure as code | Terraform, Ansible, CloudFormation, Pulumi |
+| observability | Prometheus, Grafana, Loki, OpenTelemetry, Datadog |
+| incident and on-call | PagerDuty, Opsgenie, runbooks, status pages |
+| security | secret scanners, image scanners, SBOMs, policy as code |
+
+Tools change every few years. The concepts in this track are the stable part, and each chapter ends with commands you can run.
+
+### Environments
+`dev` (tinkering), `staging` (as close to production as you can afford), `production`. Keep them **similar** and differ by configuration, not code. The more they differ, the more "works on staging" lies to you. Configuration lives in environment variables or a config service, secrets in a secret manager, never in git.
+
+### The twelve-factor ideas worth knowing
+One codebase, many deploys; explicit dependencies; config in the environment; backing services as attachable resources; build, release, run kept separate; stateless processes; logs as event streams to stdout. Apps that follow these are easy to containerize and scale.
+
+### Where this track goes
+CI/CD pipelines, Docker, Kubernetes, Terraform, observability, incident response, deployment strategies. Pair it with the [cloud track](../cloud.html) for the platform side and [AI in IT and dev](../ai/ai-it-dev.html) for safe use of AI help.
+:: complex
+### Platform engineering
+At scale, every team reinventing a pipeline is waste. **Platform teams** build an internal developer platform: paved roads (templates, self-service environments, standard pipelines) so product teams ship safely without needing to be infrastructure experts. Measure it like a product: adoption and developer satisfaction.
+
+### Error budgets: the SRE trade
+A reliability target (say 99.9 percent) leaves a small budget for failure, about 43 minutes a month. While budget remains, ship faster. When it is spent, freeze features and fix reliability. This turns the endless argument ("ship!" versus "stability!") into a shared number. See the observability chapter.
+
+### Toil and automation
+Toil is manual, repetitive, automatable work that scales with the service and has no lasting value: restarting a stuck job by hand, rotating a cert by ticket. SRE teams cap toil (Google's guideline is half of the time) and automate the worst first. Automating the wrong thing is also waste: write the runbook, do it manually a few times, then script.
+
+### Trunk-based development and small batches
+Short-lived branches merged to `main` at least daily, with feature flags to hide unfinished work, beat long-lived branches that merge in pain. Smaller changes mean easier review, faster feedback, simpler rollbacks and fewer surprises. Batch size is the lever behind most DORA gains.
+
+### DevSecOps
+Security checks move into the pipeline: secret scanning, dependency and image scanning, SAST and DAST, infrastructure scanning (tfsec, Checkov), signed artifacts, SBOMs. The goal is guardrails that run automatically, not a gate at the end that arrives with a long list of findings. See [secure development](../sdl.html) and the [CS240 CI/CD chapter](../cs/cicd.html).
+
+### Your first portfolio
+A repo with a small app, a Dockerfile, a CI workflow that tests and builds an image, Terraform that provisions a free-tier environment or a local kind cluster, a Grafana dashboard and a short postmortem for a failure you caused on purpose. Link it from your resume.
+
+### Interview checks
+- What is DevOps, in two sentences, without the word "culture"
+- The four DORA metrics and what each tells you
+- DevOps versus SRE versus platform engineering
+- You inherit a monthly manual release: what do you change first
+- What is toil and how do you decide what to automate
+:: ref
+### metrics
+deployment frequency | how often production changes
+lead time for changes | commit to production
+change failure rate | failed deploys / all deploys
+time to restore | outage start to recovery
+### vocabulary
+CI | build and test every change automatically
+CD | deliver (or deploy) every passing change
+IaC | infrastructure defined in version-controlled code
+SLI | measured signal, e.g. share of good requests
+SLO | target for the SLI, e.g. 99.9 percent
+error budget | allowed failure = 100 percent minus the SLO
+toil | manual repetitive work that scales with load
+### first commands
+systemctl status svc | is the service running
+journalctl -u svc -n 50 | recent logs for a service
+ss -tlnp | what is listening on which port
+df -h && free -m | disk and memory
+curl -sI https://host | quick HTTP check
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops
+:: brief
+`deploys.csv` is the last month of production deployments for the checkout service: one row per deployment, with a `result` of `ok` or `failed` (a failed deployment caused an incident or a rollback).
+
+Compute the **change failure rate** as a whole-number percentage (failed deployments divided by all deployments).
+
+Submit the number, e.g. `submit 12`.
+:: answer
+20
+:: hint
+Count the rows: `wc -l deploys.csv` includes the header line.
+:: hint
+`grep -c failed deploys.csv` counts failures. Divide by the number of deployments and multiply by 100.
+:: solution
+There are 20 deployments and 4 failures: 4 / 20 = 20 percent. A change failure rate of 15 percent or less is the usual bar for a strong team; 20 percent with a high deploy frequency suggests the tests are not catching problems, and the failures cluster on Fridays, which is worth a conversation (small batches and Friday freezes are not the same fix).
+:: verify
+grep -c failed deploys.csv
+:: file /home/ops/devops/deploys.csv
+date,id,day,result
+2026-10-01,d-301,Thu,ok
+2026-10-02,d-302,Fri,failed
+2026-10-05,d-303,Mon,ok
+2026-10-06,d-304,Tue,ok
+2026-10-07,d-305,Wed,ok
+2026-10-08,d-306,Thu,ok
+2026-10-09,d-307,Fri,failed
+2026-10-12,d-308,Mon,ok
+2026-10-13,d-309,Tue,ok
+2026-10-14,d-310,Wed,ok
+2026-10-15,d-311,Thu,failed
+2026-10-16,d-312,Fri,ok
+2026-10-19,d-313,Mon,ok
+2026-10-20,d-314,Tue,ok
+2026-10-21,d-315,Wed,ok
+2026-10-22,d-316,Thu,ok
+2026-10-23,d-317,Fri,failed
+2026-10-26,d-318,Mon,ok
+2026-10-27,d-319,Tue,ok
+2026-10-28,d-320,Wed,ok

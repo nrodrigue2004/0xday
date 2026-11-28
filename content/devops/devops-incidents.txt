@@ -1,0 +1,149 @@
+tagline: Things break. SRE and on-call work is about getting the service back fast, communicating clearly, and learning without blame. Roles, severity, runbooks, the first ten minutes, and how to write a postmortem.
+sheet: devops
+:: simple
+### Incident, defined
+An **incident** is an unplanned event that harms or threatens the service users get: errors, slowness, an outage, data loss. This is operational incident response. Security incidents (breaches, malware) share the structure but have their own playbook: see [incident response](../learn/incident-response.html).
+
+### The order of operations
+1. **Detect**: a page, a customer report, a monitor
+2. **Triage**: how bad, who is affected, how many?
+3. **Mitigate**: stop the harm *first*. Roll back, fail over, turn off the feature, add capacity.
+4. **Resolve**: restore normal service
+5. **Learn**: postmortem and follow-ups
+
+The most important sentence in on-call: **mitigate before you diagnose.** Rolling back a bad deploy at minute five beats understanding it perfectly at minute ninety.
+
+### On-call, honestly
+A rotation of engineers carries a pager for a week or so. Healthy teams: at least a few people in the rotation, handoff notes, compensation or time off for night pages, alerts tuned so a normal week has few pages, and escalation to a second person when you are stuck. Being paged is not a sign you failed; sitting stuck for an hour without asking for help is.
+
+### Severity levels
+A shared scale prevents arguments at 3 a.m.:
+- **SEV1**: major outage or data loss affecting many users or revenue. All hands, exec updates.
+- **SEV2**: significant degradation, a key feature down or partial outage
+- **SEV3**: minor impact, workaround exists, handle in hours
+- **SEV4**: cosmetic or single-user, a ticket
+
+When unsure, **declare higher** and downgrade later.
+
+### Your first ten minutes
+- Acknowledge the page so others know it is owned
+- Open the dashboard: what changed and when?
+- Ask: **was there a deploy, config change or traffic spike in the last hour?** Most incidents follow a change.
+- Start a channel or incident ticket and write down times as you go
+- Mitigate (rollback, flip a flag, scale up, fail over), then confirm on the graphs
+
+```
+$ cat ~/devops/inc/timeline.txt
+```
+:: mid
+### Roles in a larger incident
+- **Incident commander (IC)**: owns the response, coordinates, decides; does *not* type commands
+- **Operations / technical lead**: investigates and fixes
+- **Communications lead**: status page and stakeholder updates on a schedule
+- **Scribe**: keeps the timeline
+
+One person in each role keeps a calm response from becoming ten people changing things at once. In a small team one person plays several roles, but name who is the IC.
+
+### Communication
+Post updates on a fixed cadence (every 30 minutes for a SEV1) even when the update is "still investigating." Say what users see, what you know, what you are doing, and when the next update is. No speculation about cause in public, no blame. Keep an internal channel for the working team and a clean status page for customers.
+
+### Runbooks
+A **runbook** is the written procedure for a known alert: what it means, how to confirm it, first mitigations, who to call. Link it in the alert text. Write the runbook the first time you handle an incident, fix it when it is wrong, and automate the steps that never need judgment. A good one is short, tested and findable at 3 a.m.
+
+### Diagnosis, in practice
+- **Start broad, narrow fast**: user-facing symptom, then which service, then which component
+- Compare with a **known-good**: another region, the previous version, yesterday's graph
+- Form a hypothesis, find the **cheapest test** that could disprove it
+- Check recent changes: deploys, flags, config, certificates expiring, quota limits, DNS, dependency outages
+- Linux triage: `uptime`, `top`, `df -h`, `free -m`, `dmesg | tail`, `journalctl -u svc --since "30 min ago"`, `ss -s`
+
+### Common causes, by frequency
+A bad deploy or config change; a dependency outage; resource exhaustion (disk full, memory, connection pool, file descriptors); expired certificate or credential; traffic surge or bad client retry storm; database slow query or lock. Learn to recognize each from its graph shape.
+
+### After the fire
+Confirm recovery on user-facing metrics, not just "the pod is up." Schedule the postmortem within a few days, while memory is fresh. File follow-ups as tickets with owners.
+:: complex
+### Blameless postmortems
+The goal is a **learning document**, not a verdict. People act reasonably given what they knew; if a human could make this mistake, the system allowed it. Ask *how* did our tooling and process let this happen, not *who* did it. Fear makes people hide information, and that is how the same incident returns.
+
+A good postmortem has:
+- **Summary** and **impact** (duration, users, revenue, SLO burn)
+- **Timeline** with timestamps (detected, escalated, mitigated, resolved)
+- **Root causes and contributing factors**: the trigger plus the conditions that let it become an outage
+- **What went well**, **what went badly**, **where we got lucky**
+- **Action items** that are specific, owned and dated, ranked by effect (prevent, detect faster, mitigate faster)
+
+### Five whys, used carefully
+Keep asking why, but stop treating the first answer as the root. "A deploy broke checkout" because "the migration locked the table" because "it ran in business hours" because "we have no check for lock time in review" because "no migration guidelines." The last one is something you can fix. Beware the chain that ends at "human error."
+
+### Detect and recover faster
+Track **MTTD** (detect), **MTTA** (acknowledge), **MTTR** (restore). Most of the total time is usually before anyone acts: tune alerts for fast detection, give responders a one-command rollback, practice.
+
+### Practice: game days and chaos
+Rehearse failure on purpose. A **game day** triggers a controlled failure (kill a node, block a dependency, expire a test cert) in a safe environment, and the team practices detection and response. **Chaos engineering** (Chaos Monkey, Litmus, Gremlin) automates it with a hypothesis ("if a zone fails, p95 stays under 500 ms") and a small blast radius. Start in staging, with a way to stop.
+
+### Reducing future incidents
+Gradual rollouts and automatic rollback on SLO regression, feature flags, rate limits and load shedding, timeouts and circuit breakers so one failing dependency does not take everything down, backups you have actually restored, capacity headroom, and dependency inventories. Prefer **graceful degradation** (show cached results) to hard failure.
+
+### Humans
+Sleep matters; hand off properly; sustained heroics are a defect in the system. Thank people who find and report problems early. Track pages per shift as a health metric for the team.
+
+### Interview checks
+- Walk me through the last time you debugged a production problem
+- Mitigate versus fix: why mitigate first
+- What does an incident commander do
+- What belongs in a postmortem and what does blameless mean
+- Describe a runbook you would write for "disk 95 percent full"
+:: ref
+### triage commands
+uptime | load averages
+top / htop | CPU and memory hogs
+df -h | disk space
+free -m | memory
+dmesg -T | tail | kernel errors, OOM kills
+journalctl -u svc --since "30 min ago" | service logs
+ss -s | socket summary
+kubectl get events --sort-by=.lastTimestamp | cluster events
+### severity
+SEV1 | major outage or data loss
+SEV2 | significant degradation
+SEV3 | minor, workaround exists
+SEV4 | cosmetic or single user
+### metrics
+MTTD / MTTA / MTTR | detect / acknowledge / restore times
+### roles
+incident commander | coordinates, decides
+tech lead | investigates and fixes
+comms lead | status page and updates
+scribe | timeline
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/inc
+:: brief
+`timeline.txt` is the raw event log from Tuesday's checkout outage, mixing alerts, chat and changes from several systems. Errors began at **14:03**.
+
+Find the change that happened **just before** the errors began and most likely caused them. Submit its **identifier** (it starts with `d-`).
+:: answer
+d-418
+:: hint
+Look at the lines tagged `deploy` or `config` in the hour before 14:03.
+:: hint
+`grep -E "deploy|config" timeline.txt` then compare the times with the first error.
+:: solution
+`d-418` (checkout-api 2.7.0) deployed at 14:01, two minutes before the 5xx rate jumped. The earlier `d-417` was a different service and landed at 13:12 with no change in the graphs. Mitigation was a rollback of d-418 at 14:17; the recovery shows at 14:19. The postmortem question is why a bad config passed staging, and why detection took four minutes.
+:: verify
+grep -E "deploy|config" timeline.txt
+:: file /home/ops/devops/inc/timeline.txt
+13:12 deploy   d-417 search-svc 5.2.1 rolled out to prod
+13:40 chat     nina: lunch, back at 14
+14:01 deploy   d-418 checkout-api 2.7.0 rolled out to prod
+14:03 alert    checkout 5xx ratio 0.4% -> 31%
+14:04 alert    pagerduty page to on-call (omar)
+14:06 chat     omar: acking, looking at checkout dashboard
+14:09 chat     omar: db fine, cpu fine, errors are 'payment provider timeout'
+14:12 chat     omar: new timeout in config is 200ms, was 2000ms
+14:15 config   payments timeout 200ms (in d-418)
+14:17 action   rollback d-418 started
+14:19 alert    checkout 5xx ratio back to 0.3%
+14:30 status   resolved

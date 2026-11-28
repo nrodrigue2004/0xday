@@ -1,0 +1,139 @@
+tagline: Most of an app's logic lives behind its API, and API tests are faster and sturdier than UI tests. Test requests with curl, automate them in pytest, and check what the screens never show.
+sheet: qa
+:: simple
+An **API** is how clients (a website, a phone app, another service) talk to the server, usually **HTTP with JSON**. API testing sends requests directly and checks the responses. No browser, so it is quick and precise.
+
+### What to check on every call
+- **Status code**: 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized (not logged in), 403 Forbidden (logged in, not allowed), 404 Not Found, 409 Conflict, 422 Unprocessable, 429 Too Many Requests, 500 Server Error
+- **Body**: right fields, right types, right values
+- **Headers**: `Content-Type`, caching, security headers
+- **Time**: how long it took
+- **Side effects**: did the database change? Did an email go out?
+
+### curl: the tester's first tool
+```
+$ curl -s https://api.example.test/v1/products/7
+$ curl -i https://api.example.test/v1/products/7
+$ curl -s -X POST https://api.example.test/v1/orders -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"sku":"SKU-77","qty":2}'
+```
+`-s` is quiet, `-i` shows response headers, `-X` sets the method, `-H` adds a header, `-d` sends a body, `-w "%{http_code} %{time_total}\n" -o /dev/null` prints just status and time. `| jq .` makes JSON readable.
+
+### The HTTP verbs
+`GET` read, `POST` create, `PUT` replace, `PATCH` change part, `DELETE` remove. `GET` must not change data. Check that repeating a `PUT` or `DELETE` gives the same end state (**idempotent**).
+
+### Test the ordinary and the broken
+For each endpoint: valid request; missing required field; wrong type (`"qty":"two"`); too long; negative or zero; empty body; wrong method; no auth; someone else's ID. A good API returns a clear 4xx with a message, never a 500 or a stack trace.
+
+```
+$ cat ~/qa/api/transcript.txt
+```
+:: mid
+### Automate with pytest and requests
+```
+import requests
+BASE = "https://api.example.test/v1"
+
+def test_create_order(auth_headers):
+    r = requests.post(f"{BASE}/orders", json={"sku": "SKU-77", "qty": 2},
+                      headers=auth_headers, timeout=5)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["qty"] == 2 and body["status"] == "new"
+    # side effect: the order is retrievable
+    assert requests.get(f"{BASE}/orders/{body['id']}", headers=auth_headers, timeout=5).status_code == 200
+
+def test_qty_zero_rejected(auth_headers):
+    r = requests.post(f"{BASE}/orders", json={"sku": "SKU-77", "qty": 0}, headers=auth_headers, timeout=5)
+    assert r.status_code == 422
+```
+Always set a `timeout`. A fixture logs in once and returns the headers. Clean up what you create (delete the order) or use a throwaway test tenant.
+
+### Schemas and contracts
+Assert the **shape**, not just a few fields: use JSON Schema (`jsonschema` library, or Pydantic models) so a renamed or retyped field fails loudly. If the API has an **OpenAPI** spec (`/openapi.json`, `/swagger`), generate tests or validate responses against it (tools: Schemathesis, Dredd). **Consumer-driven contract testing** (Pact) lets a front end state what it relies on and fails the provider's build if a change would break it.
+
+### Authentication cases
+- No token: 401. Expired, tampered or malformed token: 401.
+- Valid token, wrong role: 403.
+- Valid token, **someone else's object**: 403 or 404, never 200. This is the most common serious API bug (**BOLA / IDOR**): test it for every endpoint that takes an ID.
+- Token in the URL or logs: report it.
+
+### Postman and Newman
+Postman builds and organizes requests in collections, with environments (dev, staging) and scripts that assert on responses. **Newman** runs the same collection from the command line in CI. Fine for exploration and smoke checks; larger suites usually live better in code, in version control.
+
+### Mock servers
+When a dependency is not ready or is unreliable, stand up a fake: WireMock, MockServer, `responses` (Python), or Mockoon. Return canned answers, including failures: 500s, slow replies, malformed JSON, timeouts. Your own code's error handling is untested until you do.
+:: complex
+### Negative and security-minded testing
+Think like a user and like an attacker, with the permission to do so on your own test environment.
+- **Injection**: quotes, `<script>`, `../../etc/passwd`, SQL fragments in every string field. A 500 on a quote is a finding.
+- **Mass assignment**: send extra fields (`"role":"admin"`, `"price":0`) on create or update; the server should ignore them.
+- **Excessive data**: does `GET /users/5` return fields the screen never shows (hash, internal flags)?
+- **Rate limits**: hammer login and password reset; expect 429.
+- **Verbs and versions**: old `/v1` endpoints often lack fixes made in `/v3`.
+- **Pagination**: `limit=1000000`, negative offsets, deep pages.
+- **Idempotency**: submit the same payment request twice; you should not double-charge. Good APIs accept an `Idempotency-Key` header.
+
+### Concurrency and consistency
+Fire two requests at once (`xargs -P`, `asyncio`, k6). Spend a balance twice? Book the last seat twice? Race conditions never show in single-threaded manual tests.
+
+### Asynchronous APIs
+Webhooks, queues and "202 Accepted" endpoints: poll with a timeout (`wait until status == "done"`), never a bare sleep. Check retries and what happens when the consumer is down or sends a duplicate.
+
+### GraphQL, gRPC, and others
+GraphQL: one endpoint, test each query and mutation, check depth limits, introspection in production, and authorization in every resolver. gRPC: `grpcurl` is the curl. Ideas carry over: contract, auth, negatives, limits.
+
+### Where API tests run
+On every pull request against an ephemeral or shared test environment, with seeded data and a dedicated test account. Keep them fast (seconds), deterministic, and independent of the UI suite. They are the best value in the pyramid.
+
+### Interview checks
+- 401 versus 403, and 404 for someone else's resource
+- What would you test on `POST /orders`
+- How do you test an endpoint that sends an email
+- What is contract testing and when is it worth it
+- Idempotent versus safe HTTP methods
+:: ref
+### curl
+curl -s URL | quiet GET
+curl -i URL | include response headers
+curl -X POST URL -H "Content-Type: application/json" -d '{...}' | POST JSON
+curl -H "Authorization: Bearer $T" URL | send a token
+curl -o /dev/null -s -w "%{http_code} %{time_total}\n" URL | status and time only
+curl -s URL | jq '.items[].id' | pick fields
+### status codes
+200 / 201 / 204 | ok / created / no content
+400 / 422 | bad request / validation failed
+401 / 403 | not authenticated / not allowed
+404 / 409 / 429 | missing / conflict / rate limited
+500 / 502 / 503 | server error / bad gateway / unavailable
+### what to try
+other user's ID | expect 403 or 404, never 200
+extra JSON fields | mass assignment check
+wrong types and sizes | expect a clean 4xx
+no token, expired token | expect 401
+:: lab
+host: qa
+user: tester
+cwd: /home/tester/qa/api
+:: brief
+`transcript.txt` is a recorded session from testing the Orbit Shop API in staging. Each request notes who made it. One response is a **serious authorization bug**: a user received data that is not theirs.
+
+Submit the **request path** that exposed it, e.g. `submit /v1/things/9`.
+:: answer
+/v1/orders/9021
+:: hint
+Compare the user making the request with the `owner` field in the response body.
+:: hint
+`grep owner transcript.txt` and look for a mismatch with the user.
+:: solution
+`pat` asked for `/v1/orders/9021` and got a 200 with an order whose owner is `sam`. The API checks that the token is valid but not that the order belongs to the caller: broken object level authorization (BOLA, the API form of IDOR). It should return 403 or 404. The fix goes in the order handler, and the test should be repeated for every endpoint that takes an ID.
+:: verify
+grep owner transcript.txt
+:: file /home/tester/qa/api/transcript.txt
+# staging, build 4.8.1
+[pat] GET /v1/orders/9020   -> 200 {"id":9020,"owner":"pat","total":39.00}
+[pat] GET /v1/orders/9021   -> 200 {"id":9021,"owner":"sam","total":120.50}
+[sam] GET /v1/orders/9021   -> 200 {"id":9021,"owner":"sam","total":120.50}
+[pat] GET /v1/admin/users   -> 403 {"error":"forbidden"}
+[none] GET /v1/orders/9020  -> 401 {"error":"unauthenticated"}
+[pat] POST /v1/orders qty=0 -> 422 {"error":"qty must be >= 1"}
+[pat] GET /v1/products/7    -> 200 {"id":7,"name":"Lamp","price":24.00}

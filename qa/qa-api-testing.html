@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API testing :: ~/qa :: 0xDay</title>
+<meta name="description" content="Software testing and qa, API testing: curl, status codes, pytest and requests, schemas, auth cases, mass assignment. Lab: find the broken authorization in a transcript.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">qa --chapter qa-api-testing</p>
+<h1>~/qa/qa-api-testing</h1>
+<p>Most of an app's logic lives behind its API, and API tests are faster and sturdier than UI tests. Test requests with curl, automate them in pytest, and check what the screens never show.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="qa-api-testing">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>An <strong>API</strong> is how clients (a website, a phone app, another service) talk to the server, usually <strong>HTTP with JSON</strong>. API testing sends requests directly and checks the responses. No browser, so it is quick and precise.</p>
+<h4>What to check on every call</h4>
+<ul><li><strong>Status code</strong>: 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized (not logged in), 403 Forbidden (logged in, not allowed), 404 Not Found, 409 Conflict, 422 Unprocessable, 429 Too Many Requests, 500 Server Error</li><li><strong>Body</strong>: right fields, right types, right values</li><li><strong>Headers</strong>: <code>Content-Type</code>, caching, security headers</li><li><strong>Time</strong>: how long it took</li><li><strong>Side effects</strong>: did the database change? Did an email go out?</li></ul>
+<h4>curl: the tester's first tool</h4>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">curl -s https://api.example.test/v1/products/7</span><button class="run" type="button" data-cmd="curl -s https://api.example.test/v1/products/7" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">curl -i https://api.example.test/v1/products/7</span><button class="run" type="button" data-cmd="curl -i https://api.example.test/v1/products/7" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">curl -s -X POST https://api.example.test/v1/orders -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;Content-Type: application/json&quot; -d &#x27;{&quot;sku&quot;:&quot;SKU-77&quot;,&quot;qty&quot;:2}&#x27;</span><button class="run" type="button" data-cmd="curl -s -X POST https://api.example.test/v1/orders -H &quot;Authorization: Bearer $TOKEN&quot; -H &quot;Content-Type: application/json&quot; -d &#x27;{&quot;sku&quot;:&quot;SKU-77&quot;,&quot;qty&quot;:2}&#x27;" title="run in the sandbox">▶ run</button></code></pre>
+<p><code>-s</code> is quiet, <code>-i</code> shows response headers, <code>-X</code> sets the method, <code>-H</code> adds a header, <code>-d</code> sends a body, <code>-w &quot;%{http_code} %{time_total}\n&quot; -o /dev/null</code> prints just status and time. <code>| jq .</code> makes JSON readable.</p>
+<h4>The HTTP verbs</h4>
+<p><code>GET</code> read, <code>POST</code> create, <code>PUT</code> replace, <code>PATCH</code> change part, <code>DELETE</code> remove. <code>GET</code> must not change data. Check that repeating a <code>PUT</code> or <code>DELETE</code> gives the same end state (<strong>idempotent</strong>).</p>
+<h4>Test the ordinary and the broken</h4>
+<p>For each endpoint: valid request; missing required field; wrong type (<code>&quot;qty&quot;:&quot;two&quot;</code>); too long; negative or zero; empty body; wrong method; no auth; someone else's ID. A good API returns a clear 4xx with a message, never a 500 or a stack trace.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/qa/api/transcript.txt</span><button class="run" type="button" data-cmd="cat ~/qa/api/transcript.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Automate with pytest and requests</h4>
+<pre class="ex"><code><span class="o">import requests</span>
+<span class="o">BASE = &quot;https://api.example.test/v1&quot;</span>
+<span class="o"></span>
+<span class="o">def test_create_order(auth_headers):</span>
+<span class="o">    r = requests.post(f&quot;{BASE}/orders&quot;, json={&quot;sku&quot;: &quot;SKU-77&quot;, &quot;qty&quot;: 2},</span>
+<span class="o">                      headers=auth_headers, timeout=5)</span>
+<span class="o">    assert r.status_code == 201</span>
+<span class="o">    body = r.json()</span>
+<span class="o">    assert body[&quot;qty&quot;] == 2 and body[&quot;status&quot;] == &quot;new&quot;</span>
+<span class="o">    # side effect: the order is retrievable</span>
+<span class="o">    assert requests.get(f&quot;{BASE}/orders/{body[&#x27;id&#x27;]}&quot;, headers=auth_headers, timeout=5).status_code == 200</span>
+<span class="o"></span>
+<span class="o">def test_qty_zero_rejected(auth_headers):</span>
+<span class="o">    r = requests.post(f&quot;{BASE}/orders&quot;, json={&quot;sku&quot;: &quot;SKU-77&quot;, &quot;qty&quot;: 0}, headers=auth_headers, timeout=5)</span>
+<span class="o">    assert r.status_code == 422</span></code></pre>
+<p>Always set a <code>timeout</code>. A fixture logs in once and returns the headers. Clean up what you create (delete the order) or use a throwaway test tenant.</p>
+<h4>Schemas and contracts</h4>
+<p>Assert the <strong>shape</strong>, not just a few fields: use JSON Schema (<code>jsonschema</code> library, or Pydantic models) so a renamed or retyped field fails loudly. If the API has an <strong>OpenAPI</strong> spec (<code>/openapi.json</code>, <code>/swagger</code>), generate tests or validate responses against it (tools: Schemathesis, Dredd). <strong>Consumer-driven contract testing</strong> (Pact) lets a front end state what it relies on and fails the provider's build if a change would break it.</p>
+<h4>Authentication cases</h4>
+<ul><li>No token: 401. Expired, tampered or malformed token: 401.</li><li>Valid token, wrong role: 403.</li><li>Valid token, <strong>someone else's object</strong>: 403 or 404, never 200. This is the most common serious API bug (<strong>BOLA / IDOR</strong>): test it for every endpoint that takes an ID.</li><li>Token in the URL or logs: report it.</li></ul>
+<h4>Postman and Newman</h4>
+<p>Postman builds and organizes requests in collections, with environments (dev, staging) and scripts that assert on responses. <strong>Newman</strong> runs the same collection from the command line in CI. Fine for exploration and smoke checks; larger suites usually live better in code, in version control.</p>
+<h4>Mock servers</h4>
+<p>When a dependency is not ready or is unreliable, stand up a fake: WireMock, MockServer, <code>responses</code> (Python), or Mockoon. Return canned answers, including failures: 500s, slow replies, malformed JSON, timeouts. Your own code's error handling is untested until you do.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Negative and security-minded testing</h4>
+<p>Think like a user and like an attacker, with the permission to do so on your own test environment.</p>
+<ul><li><strong>Injection</strong>: quotes, <code>&lt;script&gt;</code>, <code>../../etc/passwd</code>, SQL fragments in every string field. A 500 on a quote is a finding.</li><li><strong>Mass assignment</strong>: send extra fields (<code>&quot;role&quot;:&quot;admin&quot;</code>, <code>&quot;price&quot;:0</code>) on create or update; the server should ignore them.</li><li><strong>Excessive data</strong>: does <code>GET /users/5</code> return fields the screen never shows (hash, internal flags)?</li><li><strong>Rate limits</strong>: hammer login and password reset; expect 429.</li><li><strong>Verbs and versions</strong>: old <code>/v1</code> endpoints often lack fixes made in <code>/v3</code>.</li><li><strong>Pagination</strong>: <code>limit=1000000</code>, negative offsets, deep pages.</li><li><strong>Idempotency</strong>: submit the same payment request twice; you should not double-charge. Good APIs accept an <code>Idempotency-Key</code> header.</li></ul>
+<h4>Concurrency and consistency</h4>
+<p>Fire two requests at once (<code>xargs -P</code>, <code>asyncio</code>, k6). Spend a balance twice? Book the last seat twice? Race conditions never show in single-threaded manual tests.</p>
+<h4>Asynchronous APIs</h4>
+<p>Webhooks, queues and "202 Accepted" endpoints: poll with a timeout (<code>wait until status == &quot;done&quot;</code>), never a bare sleep. Check retries and what happens when the consumer is down or sends a duplicate.</p>
+<h4>GraphQL, gRPC, and others</h4>
+<p>GraphQL: one endpoint, test each query and mutation, check depth limits, introspection in production, and authorization in every resolver. gRPC: <code>grpcurl</code> is the curl. Ideas carry over: contract, auth, negatives, limits.</p>
+<h4>Where API tests run</h4>
+<p>On every pull request against an ephemeral or shared test environment, with seeded data and a dedicated test account. Keep them fast (seconds), deterministic, and independent of the UI suite. They are the best value in the pyramid.</p>
+<h4>Interview checks</h4>
+<ul><li>401 versus 403, and 404 for someone else's resource</li><li>What would you test on <code>POST /orders</code></li><li>How do you test an endpoint that sends an email</li><li>What is contract testing and when is it worth it</li><li>Idempotent versus safe HTTP methods</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>transcript.txt</code> is a recorded session from testing the Orbit Shop API in staging. Each request notes who made it. One response is a <strong>serious authorization bug</strong>: a user received data that is not theirs.</p>
+<p>Submit the <strong>request path</strong> that exposed it, e.g. <code>submit /v1/things/9</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/qa.html">cheatsheet</a></span></h2><h3>curl</h3><dl class="man"><dt><code>curl -s URL</code></dt><dd>quiet GET</dd><dt><code>curl -i URL</code></dt><dd>include response headers</dd><dt><code>curl -X POST URL -H &quot;Content-Type: application/json&quot; -d &#x27;{...}&#x27;</code></dt><dd>POST JSON</dd><dt><code>curl -H &quot;Authorization: Bearer $T&quot; URL</code></dt><dd>send a token</dd><dt><code>curl -o /dev/null -s -w &quot;%{http_code} %{time_total}\n&quot; URL</code></dt><dd>status and time only</dd><dt><code>curl -s URL | jq &#x27;.items[].id&#x27;</code></dt><dd>pick fields</dd></dl><h3>status codes</h3><dl class="man"><dt><code>200 / 201 / 204</code></dt><dd>ok / created / no content</dd><dt><code>400 / 422</code></dt><dd>bad request / validation failed</dd><dt><code>401 / 403</code></dt><dd>not authenticated / not allowed</dd><dt><code>404 / 409 / 429</code></dt><dd>missing / conflict / rate limited</dd><dt><code>500 / 502 / 503</code></dt><dd>server error / bad gateway / unavailable</dd></dl><h3>what to try</h3><dl class="man"><dt><code>other user&#x27;s ID</code></dt><dd>expect 403 or 404, never 200</dd><dt><code>extra JSON fields</code></dt><dd>mass assignment check</dd><dt><code>wrong types and sizes</code></dt><dd>expect a clean 4xx</dd><dt><code>no token, expired token</code></dt><dd>expect 401</dd></dl></section><nav class="pager"><a href="qa-web-automation.html">&lt; browser automation: Playwright and Selenium</a><a href="qa-ci-and-quality.html">CI, performance and quality metrics &gt;</a></nav><p><a href="../qa.html">cd ~/qa</a>  · <a href="../courses/QA300.html">QA300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "qa-api-testing", "title": "API testing", "user": "tester", "host": "qa", "brief": "<code>transcript.txt<\/code> is a recorded session from testing the Orbit Shop API in staging. Each request notes who made it. One response is a <strong>serious authorization bug<\/strong>: a user received data that is not theirs.\n\nSubmit the <strong>request path<\/strong> that exposed it, e.g. <code>submit /v1/things/9<\/code>.", "hints": ["Compare the user making the request with the <code>owner<\/code> field in the response body.", "<code>grep owner transcript.txt<\/code> and look for a mismatch with the user."], "answers": ["c43680846de5fe74c660571487ec040fbf5e6e7141030383a3736c661a7c34f1"], "solution": "PGNvZGU+cGF0PC9jb2RlPiBhc2tlZCBmb3IgPGNvZGU+L3YxL29yZGVycy85MDIxPC9jb2RlPiBhbmQgZ290IGEgMjAwIHdpdGggYW4gb3JkZXIgd2hvc2Ugb3duZXIgaXMgPGNvZGU+c2FtPC9jb2RlPi4gVGhlIEFQSSBjaGVja3MgdGhhdCB0aGUgdG9rZW4gaXMgdmFsaWQgYnV0IG5vdCB0aGF0IHRoZSBvcmRlciBiZWxvbmdzIHRvIHRoZSBjYWxsZXI6IGJyb2tlbiBvYmplY3QgbGV2ZWwgYXV0aG9yaXphdGlvbiAoQk9MQSwgdGhlIEFQSSBmb3JtIG9mIElET1IpLiBJdCBzaG91bGQgcmV0dXJuIDQwMyBvciA0MDQuIFRoZSBmaXggZ29lcyBpbiB0aGUgb3JkZXIgaGFuZGxlciwgYW5kIHRoZSB0ZXN0IHNob3VsZCBiZSByZXBlYXRlZCBmb3IgZXZlcnkgZW5kcG9pbnQgdGhhdCB0YWtlcyBhbiBJRC4K", "fs": {"/home/tester/qa/api/transcript.txt": "# staging, build 4.8.1\n[pat] GET /v1/orders/9020   -> 200 {\"id\":9020,\"owner\":\"pat\",\"total\":39.00}\n[pat] GET /v1/orders/9021   -> 200 {\"id\":9021,\"owner\":\"sam\",\"total\":120.50}\n[sam] GET /v1/orders/9021   -> 200 {\"id\":9021,\"owner\":\"sam\",\"total\":120.50}\n[pat] GET /v1/admin/users   -> 403 {\"error\":\"forbidden\"}\n[none] GET /v1/orders/9020  -> 401 {\"error\":\"unauthenticated\"}\n[pat] POST /v1/orders qty=0 -> 422 {\"error\":\"qty must be >= 1\"}\n[pat] GET /v1/products/7    -> 200 {\"id\":7,\"name\":\"Lamp\",\"price\":24.00}\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/tester/qa/api", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kubernetes :: ~/devops :: 0xDay</title>
+<meta name="description" content="Devops and sre, Kubernetes: Objects, kubectl, probes, resources, debugging a pod. Lab: read a CrashLoopBackOff.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">devops --chapter devops-kubernetes</p>
+<h1>~/devops/devops-kubernetes</h1>
+<p>Kubernetes runs containers across many machines and keeps them healthy. Learn the objects, the kubectl workflow, and how to read a pod that will not start.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="devops-kubernetes">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>What it is for</h4>
+<p>One container on one machine you can manage by hand. A hundred containers on twenty machines, with rolling updates and failures, you cannot. <strong>Kubernetes (k8s)</strong> is an orchestrator: you declare what you want ("run three copies of this image, reachable on port 80") and it works continuously to make reality match.</p>
+<h4>Declarative and reconciling</h4>
+<p>You write YAML describing <strong>desired state</strong>. Controllers compare it with <strong>actual state</strong> and fix the difference: a pod dies, a new one starts; you change the replica count, it scales. That loop is the core idea of everything in Kubernetes.</p>
+<h4>The objects you meet first</h4>
+<ul><li><strong>Pod</strong>: one or more containers that run together; the smallest unit. Disposable.</li><li><strong>Deployment</strong>: keeps N identical pods running and does rolling updates</li><li><strong>Service</strong>: a stable name and IP in front of changing pods (load balancing inside the cluster)</li><li><strong>Ingress</strong> (or Gateway): HTTP routing from outside to services</li><li><strong>ConfigMap / Secret</strong>: configuration and sensitive values injected as environment variables or files</li><li><strong>Namespace</strong>: a named partition to separate teams or environments</li><li><strong>Node</strong>: a machine in the cluster</li></ul>
+<h4>A Deployment and a Service</h4>
+<pre class="ex"><code><span class="o">apiVersion: apps/v1</span>
+<span class="o">kind: Deployment</span>
+<span class="o">metadata: { name: shop }</span>
+<span class="o">spec:</span>
+<span class="o">  replicas: 3</span>
+<span class="o">  selector: { matchLabels: { app: shop } }</span>
+<span class="o">  template:</span>
+<span class="o">    metadata: { labels: { app: shop } }</span>
+<span class="o">    spec:</span>
+<span class="o">      containers:</span>
+<span class="o">        - name: shop</span>
+<span class="o">          image: registry.example.test/shop:1.4.2</span>
+<span class="o">          ports: [{ containerPort: 8000 }]</span>
+<span class="o">---</span>
+<span class="o">apiVersion: v1</span>
+<span class="o">kind: Service</span>
+<span class="o">metadata: { name: shop }</span>
+<span class="o">spec:</span>
+<span class="o">  selector: { app: shop }</span>
+<span class="o">  ports: [{ port: 80, targetPort: 8000 }]</span></code></pre>
+<p>Labels and selectors are how objects find each other: the Service sends traffic to any pod labelled <code>app: shop</code>.</p>
+<h4>kubectl, the remote control</h4>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">kubectl get pods -n shop</span><button class="run" type="button" data-cmd="kubectl get pods -n shop" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">kubectl describe pod shop-7d9f-abcde</span><button class="run" type="button" data-cmd="kubectl describe pod shop-7d9f-abcde" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">kubectl logs shop-7d9f-abcde</span><button class="run" type="button" data-cmd="kubectl logs shop-7d9f-abcde" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">kubectl apply -f shop.yaml</span><button class="run" type="button" data-cmd="kubectl apply -f shop.yaml" title="run in the sandbox">▶ run</button></code></pre>
+<p><code>get</code> lists, <code>describe</code> shows detail and <strong>events</strong> (the first place to look when something is wrong), <code>logs</code> prints container output, <code>apply</code> makes the cluster match a file.</p>
+<h4>Practice for free</h4>
+<p>Install <strong>kind</strong> or <strong>minikube</strong> (a cluster in Docker on your laptop) or K3s on a spare machine. A Kubernetes lab costs nothing.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>How a request gets to your app</h4>
+<p><code>client -&gt; Ingress (HTTP routing, TLS) -&gt; Service (stable IP, load balancing) -&gt; Pod -&gt; container</code>. DNS inside the cluster: <code>shop.shop.svc.cluster.local</code>, or just <code>shop</code> within the same namespace.</p>
+<h4>Health: probes</h4>
+<ul><li><strong>Readiness probe</strong>: is the pod ready for traffic? Failing pods are removed from the Service, not restarted.</li><li><strong>Liveness probe</strong>: is it stuck? Failing triggers a restart. Be careful; an aggressive liveness probe on a slow startup causes restart loops.</li><li><strong>Startup probe</strong>: gives slow apps time before the others begin.</li></ul>
+<pre class="ex"><code><span class="o">readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }</span></code></pre>
+<h4>Resources</h4>
+<p>Set <strong>requests</strong> (what the scheduler reserves) and <strong>limits</strong> (the ceiling). A container that exceeds its <strong>memory limit</strong> is killed (<strong>OOMKilled</strong>); one that exceeds its CPU limit is throttled. No requests means a noisy, unpredictable cluster.</p>
+<pre class="ex"><code><span class="o">resources:</span>
+<span class="o">  requests: { cpu: 100m, memory: 128Mi }</span>
+<span class="o">  limits:   { memory: 256Mi }</span></code></pre>
+<h4>Configuration and secrets</h4>
+<p>Use a ConfigMap for settings and a Secret for credentials, mounted as env vars or files. A Secret is only <strong>base64-encoded</strong>, not encrypted, by default: restrict who can read it (RBAC), enable encryption at rest, or use an external secrets manager.</p>
+<h4>Rolling updates and rollback</h4>
+<p>Changing the image in a Deployment creates new pods gradually while old ones drain.</p>
+<pre class="ex"><code><span class="o">kubectl set image deployment/shop shop=registry.example.test/shop:1.4.3</span>
+<span class="o">kubectl rollout status deployment/shop</span>
+<span class="o">kubectl rollout undo deployment/shop</span></code></pre>
+<h4>Debugging a pod that will not run</h4>
+<div class="tbl"><table><thead><tr><th>status</th><th>usual cause</th><th>where to look</th></tr></thead><tbody><tr><td>Pending</td><td>no node has enough CPU or memory, or an unbound volume</td><td><code>describe</code>: events</td></tr><tr><td>ImagePullBackOff</td><td>wrong image name or tag, no registry credentials</td><td><code>describe</code>: events</td></tr><tr><td>CrashLoopBackOff</td><td>the container starts and exits repeatedly</td><td><code>logs --previous</code> and <code>describe</code></td></tr><tr><td>OOMKilled (last state)</td><td>memory limit too low or a leak</td><td><code>describe</code>: Last State, exit code 137</td></tr><tr><td>Running but not Ready</td><td>readiness probe failing</td><td><code>describe</code>, the probe path</td></tr></tbody></table></div>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/devops/k8s/describe.txt</span><button class="run" type="button" data-cmd="cat ~/devops/k8s/describe.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Architecture</h4>
+<p><strong>Control plane</strong>: the API server (everything talks to it), etcd (the cluster's database), the scheduler (places pods), controller manager (the reconcile loops). <strong>Nodes</strong> run the kubelet (starts containers), a container runtime (containerd) and kube-proxy or an equivalent for Service networking. Managed offerings (EKS, GKE, AKS) run the control plane for you, which is the sane default.</p>
+<h4>Workload types</h4>
+<p><strong>StatefulSet</strong> (stable identities and storage, for databases), <strong>DaemonSet</strong> (one pod per node: log shippers, agents), <strong>Job and CronJob</strong> (run to completion, scheduled), <strong>HorizontalPodAutoscaler</strong> (scale pods on CPU or custom metrics). Prefer managed databases to running your own in the cluster until you have a reason.</p>
+<h4>Packaging: Helm and Kustomize</h4>
+<p><strong>Helm</strong> templates YAML into reusable charts with values per environment (<code>helm install shop ./chart -f prod.yaml</code>). <strong>Kustomize</strong> overlays patches on plain YAML. Both let you avoid copying files per environment. <strong>GitOps</strong> (Argo CD, Flux) goes further: Git is the source of truth and a controller applies it.</p>
+<h4>RBAC and security</h4>
+<p>Roles grant verbs on resources to users and service accounts; bind the minimum. Pod security: run as non-root, read-only filesystem, drop capabilities, no privileged pods (Pod Security Standards, Kyverno or OPA Gatekeeper to enforce). <strong>NetworkPolicies</strong> default-deny between namespaces so a compromised pod cannot reach everything. Scan images, keep nodes and the control plane patched, and never expose the API server or dashboard to the internet unauthenticated.</p>
+<h4>Scheduling</h4>
+<p>Taints and tolerations, node and pod affinity, topology spread (replicas across zones), and <strong>PodDisruptionBudgets</strong> so a node drain does not take every replica at once. These decide whether an outage in one zone is a blip or a page.</p>
+<h4>When not to use Kubernetes</h4>
+<p>One small app, a handful of users: a managed platform (Cloud Run, App Service, Fly, Heroku-style) is less work. Kubernetes pays off with many services, many teams and a need for consistent deployment and scaling. Knowing when <strong>not</strong> to is a senior signal.</p>
+<h4>Interview checks</h4>
+<ul><li>What happens when you run <code>kubectl apply</code> on a changed Deployment</li><li>Readiness versus liveness probe</li><li>A pod is in CrashLoopBackOff: your first three commands</li><li>Requests versus limits, and what OOMKilled means</li><li>Service versus Ingress; ClusterIP versus NodePort versus LoadBalancer</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The <code>shop-api</code> pod is in <strong>CrashLoopBackOff</strong> after Friday's release. <code>describe.txt</code> is the output of <code>kubectl describe pod</code> and <code>logs.txt</code> has the container log.</p>
+<p>What is the <strong>reason</strong> Kubernetes reports for the last termination of the container? Submit the single word.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/kubectl.html">cheatsheet</a></span></h2><h3>inspect</h3><dl class="man"><dt><code>kubectl get pods -n ns</code></dt><dd>list pods</dd><dt><code>kubectl get all -A</code></dt><dd>everything in every namespace</dd><dt><code>kubectl describe pod p</code></dt><dd>detail and events</dd><dt><code>kubectl logs p [-c container] [--previous]</code></dt><dd>container logs, or the last crashed run</dd><dt><code>kubectl top pods</code></dt><dd>CPU and memory</dd><dt><code>kubectl get events --sort-by=.lastTimestamp</code></dt><dd>recent events</dd></dl><h3>change</h3><dl class="man"><dt><code>kubectl apply -f file.yaml</code></dt><dd>make the cluster match a file</dd><dt><code>kubectl delete -f file.yaml</code></dt><dd>remove what a file defines</dd><dt><code>kubectl scale deploy/x --replicas=5</code></dt><dd>resize</dd><dt><code>kubectl set image deploy/x c=img:tag</code></dt><dd>roll a new image</dd><dt><code>kubectl rollout status deploy/x</code></dt><dd>watch a rollout</dd><dt><code>kubectl rollout undo deploy/x</code></dt><dd>roll back</dd></dl><h3>debug</h3><dl class="man"><dt><code>kubectl exec -it p -- sh</code></dt><dd>shell in a pod</dd><dt><code>kubectl port-forward svc/x 8080:80</code></dt><dd>reach a service locally</dd><dt><code>kubectl run tmp --rm -it --image=busybox -- sh</code></dt><dd>throwaway debug pod</dd><dt><code>kubectl config get-contexts</code></dt><dd>which clusters you can reach</dd><dt><code>kubectl auth can-i verb resource</code></dt><dd>check permissions</dd></dl></section><nav class="pager"><a href="devops-docker.html">&lt; containers and Docker</a><a href="devops-terraform.html">infrastructure as code with Terraform &gt;</a></nav><p><a href="../devops.html">cd ~/devops</a>  · <a href="../courses/DVO300.html">DVO300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "devops-kubernetes", "title": "Kubernetes", "user": "ops", "host": "ops", "brief": "The <code>shop-api<\/code> pod is in <strong>CrashLoopBackOff<\/strong> after Friday's release. <code>describe.txt<\/code> is the output of <code>kubectl describe pod<\/code> and <code>logs.txt<\/code> has the container log.\n\nWhat is the <strong>reason<\/strong> Kubernetes reports for the last termination of the container? Submit the single word.", "hints": ["In <code>describe<\/code> output, the container section has <code>Last State: Terminated<\/code> with a <code>Reason<\/code>.", "<code>grep -i -A3 &quot;last state&quot; describe.txt<\/code>"], "answers": ["b4d88aecb1b2c3cd041022d9f18758d4d567e3a8eee695886d1bf0d698defe41"], "solution": "PGNvZGU+TGFzdCBTdGF0ZTogVGVybWluYXRlZCwgUmVhc29uOiBPT01LaWxsZWQsIEV4aXQgQ29kZTogMTM3PC9jb2RlPi4gVGhlIG1lbW9yeSBsaW1pdCBpcyA8Y29kZT4xMjhNaTwvY29kZT4gYW5kIHRoZSBhcHAgbm93IGxvYWRzIGEgbGFyZ2VyIGNhY2hlIGF0IHN0YXJ0LiBGaXg6IHJhaXNlIHRoZSBsaW1pdCAoYW5kIHJlcXVlc3QpIHRvIG1hdGNoIG1lYXN1cmVkIHVzZSwgb3IgcmVkdWNlIHRoZSBjYWNoZSwgYW5kIGFkZCBhIG1lbW9yeSBhbGVydCBvbiB0aGUgd29ya2luZyBzZXQgYmVmb3JlIHRoZSBsaW1pdC4K", "fs": {"/home/ops/devops/k8s/describe.txt": "Name:         shop-api-6f7c9d-xk2lp\nNamespace:    shop\nStatus:       Running\nContainers:\n  shop-api:\n    Image:          registry.example.test/shop-api:1.9.0\n    State:          Waiting\n      Reason:       CrashLoopBackOff\n    Last State:     Terminated\n      Reason:       OOMKilled\n      Exit Code:    137\n    Restart Count:  9\n    Limits:\n      memory:  128Mi\n    Requests:\n      memory:  128Mi\nEvents:\n  Warning  BackOff  2m  kubelet  Back-off restarting failed container\n", "/home/ops/devops/k8s/logs.txt": "INFO loading product cache ...\nINFO cache warm: 412000 items\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/ops/devops/k8s", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

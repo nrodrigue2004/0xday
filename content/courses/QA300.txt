@@ -1,0 +1,173 @@
+## 0
+Q: A field accepts ages 18 to 65 inclusive. Which set is the best boundary value selection?
+* 17, 18, 19, 64, 65, 66
+- 1, 25, 50, 100
+- 18 and 65 only
+- 0, 18, 65, 120
+? Test both sides of every boundary.
+
+Q: What is verification, compared with validation?
+* Verification checks we built it right against the spec; validation checks we built the right thing for users
+- Verification is manual and validation is automated
+- Verification is done by developers and validation by the CEO
+- They mean the same thing
+? Passing the spec does not prove users can do their job.
+
+Q: Where should most tests sit in the test pyramid?
+* At the unit level: many fast, cheap tests
+- At the UI level, since that is what users see
+- Only at the system level
+- Nowhere; the pyramid says tests are optional
+? UI tests are slow and brittle, so keep them few.
+
+Q: A feature has three yes/no conditions that combine into different outcomes. Which technique maps every combination?
+* A decision table
+- Exploratory testing only
+- Smoke testing
+- Code coverage
+? A decision table lists every combination and its expected result.
+
+## 1
+Q: What is the difference between severity and priority?
+* Severity is the impact of the defect; priority is how soon the business wants it fixed
+- Severity is set by developers and priority by testers
+- They are two names for the same field
+- Severity is for features and priority is for bugs
+? A typo in the company name can be low severity and high priority.
+
+Q: Which element is essential in a bug report so a developer can reproduce it?
+* Numbered steps to reproduce from a known state, with expected and actual results
+- The tester's opinion of who caused it
+- A guess at the fix
+- A priority of urgent
+? Steps plus expected versus actual are the core.
+
+Q: What is a regression test for?
+* Checking that something that used to work still works after a change
+- Checking the first release of a feature
+- Measuring server speed
+- Reviewing the requirements
+? Regression means going backward.
+
+Q: Which metric best shows how much a team's testing misses?
+* Defect escape rate: bugs found in production divided by all bugs found
+- Number of test cases written
+- Bugs filed per tester
+- Lines of test code
+? Escapes are the bugs testing failed to catch.
+
+## 2
+Q: In pytest, which is the standard way to run one test with many inputs?
+* @pytest.mark.parametrize
+- A for loop inside the test with a bare assert
+- Copying the test ten times
+- A global variable
+? Each row is then reported separately.
+
+Q: What does a fixture with yield do?
+* Runs setup before the test and cleanup after it
+- Skips the test
+- Runs the test twice
+- Marks the test as slow
+? Code after yield is teardown.
+
+Q: Why use pytest.approx when comparing floats?
+* Floating point math is inexact, so exact equality can fail
+- It makes tests run faster
+- It is required for every assert
+- It rounds to the nearest integer
+? 0.1 + 0.2 is not exactly 0.3.
+
+Q: A test replaces send_email with a stand-in that records calls so the test can assert on them. What is it?
+* A mock
+- A fixture scope
+- A marker
+- A regression suite
+? A mock records how it was used.
+
+## 3
+Q: What is the main problem with time.sleep(5) in a UI test?
+* It is slow when things are fast and still fails when things are slower; wait for a condition instead
+- It is not allowed in Python
+- It makes the page reload
+- It hides the browser
+? Wait for what you need, not for a duration.
+
+Q: Which locator strategy is most stable for a web test?
+* Role and accessible name, or a dedicated test id
+- A long absolute XPath through the whole page
+- The pixel position of the element
+- The third div on the page
+? Layout-based locators break when the design changes.
+
+Q: What is the page object pattern?
+* A class that holds a page's locators and actions so tests do not repeat them
+- A way to print pages as PDF
+- A kind of load test
+- A browser plugin
+? When the page changes, you fix one place.
+
+Q: A UI test fails one run in ten on CI but never locally. What is a good first step?
+* Rerun it many times and read the trace of a failing run
+- Delete it
+- Add retries and move on
+- Increase every timeout to 60 seconds
+? Reproduce, then look at the evidence.
+
+## 4
+Q: A logged-in user requests another user's order by ID and gets a 200 with the data. What is this?
+* Broken object level authorization (BOLA, also called IDOR)
+- A successful test
+- A caching feature
+- SQL injection
+? It should be 403 or 404.
+
+Q: What does a 401 response mean?
+* The request was not authenticated
+- The server crashed
+- The user is logged in but forbidden
+- The resource is missing
+? 403 is authenticated but not allowed.
+
+Q: Which is a mass assignment test?
+* Sending extra JSON fields such as "role":"admin" on a normal update
+- Sending a million requests
+- Changing the HTTP version
+- Disabling TLS
+? The server should ignore fields the client may not set.
+
+Q: What is the job of a contract test?
+* To check that provider and consumer agree on the API shape so one cannot silently break the other
+- To check the legal contract
+- To measure latency
+- To test the UI layout
+? Contract tests catch breaking changes before deploy.
+
+## 5
+Q: Why report p95 latency instead of only the average?
+* The average hides the slowest users; p95 shows what 1 in 20 requests experiences
+- p95 is always smaller than the average
+- Averages cannot be computed
+- p95 is required by HTTP
+? A fine average can hide a long tail.
+
+Q: What should a team do with a flaky test?
+* Quarantine it, ticket it with an owner, and fix or delete it
+- Rerun until it passes and ignore it
+- Leave it blocking merges forever
+- Increase code coverage
+? Ignored red builds destroy trust in the suite.
+
+Q: What does 100 percent line coverage prove?
+* Every line ran, but not that anything was checked
+- The code has no bugs
+- All requirements are tested
+- The tests are fast
+? Mutation testing is a better measure of what is checked.
+
+Q: Why upload test reports with if: always() in CI?
+* So the report is available even when tests fail, which is when you need it
+- To make the build faster
+- To hide failures
+- Because always() is required syntax
+? The failing run is the one you want to inspect.
