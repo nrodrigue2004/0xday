@@ -1,0 +1,105 @@
+tagline: How to read a paper critically, reproduce its result, run honest experiments with variance and ablations, and write it up. The skill that turns a self-taught learner into a researcher.
+:: simple
+A paper is a **claim plus evidence**. Reproducing it means rerunning the evidence yourself and seeing whether the claim holds. It is the best training there is: you learn the method, you learn what papers leave out, and you end up with a result of your own to write about.
+
+The loop:
+1. **Pick a small paper.** A result you can run on a laptop in hours, with clear data and a number to hit. Giant-compute papers are the wrong first target.
+2. **Read it three times** (the three-pass method in the [research path](ai-path.html)): skim, read, reconstruct.
+3. **Write down the claim as a number.** "Accuracy of about 90 percent on this dataset", not "it works well".
+4. **Implement and run.** From the paper first, then compare with the authors' code if they published it.
+5. **Compare honestly.** Same setup, several runs, your numbers beside theirs.
+6. **Change one thing at a time** (ablation) to see what really mattered.
+7. **Write it up**, including what did not match.
+
+Three words to keep: **baseline** (the simple thing the method must beat), **ablation** (remove a part and measure), **variance** (the same experiment gives different numbers each run because of random seeds).
+
+> One number from one run is an anecdote. Five runs with a spread is a result.
+:: mid
+### Choosing a first paper
+Good first targets: a classic technique on a standard dataset (dropout, batch norm, a simple CNN or MLP, a small language model), a security paper with released data, or a paper that has an official repo you can compare against. Check three things first: can you get the data, does the paper state hyperparameters, and does it report a number you can aim at?
+
+### An experiment is a table, not a script
+Decide before you run: dataset and split, metric, baseline(s), the variants you will test, and how many seeds. Then record every run in one CSV, with columns for the config, the seed, the code version (git commit), and the metrics.
+```code
+runs.csv
+seed,model,lr,epochs,val_acc
+0,baseline,1e-3,20,0.884
+1,baseline,1e-3,20,0.901
+2,baseline,1e-3,20,0.879
+...
+```
+Keep the config in a file, not scattered through the code. Set every random seed (`random`, `numpy`, `torch`), pin library versions (`pip freeze > requirements.txt`), and commit before each batch of runs so each result maps to code.
+
+### Variance and what to report
+Run at least 3 to 5 seeds. Report the **mean and the spread** (standard deviation, or min to max). If the paper's single number is outside the range you measure, say so and consider why: a lucky seed, a different preprocessing step, a different metric definition, or an undocumented trick.
+```code
+import numpy as np
+acc = np.array([0.885, 0.905, 0.875, 0.895, 0.890])
+print(acc.mean(), acc.std(ddof=1))        # report both
+```
+
+### Ablations
+Remove one component at a time and measure: no data augmentation, no learning-rate warmup, no pretraining, smaller model. An ablation table answers "which part is doing the work?", and it is the part of papers that is most often missing or weak.
+
+### Where reproductions fail
+- **Undocumented details:** learning-rate schedule, initialization, data cleaning, tokenizer, evaluation script.
+- **Different splits** or overlap between train and test.
+- **Metric mismatch:** accuracy vs macro-F1, per-token vs per-character loss.
+- **Compute:** the paper used 100 times your budget. Scale down and say what you scaled.
+- **Seeds:** the headline result is the best of many runs.
+Each of these is a finding. Write it down.
+:: complex
+### Statistics for experiments
+- **Confidence intervals by bootstrap:** resample your test examples with replacement 1,000 times, recompute the metric each time, and take the 2.5th to 97.5th percentiles.
+- **Compare models on the same examples** (paired comparison), not two separate pools. Two models 0.5 points apart on 1,000 test examples are usually indistinguishable.
+- **Multiple comparisons:** try 20 variants and one will beat the baseline by chance. Pre-register the comparisons you care about, or correct for the number you tried (a Bonferroni correction is the simplest).
+- **Do not tune on the test set.** Choose hyperparameters on validation data, then score the test set once.
+- **Benchmark contamination:** if test items appeared in the training data (common for web-scale models), scores are inflated. Prefer fresh or private test sets.
+
+### Reading critically: a checklist
+1. What exactly is the claim, and is the evidence for that claim or a weaker one?
+2. What are the baselines, and are they tuned as hard as the proposed method?
+3. How many runs, and is variance reported?
+4. Are the data splits sound (by time, by user, by family)? Could there be leakage?
+5. Does the compute budget match what a reader could repeat?
+6. What would change my mind? What experiment would falsify this?
+7. For security papers: what is the **threat model**, and is the defender's best response tested? See [LLM side channels](llm-side-channels.html) for an example of reading a threat model.
+
+### Writing it up
+A reproduction report fits on two to four pages: the claim, your setup (versions, data, hardware, seeds), a results table with spread, an ablation table, a short list of discrepancies with your best explanation, and the code. Publish the repo and the report. A careful reproduction, especially one that finds a discrepancy, is a real contribution, and it is the way many people get noticed.
+
+### Publishing path
+- **arXiv** for preprints (you do not need an affiliation to read; posting often needs an endorsement, ask a researcher or use a workshop first).
+- **Workshops** at ML and security conferences accept small, focused work and negative results, and are the usual first venue.
+- **Reproducibility tracks and challenges** exist at several ML conferences and reward exactly this skill.
+- **Open source:** fixing a bug or adding a missing evaluation in a widely used library is both useful and visible.
+- **Responsible disclosure** applies to security research: tell the affected vendor, give them time to fix it, and keep the data you collected private and minimal.
+
+### A concrete project
+Reproduce a small published security-ML result on your own data. Example plan: pick one traffic-analysis or malware-classification paper, rebuild its features from the description, train the baseline and its method with 5 seeds each, bootstrap the confidence intervals, run two ablations, and write four pages. Use the [scikit-learn workflow](ml-sklearn.html) for the pipeline and the [evaluation chapter](ml-evaluation.html) for honest metrics.
+:: lab
+style: shell
+host: repro-box
+user: analyst
+cwd: /home/analyst
+:: brief
+A paper claims **91.0 percent** accuracy for its method. You reproduced it with five seeds. The accuracies are in `~/repro/runs.csv` (columns `seed,val_acc_percent`).
+
+What is the **mean** accuracy across the five seeds, as a whole-number percent? Answer with the number.
+:: answer
+89
+:: hint
+Add the column: `awk -F, 'NR>1 {s += $2} END {print s}' ~/repro/runs.csv`. Then divide by 5.
+:: hint
+The sum should be 445. The highest single seed is 90.5, which is below the paper's headline number.
+:: solution
+The five runs sum to 445, so the mean is **89.0 percent**, and the best seed (90.5) is still below the claimed 91.0. That does not prove the paper wrong, but it is a discrepancy to report with the setup you used. Possible causes: a lucky seed in the paper, preprocessing or schedule details left out, a different metric. State the mean with the spread (87.5 to 90.5) instead of picking your best run.
+:: verify
+awk -F, 'NR>1 {s += $2} END {print s}' ~/repro/runs.csv
+:: file /home/analyst/repro/runs.csv
+seed,val_acc_percent
+0,88.5
+1,90.5
+2,87.5
+3,89.5
+4,89.0
