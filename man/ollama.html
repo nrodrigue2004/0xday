@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>man ollama :: 0xDay</title>
+<meta name="description" content="ollama cheatsheet: Ollama and GPU commands for running local models on a Linux server">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">man ollama</p>
+<div class="manhead"><span>OLLAMA(7)</span><span>0xDay Field Manual</span><span>OLLAMA(7)</span></div>
+<h1>ollama <span class="muted">- Ollama and GPU commands for running local models on a Linux server</span></h1>
+<h2 id="g-install-and-models">install and models</h2><dl class="man"><dt><code>curl -fsSL https://ollama.com/install.sh -o install.sh</code></dt><dd>download the installer so you can read it before running it</dd><dt><code>ollama pull NAME:TAG</code></dt><dd>download a model, for example llama3.1:8b</dd><dt><code>ollama run NAME:TAG</code></dt><dd>chat with a model in the terminal (/bye to exit)</dd><dt><code>ollama list</code></dt><dd>models on disk and their sizes</dd><dt><code>ollama ps</code></dt><dd>models loaded now and the GPU/CPU split</dd><dt><code>ollama show NAME:TAG</code></dt><dd>parameters, quantization, context length, digest</dd><dt><code>ollama rm NAME:TAG</code></dt><dd>delete a model from disk</dd><dt><code>ollama run NAME:TAG --verbose</code></dt><dd>print tokens per second after each answer</dd></dl><h2 id="g-service-and-api">service and API</h2><dl class="man"><dt><code>systemctl status ollama</code></dt><dd>is the server running</dd><dt><code>sudo systemctl edit ollama</code></dt><dd>add Environment=&quot;OLLAMA_HOST=0.0.0.0:11434&quot; (LAN or VPN only)</dd><dt><code>journalctl -u ollama -f</code></dt><dd>follow the server log, check that the GPU was found</dd><dt><code>curl http://localhost:11434/api/tags</code></dt><dd>list models through the API</dd><dt><code>curl http://localhost:11434/api/generate -d &#x27;{&quot;model&quot;:&quot;M&quot;,&quot;prompt&quot;:&quot;P&quot;,&quot;stream&quot;:false}&#x27;</code></dt><dd>one-shot generation</dd><dt><code>curl http://localhost:11434/api/chat -d &#x27;{&quot;model&quot;:&quot;M&quot;,&quot;messages&quot;:[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;hi&quot;}],&quot;stream&quot;:false}&#x27;</code></dt><dd>chat-style request</dd></dl><h2 id="g-hardware-watch">hardware watch</h2><dl class="man"><dt><code>nvidia-smi</code></dt><dd>GPU memory use, temperature and power draw</dd><dt><code>watch -n1 nvidia-smi</code></dt><dd>refresh every second while a model runs</dd><dt><code>htop</code></dt><dd>CPU and RAM per process</dd><dt><code>sudo ufw allow from 192.168.1.0/24 to any port 11434</code></dt><dd>allow the API from your LAN only</dd></dl>
+<p><a href="../man.html">cd ..</a></p>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,131 @@
+tagline: A second brain is only worth building if you own the files, can search them in a second and can restore them after a disk dies.
+sheet: selfhost
+sheet_summary: Self-hosting commands: Docker, Syncthing, restic backups and notes search
+:: simple
+A **personal knowledge base** ("second brain") is where your notes, study material, lab write-ups and saved documents live so you can find them again. Self-hosting it means the files sit on a machine you control instead of inside someone's app.
+
+The whole design rests on one decision: **plain Markdown files in a folder are the source of truth.** Tools come and go, a folder of `.md` files stays readable for decades. Everything else is a layer on top:
+
+- **An editor.** Obsidian, VS Code or any text editor opens the folder as a vault. Links between notes are `[[note names]]`.
+- **Sync.** Syncthing copies the folder between your laptop, phone and server with no cloud account in the middle.
+- **History.** `git` in the folder gives you undo for everything.
+- **Backups.** A second copy on a different disk, and a third somewhere else. Sync is not a backup: delete a file and sync deletes it everywhere.
+- **Search.** `grep` and `ripgrep` are already excellent. Semantic search ("find the note about that idea") comes from a local model, which is where the previous chapter pays off.
+
+Start small: one folder, one note per topic, a habit of writing things down the same day. A beautiful system you don't feed is worth nothing, which is the same reason [the weekly routine](../weekly.html) exists for the homelab.
+:: mid
+### Structure that survives
+```
+vault/
+  inbox/        quick capture, empty it weekly
+  study/        notes by topic (secplus/, networking/, os/)
+  labs/         write-ups, one file per lab
+  projects/     one folder per project with a README
+  reference/    cheatsheets and commands you reuse
+```
+Name notes by what they say (`dns-record-types.md`), not by date. Put a one-line summary at the top of each. Use tags sparingly; links and folders do most of the work.
+
+### Running the services in Docker
+Keep each service in a `docker compose` file in its own directory on the server, with data in a volume you back up:
+
+```
+services:
+  syncthing:
+    image: syncthing/syncthing
+    ports: ["127.0.0.1:8384:8384"]
+    volumes: ["./vault:/var/syncthing/vault"]
+    restart: unless-stopped
+```
+Binding the admin UI to `127.0.0.1` means it is reachable only from the server itself, or through an SSH tunnel or VPN. Do that by default and open only what you need.
+
+### Backups that you have tested
+The **3-2-1 rule**: three copies, two different media, one off-site. A practical version: the vault on your laptop, a nightly **restic** backup to a drive on the server, and a weekly encrypted copy to cloud storage or a drive at a relative's house.
+
+```
+restic -r /mnt/backup/vault init
+restic -r /mnt/backup/vault backup ~/vault
+restic -r /mnt/backup/vault snapshots
+restic -r /mnt/backup/vault restore latest --target /tmp/restore-test
+```
+A backup you have never restored is a guess. Restore a snapshot into a temp folder once a month and open a few files.
+
+### Searching with a local model
+Embeddings turn each note into a vector, and a question is matched to the closest notes. With Ollama you can pull an embedding model (`ollama pull nomic-embed-text`), index the vault with a short script, and answer questions over your own notes. That is retrieval-augmented generation, covered in [RAG and agents](../ai/rag-agents.html).
+:: complex
+### Threat model for a notes server
+Your notes will hold things you'd rather not publish: study gaps, job-hunt notes, lab details, maybe passwords by accident. Decide what you defend against:
+
+| Risk | Control |
+|---|---|
+| Server reachable from the internet | No port forwards. Remote access only through a VPN (Tailscale, WireGuard). |
+| Stolen or failed disk | Full-disk encryption (LUKS) on the server, encrypted restic repo, tested restores. |
+| Secrets in notes | Passwords live in a password manager, never in the vault. Run a secret scanner over the vault before any git push to a remote. |
+| Ransomware or a bad sync | Offline or append-only backup copy, snapshots with retention (`restic forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6`). |
+| Over-trusting a plugin | Notes apps run community plugins with full file access. Install few, read what they do. |
+| Weak admin logins | Unique passwords, MFA where offered, SSH keys, no default credentials on any container. |
+
+### Document intake
+Paperless-ngx watches an inbox folder, runs OCR on scans and PDFs and makes them searchable. It is a good second service once Markdown notes work. Back up its data volume and its database, not just the originals.
+
+### Operations
+- Put the compose directories in git (without secrets) so the server is rebuildable from a repo and a backup.
+- `docker compose pull && docker compose up -d` updates a service. Read release notes before big version jumps and snapshot first.
+- Add checks to [the weekly routine](../weekly.html): last backup date, free disk, and one test restore.
+
+### Showing it off
+Publish the sanitized parts as a write-up: the architecture diagram, the backup test and what you'd change. Never publish hostnames, addresses or vault contents.
+:: ref
+### editor and search
+grep -ril "TERM" ~/vault | list notes that mention a term
+rg -n "TERM" ~/vault | fast search with line numbers (ripgrep)
+git -C ~/vault init | start version history for the vault
+git -C ~/vault log --oneline -- FILE | history of one note
+### docker
+docker compose up -d | start the services in the current directory
+docker compose ps | what is running and which ports
+docker compose logs -f SERVICE | follow a service's log
+docker compose pull && docker compose up -d | update images and recreate
+docker system df | disk used by images, containers and volumes
+### sync and backup
+restic -r REPO init | create an encrypted backup repository
+restic -r REPO backup PATH | take a snapshot
+restic -r REPO snapshots | list snapshots
+restic -r REPO restore latest --target DIR | restore into a test folder (do this monthly)
+restic -r REPO forget --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune | apply a retention policy
+restic -r REPO check | verify repository integrity
+ollama pull nomic-embed-text | local embedding model for semantic search
+:: lab
+host: kb-server
+user: nate
+cwd: /home/nate/backups
+:: brief
+**Scenario (fictional, simulated):** the policy for your knowledge-base server is that every dataset needs a **successful backup in the last 7 days**. Assume today is **2026-11-28**, so the newest acceptable success is on or after 2026-11-21.
+
+`backup.log` has one line per run: date, dataset, result. One dataset has been failing quietly and has **no successful backup inside the window**. Submit the **dataset name**.
+:: answer
+paperless
+:: hint
+Look only at lines that say OK: `grep OK backup.log`. For each dataset, what is the newest date?
+:: hint
+`grep paperless backup.log` next to `grep notes backup.log` shows the difference. Failures are not backups.
+:: solution
+`notes`, `photos` and `vault-git` all have an OK on or after 2026-11-21. `paperless` last succeeded on 2026-11-14 and has failed every night since (the target drive ran out of space), so the newest copy is two weeks old. A monitoring job that only checks "did the script run" would miss this; check the result and the age of the last success.
+:: file /home/nate/backups/backup.log
+2026-11-24 notes OK
+2026-11-24 photos OK
+2026-11-24 paperless FAIL no space left on device
+2026-11-24 vault-git OK
+2026-11-25 notes OK
+2026-11-25 paperless FAIL no space left on device
+2026-11-25 vault-git OK
+2026-11-26 notes OK
+2026-11-26 photos FAIL network timeout
+2026-11-26 paperless FAIL no space left on device
+2026-11-27 notes OK
+2026-11-27 photos OK
+2026-11-27 paperless FAIL no space left on device
+2026-11-27 vault-git OK
+2026-11-14 paperless OK
+2026-11-13 paperless OK
+:: verify
+grep paperless backup.log
