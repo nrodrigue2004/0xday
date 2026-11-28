@@ -1,0 +1,117 @@
+tagline: Run a phishing simulation against test accounts you own with GoPhish, then work the other half: the user report, the triage, and the training that makes the next click less likely.
+sheet: gophish
+sheet_summary: GoPhish setup, safe mail catching, campaign workflow and result analysis
+:: simple
+**Phishing simulation** means sending realistic fake phishing emails to people who have agreed to receive them, then measuring who clicks, who enters a password, and, the number that matters most, **who reports it**. Companies run these as awareness training. In a homelab you run both sides yourself: you build the lure, then you act as the user and as the SOC.
+
+**GoPhish** is a free, open-source platform for this. You define:
+- a **sending profile** (the SMTP server that delivers the mail),
+- an **email template** (the lure),
+- a **landing page** (what the link opens),
+- **users and groups** (the recipients),
+- and a **campaign** that ties them together and records opens, clicks, submitted data and reports.
+
+The rule that keeps this ethical, and legal: **targets are only accounts you own or people who gave you written permission.** At work that means a written authorization from whoever owns security there. Never send simulated phishing to friends, family or classmates "as a prank", never imitate a real company's login page for use on anyone else, and never put GoPhish on the public internet.
+
+The safest setup sends nothing out at all: run a **mail catcher** such as MailHog or Mailpit on the same lab VM. It accepts mail on a local port and shows it in a web inbox, so every message stays on your machine.
+
+Your attacker-side skills here come from understanding what a phish looks like. The defender-side skills are in [Phishing analysis](../learn/phishing-analysis.html), which this chapter builds on rather than repeats.
+:: mid
+### Stand it up (isolated, local only)
+On a lab VM with no route to the internet or your main network:
+```
+mkdir gophish && cd gophish
+unzip gophish-*-linux-64bit.zip
+chmod +x gophish
+./gophish
+```
+Download the release from the project's GitHub releases page. On first start GoPhish prints a generated admin password in the terminal log; log in at `https://127.0.0.1:3333`, change the password at once, and leave the admin interface on localhost. Edit `config.json` so the phishing listener also binds to a lab address only, not `0.0.0.0` on a routed network.
+
+### Catch the mail
+Run Mailpit or MailHog in a container and point GoPhish at it:
+```
+docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit
+```
+In GoPhish, create a **sending profile** with host `127.0.0.1:1025`, no auth, and a made-up "from" address on a reserved domain such as `it-support@example.test`. Open `http://127.0.0.1:8025` to read what "arrives".
+
+### Build the campaign
+1. **Group:** two or three test addresses on your catcher, such as `tester1@example.test`.
+2. **Template:** write a short lure (a "mailbox is full" or "new shared document" notice). Use the `{{.URL}}` variable for the link and `{{.Tracker}}` for open tracking.
+3. **Landing page:** a plain page that says the login expired. GoPhish can **capture submitted data**. **Turn off password capture.** Record only that a form was submitted. A simulation never needs a real password, and storing even fake ones trains you into a bad habit.
+4. **Launch** the campaign. Watch the timeline fill in as you act as the user: open the mail, click, submit.
+
+> Never type a real password into a simulation, ever, not even "just to test it". Use a made-up string.
+
+### What makes a lure convincing, and what gives it away
+Study your own lure the way an analyst would: sender mismatch, urgency, a URL that does not match the displayed text, a generic greeting. Run its raw headers through the checks in [the phishing guide](../learn/phishing-analysis.html). If you can spot your own lure in ten seconds, a real user can too, so write the next one harder and see what the headers still give away.
+:: complex
+### Metrics that mean something
+GoPhish reports **sent, opened, clicked, submitted data and reported**. Opens are unreliable (mail clients block tracking images). Clicks tell you about exposure. The one to chase is the **report rate**: the fraction of people who flagged the mail to the security team. A falling click rate is nice; a rising report rate is a working defence, because every report is an early warning for a real attack.
+
+### The defender workflow, end to end
+Do the other half on purpose:
+1. **A report path.** A reporting mailbox (`phish@example.test`) or a mail-client report button. GoPhish can record reports when the reporter uses a configured reply or plugin; you can also log them by hand for the lab.
+2. **Triage.** Read the reported message's headers and URLs like a SOC analyst: SPF, DKIM and DMARC results, the real domain behind each link, how new the domain is. Write a verdict: simulation, real phish, or false alarm.
+3. **Respond.** For a real phish: block the sender and domain, search for other recipients, check whether anyone clicked, reset credentials where they did. Use the log-reading habits from [log analysis](../learn/log-analysis.html) and your SIEM from [the home SIEM chapter](hw-home-siem.html) to look for the click in proxy or DNS logs.
+4. **Teach.** Point a click or submission at a short **"this was a simulation"** page that shows the three tells they missed, instead of a shaming message. Training works when it is fast, specific and kind.
+
+### Email authentication on a domain you own
+If you own a real domain for the lab, set **SPF**, **DKIM** and **DMARC** records for it and read the results in the headers of your own test mail (`dig TXT yourdomain.example`). Seeing a message fail DMARC is the clearest way to understand why spoofing is harder now than it was, and why look-alike domains are the attacker's workaround.
+
+### Safety checklist before every run
+- Recipients are accounts you own, or have written permission to test.
+- Mail goes to a local catcher, or to a mailbox on infrastructure you control.
+- GoPhish admin and listener are not reachable from the internet.
+- Password capture is **off**; no real credentials appear anywhere.
+- No real brand logos or login clones aimed at anyone but you.
+- At work: written authorization first, and a plan for people who get upset.
+
+### What to put in a portfolio
+The campaign setup (redact nothing sensitive, there is nothing real in it), the metrics table, the triage write-up for a reported test message, and the changes you would recommend to reduce risk: report button, DMARC enforcement, MFA so a stolen password is not enough. That story hits every item on a SOC analyst job posting.
+:: ref
+### gophish
+./gophish | start the server (admin on 127.0.0.1:3333 by default)
+chmod +x gophish | make the release binary executable
+nano config.json | bind addresses and ports (keep admin on localhost)
+### mail catcher
+docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit | local SMTP on 1025 and web inbox on 8025
+docker logs mailpit | catcher log
+docker rm -f mailpit | remove it when done
+### template variables
+{{.URL}} | the tracked phishing link for this recipient
+{{.Tracker}} | the open-tracking pixel
+{{.FirstName}} | recipient first name from the group
+### email authentication checks
+dig TXT yourdomain.example | read SPF and other TXT records
+dig TXT _dmarc.yourdomain.example | read the DMARC policy
+dig TXT selector._domainkey.yourdomain.example | read a DKIM public key
+### metrics
+report rate | reported divided by sent: the number to push up
+click rate | clicked divided by sent: exposure
+submit rate | submitted divided by sent: highest risk
+:: lab
+style: shell
+host: gophish
+user: nate
+cwd: /home/nate/phish
+:: brief
+**Scenario (fictional, simulated):** you ran a GoPhish campaign against five test accounts you own. `results.csv` is the export. Columns are `email,clicked,submitted,reported`.
+
+Find the **one test account that clicked, submitted the form, and never reported the email**. That is the one that needs the training page. **Submit its email address.**
+:: answer
+tester3@example.test
+:: hint
+Look for a row where `clicked`, `submitted` are both `true` and `reported` is `false`.
+:: hint
+`grep true,true,false results.csv`
+:: solution
+`tester3@example.test` clicked, submitted, and did not report. `tester2` clicked and reported, which is the best outcome for a click. `tester4` ignored the mail, and `tester5` reported without clicking, which is exactly the behaviour you want. The sample is tiny, so in real life you look at rates, not individuals.
+:: file /home/nate/phish/results.csv
+email,clicked,submitted,reported
+tester1@example.test,false,false,false
+tester2@example.test,true,false,true
+tester3@example.test,true,true,false
+tester4@example.test,false,false,false
+tester5@example.test,false,false,true
+:: verify
+grep true,true,false results.csv

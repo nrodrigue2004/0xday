@@ -1,0 +1,113 @@
+tagline: Read your own badges and your own radio. Use a Flipper Zero and an RTL-SDR to see how door fobs, key fobs and wireless sensors really work, and what makes some of them easy to clone.
+sheet: rf
+sheet_summary: Flipper Zero and RTL-SDR basics: RFID and NFC badge types, sub-GHz capture and rtl_433 commands
+:: simple
+Most of the "invisible" technology around you is radio: door fobs, car remotes, garage openers, doorbells, weather sensors, hotel keycards. This chapter is about reading **your own** devices to understand how they work, and where they are weak. You need only one of two cheap tools to start:
+- **Flipper Zero**: a handheld that reads and emulates low-frequency RFID (125 kHz), NFC (13.56 MHz), and has a sub-GHz radio and infrared. A good first device.
+- **RTL-SDR dongle**: a USB software-defined radio **receiver**. It listens only, roughly from 24 MHz to 1.7 GHz, and costs about the price of a lunch. Pair it with `rtl_433` to decode wireless sensors.
+
+### The rules come first
+- **Only your own badges and devices**, or devices you have written permission to test. Cloning your employer's badge, a landlord's fob or a neighbour's gate remote is not a hobby, it is unauthorized access, and can be a crime even if "it was just to see".
+- **Receiving is the safe part.** Listening to ISM-band sensors and aircraft broadcasts is normal. Recording private conversations or protected traffic (cellular, encrypted radio) can be illegal in some countries, so stay with sensors and public broadcasts.
+- **Transmitting is regulated.** Radio transmission is restricted by law: allowed frequencies, power levels and device types vary by country. Replaying a signal on a frequency you are not licensed for, or at a power the rules do not allow, can break the law and interfere with others. Check your country's rules before transmitting at all, and do it only at low power on frequencies allowed for the device. A Flipper's firmware may restrict some regions' frequencies by default for this reason; do not try to bypass that.
+- **Never test on cars, alarm systems or locks you do not own.**
+
+The defender angle is the useful one: after this chapter you will know which of your own door and key systems are weak, and what to buy instead.
+:: mid
+### How badges work (three families)
+- **125 kHz proximity (EM4100, HID Prox):** the fob broadcasts a fixed ID number whenever powered. There is no secret. Anything that reads the number can replay it, which is why these are easy to clone and old.
+- **13.56 MHz MIFARE Classic:** a card with sector keys. Its crypto (CRYPTO1) is broken, and many cards use factory-default keys, so a reader can often dump all sectors.
+- **13.56 MHz DESFire EV2/EV3, SEOS, similar:** mutual authentication with proper cryptography. A scan gives you the card's type but not a usable copy. This is what a modern building should use.
+
+### Read your own cards with the Flipper
+On the device: **125 kHz RFID → Read**, then hold your fob to the back. It shows the protocol (for example EM4100) and the ID. For NFC: **NFC → Read**, which reports the card type, UID, and for MIFARE Classic whether sector keys were found. Save the dump and look at it on your computer: the files are plain text.
+
+The finding is the lesson. If your gym fob dumps with all keys found in seconds, so could anyone standing close to you with a reader. Know which of your cards are the weak ones, and tell the owner of the system rather than demonstrating on it.
+
+### Decode your wireless sensors with an RTL-SDR
+Install the tools, then check the dongle works:
+```
+sudo apt install rtl-sdr rtl-433
+rtl_test
+```
+`rtl_433` listens on 433.92 MHz by default (the ISM band used by many weather stations, remotes and tire sensors in some regions) and decodes dozens of protocols:
+```
+rtl_433 -F json
+```
+You will see JSON lines: model, id, temperature, battery, and so on, often from neighbours' devices as well as yours. Look at, but do not keep or publish, data about devices that are not yours.
+
+### Visualise a signal
+**SDR++** or **GQRX** show a waterfall of the spectrum. Press a button on **your own** remote and watch the burst appear. The shape tells you the modulation (ASK/OOK or FSK, usually), which is the first step in understanding any protocol.
+:: complex
+### Fixed codes versus rolling codes
+Many cheap remotes (older garage doors, gate openers, doorbells) send the **same code every time**. A recording of one press is a working key, so a replay works. Modern car and garage remotes use **rolling codes**: each press sends a new value that the receiver has not seen, derived from a secret. A plain replay of a rolling code does not work, which is by design. When you see a new code each press on the waterfall and in `rtl_433` output, you have a rolling system. When you see the same bytes each time, you have a weak one, and your fix is to replace it.
+
+### Sub-GHz on the Flipper
+**Sub-GHz → Read** captures signals for frequencies the firmware allows in your region, and shows the protocol if it recognises it. **Saved** captures can be re-sent only to the same device you own, and only where transmission is permitted. Practise with the cheapest thing you own: a doorbell, a fan remote, a wireless outlet.
+
+### Pair it with defence
+- **For badges:** log which badge opens which door, and alert on one badge seen in two places within minutes (a clone sign). Prefer systems with proper mutual authentication; ask your building manager what they use, in writing, without testing it first.
+- **For sensors:** `rtl_433` output feeds a SIEM as easily as logs do. Ship the JSON to Wazuh from [the home SIEM chapter](hw-home-siem.html) to alert on a new, unknown sensor ID that appears near your home, which can be a lost device or something placed there.
+- **For Wi-Fi and Bluetooth:** see [AI-assisted network work](../ai/ai-wireless-network.html) for the paired attack and detection view. This chapter covers only radios below 2 GHz.
+
+### Projects that make good write-ups
+- A **sensor census**: every wireless device in your home, what band it uses, whether it is fixed-code or rolling, and what you changed.
+- **Badge audit** of your own cards: type, key status, and a replacement plan.
+- A **small receiver build**: an RTL-SDR on the Raspberry Pi from [~/hardware/hw-pi-server](hw-pi-server.html) logging sensors to a file you analyse weekly.
+- **ADS-B**: receive aircraft broadcasts on 1090 MHz with `dump1090` or `readsb`. Passive, public, legal in most places, and a satisfying first win.
+
+### What not to do
+Don't try to defeat a car's key system or an access-control system you do not own to "prove" a point. Don't transmit jam-like signals; jamming is illegal nearly everywhere. Don't share captured credentials or IDs of other people's devices.
+:: ref
+### rtl-sdr
+rtl_test | confirm the dongle is detected and working
+rtl_433 -F json | decode ISM-band sensors as JSON lines
+rtl_433 -f 433.92M | listen on a specific frequency
+rtl_433 -R help | list the protocols it understands
+rtl_power -f 400M:450M:10k -i 10 out.csv | scan a frequency range into a CSV
+### adsb
+dump1090-fa --interactive | live table of aircraft in range
+sudo apt install readsb | ADS-B decoder with a web map
+### flipper zero
+125 kHz RFID, Read | read a low-frequency fob (EM4100, HID Prox)
+NFC, Read | read a 13.56 MHz card and report its type
+Sub-GHz, Read | capture a sub-GHz remote you own, where legal
+qFlipper | desktop app: update firmware and copy saved files
+### card families
+EM4100 | fixed ID, no crypto, trivially cloneable
+MIFARE Classic | broken crypto, default keys common
+DESFire EV2 or EV3 | proper authentication, use this for doors
+:: lab
+style: shell
+host: laptop
+user: nate
+cwd: /home/nate/badges
+:: brief
+**Scenario (fictional, simulated):** you audited three of your own cards with a Flipper. The dumps are in `~/badges/`: `gym.nfc`, `office-fob.rfid` and `door.nfc`. Each file says what it found.
+
+**Which file is the card that could not be dumped and cloned from a simple read?** Submit the file name.
+:: answer
+door.nfc
+:: hint
+`cat` each file. Look at the line that says what the read could get.
+:: hint
+Two files list a readable ID or default keys. One says authentication is required.
+:: solution
+`door.nfc` is a DESFire EV2: the read returned only the card type and UID, because the application data needs keys the reader does not have. `office-fob.rfid` is EM4100, a bare ID that anyone can copy. `gym.nfc` is MIFARE Classic with all sector keys recovered. The audit result: replace the gym card and the office fob where you can, and keep the door system as it is.
+:: file /home/nate/badges/gym.nfc
+Device: NFC
+Type: MIFARE Classic 1K
+UID: 04 A2 1B 6C
+Result: all 16 sectors read, default keys found
+:: file /home/nate/badges/office-fob.rfid
+Device: 125 kHz RFID
+Protocol: EM4100
+ID: 1A 00 3F 2B 7C
+Result: ID read, no authentication
+:: file /home/nate/badges/door.nfc
+Device: NFC
+Type: MIFARE DESFire EV2
+UID: 04 7F 2C 91 5A 33 80
+Result: UID only, application data requires keys
+:: verify
+grep -l "requires keys" *.nfc

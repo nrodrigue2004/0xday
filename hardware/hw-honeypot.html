@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>honeypot :: ~/hardware :: 0xDay</title>
+<meta name="description" content="Hardware projects, honeypot: Cowrie or T-Pot in an isolated network: observe real scanning safely and feed the SIEM. Lab: find the accepted login.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">hardware --chapter hw-honeypot</p>
+<h1>~/hardware/hw-honeypot</h1>
+<p>A honeypot is a fake server that exists to be attacked. Put one on an isolated network, watch what internet scanners actually try, and feed it to your SIEM.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="hw-honeypot">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>A <strong>honeypot</strong> is a machine that looks like a target but has no real data and no real job. Nothing legitimate should ever touch it, so *every* connection is interesting. Defenders use them to learn what attackers try, and to get cheap early warning.</p>
+<p>Two good starting points:</p>
+<ul><li><strong>Cowrie</strong>: a lightweight SSH and Telnet honeypot. It presents a fake Linux shell, accepts weak passwords, and records every login attempt, every command typed, and every file the attacker tries to download. Medium-interaction: it emulates a shell rather than running a real system.</li><li><strong>T-Pot</strong>: an all-in-one install that runs many honeypots (including Cowrie) in Docker with a dashboard. Heavier, with more to look at.</li></ul>
+<p>Start with Cowrie. It is small, the logs are clean JSON, and the lessons carry over.</p>
+<p>The thing to understand first: <strong>a honeypot is a deliberately weak machine, so the whole project is about isolation.</strong> If an attacker could use it to reach your real network, you have built a backdoor with extra steps. The rule is that the honeypot can be attacked and can *reach nothing*.</p>
+<p>The easiest start needs no internet exposure at all: put Cowrie on a lab VLAN and attack it yourself from another VM with <code>ssh</code>. That is enough to learn the tool. Exposing it to the real internet is a second step, covered below.</p>
+<p class="callout">Authorized use: you run the honeypot, so the only machines you ever attack are your own. The traffic you will see comes from other people's compromised machines and scanners; you only *observe* it. Do not try to hack back or investigate sources by connecting to them.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Network first, software second</h4>
+<p>Before installing anything, build the cage:</p>
+<ul><li>A separate <strong>VLAN or subnet</strong>, say <code>10.0.66.0/24</code>, with its own firewall interface (the pfSense lab from <a href="../learn/firewalls-pfsense.html">~/guides</a> covers VLANs).</li><li>Firewall rules on that interface, in order: <strong>allow</strong> replies to inbound sessions, <strong>allow</strong> DNS and package updates only if you must, <strong>block everything to your other internal networks</strong>, then default deny. Test that it works: from the honeypot you should not be able to ping your laptop or reach your SIEM except on the one port you allow for log shipping.</li><li>No shared folders, no stored credentials, no SSH keys that open anything real.</li><li>Run it in a VM on hardware that is not your main workstation, or on a spare Pi, so it can be wiped.</li></ul>
+<h4>Install Cowrie (run it as an unprivileged user)</h4>
+<pre class="ex"><code><span class="o">sudo adduser --disabled-password cowrie</span>
+<span class="o">sudo -iu cowrie</span>
+<span class="o">git clone https://github.com/cowrie/cowrie</span>
+<span class="o">cd cowrie</span>
+<span class="o">python3 -m venv cowrie-env</span>
+<span class="o">source cowrie-env/bin/activate</span>
+<span class="o">pip install -r requirements.txt</span>
+<span class="o">cp etc/cowrie.cfg.dist etc/cowrie.cfg</span>
+<span class="o">bin/cowrie start</span></code></pre>
+<p>Cowrie listens on port <strong>2222</strong>, deliberately not 22, so it runs without root. Check the project's README for the current install steps, which change between releases. Your real SSH for admin moves to a high port or stays on the management network only: otherwise you lock yourself out or, worse, the honeypot is the thing answering on 22 while your real one is open too.</p>
+<h4>Make attacks arrive</h4>
+<p>Test it yourself from another lab VM:</p>
+<pre class="ex"><code><span class="o">ssh -p 2222 root@HONEYPOT-IP</span></code></pre>
+<p>Cowrie accepts logins from a configurable list. Type a few commands (<code>uname -a</code>, <code>ls</code>, <code>cat /etc/passwd</code>). All of it lands in <code>var/log/cowrie/cowrie.json</code>.</p>
+<h4>Read the log</h4>
+<p>Each event is a JSON line with an <code>eventid</code>:</p>
+<pre class="ex"><code><span class="o">cowrie.session.connect      a connection opened</span>
+<span class="o">cowrie.login.failed         bad guess (username and password included)</span>
+<span class="o">cowrie.login.success        an accepted login</span>
+<span class="o">cowrie.command.input        a command the attacker typed</span>
+<span class="o">cowrie.session.file_download  they tried to fetch a file</span></code></pre>
+<p><code>grep</code> and <code>jq</code> get you answers fast, for example the top passwords tried:</p>
+<pre class="ex"><code><span class="o">jq -r &#x27;select(.eventid==&quot;cowrie.login.failed&quot;) | .password&#x27; cowrie.json | sort | uniq -c | sort -rn | head</span></code></pre><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Letting the internet in, safely</h4>
+<p>Real scanning traffic starts within minutes of exposing SSH on a public address, which is what makes this fun. It is also where the risk is. Options, safest first:</p>
+<ol><li><strong>No exposure</strong> (lab only). You still learn the tool and the logs. Fine to stop here.</li><li><strong>A cheap VPS</strong> running Cowrie, with <strong>no VPN or link back to your home network</strong> and nothing of yours on it. If it is compromised, you delete it. Check the provider's terms first; most allow honeypots, some do not.</li><li><strong>A port forward from your home router to the isolated VLAN.</strong> Only do this with the firewall cage above tested, a dedicated spare device, and an understanding that your home address is now being probed. Use a forward of port 22 to the honeypot's 2222 only, never a DMZ-host setting. Your ISP's terms may restrict servers; check them.</li></ol>
+<p>Whichever you choose, <strong>never reuse a real password</strong> in the honeypot's accepted-login list, and keep real admin SSH on keys, off the public interface.</p>
+<h4>What you will see</h4>
+<p>Mostly automated: credential stuffing with a short list of default usernames and passwords (<code>root</code>, <code>admin</code>, <code>pi</code>, <code>ubuntu</code>, <code>123456</code>), then, when a guess works, a scripted sequence: <code>uname -a</code>, <code>cat /proc/cpuinfo</code>, <code>wget</code> or <code>curl</code> of a shell script, <code>chmod +x</code>, run. Look for the same payload host appearing in many sessions: that is how you see a botnet spreading.</p>
+<h4>Handle downloaded files like malware</h4>
+<p>Cowrie saves what attackers try to download in <code>var/lib/cowrie/downloads/</code>. Those are <strong>real malware samples</strong>. Treat them as live: never execute them, analyse only in an isolated VM with no network (the <a href="../rev.html">reversing chapters</a> cover safe handling), and hash them first (<code>sha256sum</code>) so you can look the hash up on a public database instead of opening the file at all.</p>
+<h4>Ship it to the SIEM</h4>
+<p>Install a Wazuh agent on the honeypot, point it at <code>cowrie.json</code> with a <code>&lt;localfile&gt;</code> block (<code>log_format</code> json), and write a rule from <a href="hw-home-siem.html">the SIEM chapter</a> that alerts on <code>cowrie.login.success</code> and on <code>cowrie.session.file_download</code>. Now the honeypot is a sensor feeding a real detection pipeline.</p>
+<h4>Report on what you learned</h4>
+<p>A one-page summary after two weeks: sessions per day, top usernames and passwords, top countries *by address* (not by blame; addresses are often hijacked machines), any payload hashes, and what you would change on a real SSH server because of it. Disable password logins, use keys, and rate-limit are the usual answers.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> your Cowrie honeypot ran for a day. <code>cowrie.json</code> is the log. All addresses are documentation ranges. Several sources guessed passwords. <strong>One of them got a login accepted.</strong></p>
+<p><strong>Submit the source IP address of the accepted login.</strong></p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/honeypot.html">cheatsheet</a></span></h2><h3>cowrie</h3><dl class="man"><dt><code>bin/cowrie start</code></dt><dd>start the honeypot (as the cowrie user)</dd><dt><code>bin/cowrie status</code></dt><dd>is it running</dd><dt><code>bin/cowrie stop</code></dt><dd>stop it</dd><dt><code>tail -f var/log/cowrie/cowrie.log</code></dt><dd>human-readable live log</dd><dt><code>ssh -p 2222 root@HONEYPOT-IP</code></dt><dd>test it from another of your own machines</dd></dl><h3>log analysis</h3><dl class="man"><dt><code>jq -r &#x27;.eventid&#x27; var/log/cowrie/cowrie.json</code></dt><dd>count events by type with sort and uniq</dd><dt><code>jq -r &#x27;select(.eventid==&quot;cowrie.login.failed&quot;) | .password&#x27; var/log/cowrie/cowrie.json</code></dt><dd>every failed password tried</dd><dt><code>jq -r &#x27;select(.eventid==&quot;cowrie.command.input&quot;) | .input&#x27; var/log/cowrie/cowrie.json</code></dt><dd>every command typed</dd><dt><code>grep login.success var/log/cowrie/cowrie.json</code></dt><dd>accepted logins (the interesting ones)</dd><dt><code>sha256sum var/lib/cowrie/downloads/*</code></dt><dd>hash captured samples without opening them</dd></dl><h3>isolation checks</h3><dl class="man"><dt><code>ip route</code></dt><dd>the honeypot's routes: should show only its own subnet and a gateway</dd><dt><code>ping -c1 192.168.1.1</code></dt><dd>from the honeypot this MUST fail, or the cage leaks</dd><dt><code>sudo ss -tlnp</code></dt><dd>what is listening: only 2222 and your management port</dd></dl><h3>t-pot</h3><dl class="man"><dt><code>sudo ./install.sh</code></dt><dd>T-Pot installer (read it first; needs a dedicated machine)</dd><dt><code>dps</code></dt><dd>T-Pot helper: list its running honeypot containers</dd></dl></section><nav class="pager"><a href="hw-home-siem.html">&lt; home SIEM</a><a href="hw-phish-sim.html">phishing simulation &gt;</a></nav><p><a href="../hardware.html">cd ~/hardware</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "hw-honeypot", "title": "honeypot", "user": "cowrie", "host": "honeypot", "brief": "<strong>Scenario (fictional, simulated):<\/strong> your Cowrie honeypot ran for a day. <code>cowrie.json<\/code> is the log. All addresses are documentation ranges. Several sources guessed passwords. <strong>One of them got a login accepted.<\/strong>\n\n<strong>Submit the source IP address of the accepted login.<\/strong>", "hints": ["The event name for a successful login is <code>cowrie.login.success<\/code>.", "<code>grep login.success cowrie.json<\/code> and look at the <code>src_ip<\/code> field."], "answers": ["bfeb4c6192985efa05e7fa0740ac45708a515e569e7edaec7fc060ff72b44a0c"], "solution": "PGNvZGU+MTk4LjUxLjEwMC4yMzwvY29kZT4gZ3Vlc3NlZCA8Y29kZT5yb290PC9jb2RlPiAvIDxjb2RlPjEyMzQ1NjwvY29kZT4sIHdoaWNoIHRoZSBob25leXBvdCBpcyBjb25maWd1cmVkIHRvIGFjY2VwdCwgdGhlbiByYW4gPGNvZGU+dW5hbWUgLWE8L2NvZGU+IGFuZCB0cmllZCB0byA8Y29kZT53Z2V0PC9jb2RlPiBhIHNjcmlwdC4gVGhlIG90aGVyIHNvdXJjZXMgb25seSBldmVyIGZhaWxlZC4gSW4gYSByZWFsIGxvZyB0aGlzIGlzIHRoZSBzZXNzaW9uIHRvIHJlYWQgaW4gZnVsbCwgYW5kIHRoZSBkb3dubG9hZGVkIGZpbGUncyBoYXNoIGlzIHdoYXQgeW91IHdvdWxkIGxvb2sgdXAuCg==", "fs": {"/home/cowrie/cowrie/var/log/cowrie/cowrie.json": "{\"eventid\":\"cowrie.session.connect\",\"src_ip\":\"203.0.113.9\",\"session\":\"a1\"}\n{\"eventid\":\"cowrie.login.failed\",\"src_ip\":\"203.0.113.9\",\"username\":\"admin\",\"password\":\"admin\",\"session\":\"a1\"}\n{\"eventid\":\"cowrie.login.failed\",\"src_ip\":\"203.0.113.9\",\"username\":\"root\",\"password\":\"password\",\"session\":\"a1\"}\n{\"eventid\":\"cowrie.session.connect\",\"src_ip\":\"192.0.2.77\",\"session\":\"b2\"}\n{\"eventid\":\"cowrie.login.failed\",\"src_ip\":\"192.0.2.77\",\"username\":\"pi\",\"password\":\"raspberry\",\"session\":\"b2\"}\n{\"eventid\":\"cowrie.session.connect\",\"src_ip\":\"198.51.100.23\",\"session\":\"c3\"}\n{\"eventid\":\"cowrie.login.failed\",\"src_ip\":\"198.51.100.23\",\"username\":\"root\",\"password\":\"root\",\"session\":\"c3\"}\n{\"eventid\":\"cowrie.login.success\",\"src_ip\":\"198.51.100.23\",\"username\":\"root\",\"password\":\"123456\",\"session\":\"c3\"}\n{\"eventid\":\"cowrie.command.input\",\"src_ip\":\"198.51.100.23\",\"input\":\"uname -a\",\"session\":\"c3\"}\n{\"eventid\":\"cowrie.session.file_download\",\"src_ip\":\"198.51.100.23\",\"url\":\"http://203.0.113.200/x.sh\",\"session\":\"c3\"}\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/cowrie/cowrie/var/log/cowrie", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
