@@ -1,0 +1,118 @@
+tagline: Stage 17. Replace Multiboot with your own two-stage BIOS bootloader: load the kernel from disk, ask the BIOS for the memory map, enable A20, switch to protected mode and jump in.
+sheet: osdev
+sources: *Intel SDM Vol. 3A* ch. 9 (processor initialization and mode switching); [OSDev Wiki: Bootloader, A20 Line, Memory Map (x86), Disk access using the BIOS (INT 13h)](https://wiki.osdev.org/Bootloader); Multiboot specification 0.6.96
+:: simple
+> **Goal:** boot the stage 6 kernel from a raw disk image with no QEMU `-kernel` flag and no GRUB. Your 512-byte sector loads a second stage, the second stage loads the kernel and enters it.
+
+### Why two stages
+The BIOS loads exactly **one sector (512 bytes)** from the disk to `0x7C00` and jumps there, in 16-bit real mode. That is far too small for a loader that reads a big kernel, parses a memory map and switches modes. So the sector does one job: **load the rest of the loader**, then jump to it.
+| Stage | Where | Size | Job |
+| --- | --- | --- | --- |
+| boot1 | 0x7C00 | 512 B (ends with 0x55 0xAA) | read 4 more sectors into 0x7E00, jump |
+| boot2 | 0x7E00 | 4 sectors | memory map, A20, load kernel, protected mode, jump to the kernel |
+| kernel | file, loaded at 1 MiB | any | stage 6, unchanged |
+
+### Disk layout
+```code
+LBA 0      boot1
+LBA 1-4    boot2
+LBA 5...   kernel (flat binary)
+```
+The kernel is the **same ELF** as before turned into a flat binary with `objcopy -O binary`. A build script writes its size and entry point into `sizes.inc` so the loader needs no ELF parser (a real loader parses ELF; that is an exercise).
+
+### What the kernel expects
+Multiboot said: `eax = 0x2BADB002`, `ebx` = pointer to an info struct, protected mode, paging off, A20 on. Your loader provides **exactly that** so the kernel does not change at all. A kernel does not care who loaded it as long as the contract holds.
+
+### Do it
+Copy `os-src/s17-bootloader` (or write it from the mid tier), then:
+```code
+make run-nox
+```
+The serial output is the stage 6 banner and memory map, now produced from entries your loader collected. `make debug` runs with `-S -s -d int,cpu_reset` so you can single-step the loader with gdb in 16-bit mode (see stage 1).
+
+Checkpoint: nothing on screen means a triple fault. Run with `-d int,cpu_reset -no-reboot` and read the last exception: it names the instruction that went wrong.
+:: mid
+### boot1: reading the disk with INT 13h extensions
+Old CHS reads (`AH=02h`) need cylinder/head/sector arithmetic. The extended read (`AH=42h`) takes an LBA through a **disk address packet** in memory:
+```code
+dap: db 0x10, 0        ; size, reserved
+     dw 4              ; sectors
+     dw 0x7E00, 0      ; offset, segment of the buffer
+     dq 1              ; starting LBA
+; mov ah,0x42 / mov dl,[boot_drive] / mov si,dap / int 0x13   ; carry set on error
+```
+The BIOS passes the boot drive number in `dl`; save it immediately. Set `ss:sp` to something safe (`0x7C00` and downward) and `cld` before anything else. If the carry flag comes back set, print a letter and halt: a loader that fails silently costs hours.
+
+### boot2: the memory map from E820
+`INT 15h, EAX=0xE820` returns one range per call (20 bytes: base, length, type), continuing until the continuation value in `ebx` is zero. Type 1 is usable RAM. Boot2 stores the entries at `0x9100` and builds a Multiboot-style info struct at `0x9000` whose `mmap_addr` points there. Multiboot entries start with a 4-byte `size` field, so each stored entry is `size=20` plus 20 bytes of data, 24-byte steps. This is how the stage 6 allocator, written against Multiboot, works unmodified.
+
+### Enabling A20
+The 8086 wrapped addresses above 1 MiB around to zero; the AT hardware kept that behaviour with a gate on address line 20. Until you enable it, every odd megabyte aliases the one below, and the kernel at 1 MiB would overwrite the loader. The simple method is **fast A20**: read port `0x92`, set bit 1, write it back (never touch bit 0, it resets the machine). Real firmware offers several methods (BIOS `INT 15h AX=2401h`, the keyboard controller); robust loaders test and fall back. Test it by writing at `0x000000` and reading `0x100000`.
+
+### Loading above 1 MiB from real mode
+Real mode cannot address above 1 MiB, and a BIOS read is limited in size per call. Boot2 reads the kernel in chunks of 64 sectors (32 KiB), advancing the destination segment each time, into a **staging area at `0x10000`** (room for about 450 KiB below the stack and the loader). Only after the last read does it switch to protected mode, where all of RAM is reachable, copy the image to its linked address at 1 MiB, and zero `.bss` (`KEND - KSIZE` bytes after the image: a flat binary has no `.bss`, and C expects zeroed globals). The order matters: **disk reads first, while the BIOS still works; copy after the switch.** A bigger kernel needs unreal mode or a loop that switches modes per chunk (exercise 4).
+
+### The switch to protected mode
+```code
+lgdt [gdtr]            ; null, 32-bit code (0x08), 32-bit data (0x10), flat 0..4 GiB
+mov eax, cr0
+or  eax, 1             ; PE
+mov cr0, eax
+jmp 0x08:pm32          ; far jump flushes the pipeline and loads CS
+bits 32
+pm32: mov ax, 0x10 / mov ds,ax / es / fs / gs / ss
+      mov esp, 0x90000
+      mov eax, 0x2BADB002
+      mov ebx, 0x9000
+      jmp KENTRY
+```
+Interrupts stay off from before the switch until the kernel installs its own IDT. The BIOS is unusable from here on: **all BIOS services (disk, screen, memory map) must be finished first.** That is why the memory map is read in real mode.
+
+### Debugging recipe
+- `-d int,cpu_reset -no-reboot`: the last exception before the reset is the culprit; `v=0d` is a general protection fault, `v=0e` a page fault.
+- gdb with `set architecture i8086` and `target remote :1234`; `x/10i $cs*16+$eip` shows real-mode code.
+- Print a character after each step (`mov ax, 0x0E41 / int 0x10` in real mode, a write to `0xB8000` or COM1 after the switch) so you know how far it got.
+:: complex
+### What real loaders do beyond this
+| Piece | This loader | A real one (GRUB, syslinux, Windows Boot Manager) |
+| --- | --- | --- |
+| Finding the kernel | fixed LBA | filesystem driver (ext4, FAT, NTFS), config file |
+| Kernel format | flat binary | ELF or PE parsing, relocation |
+| Disk partitioning | none, raw image | MBR and GPT; chain loading |
+| Memory map | E820 once | E820 plus `INT 15h E801/88h` fallbacks, UEFI memory map |
+| Extras | none | initrd, command line, framebuffer mode setting (VESA), module loading |
+| Verification | none | signature checks (Secure Boot), measured boot with a TPM |
+
+### Security notes
+- **The boot chain is the root of trust.** Anything that runs before the OS can lie to the OS, so bootkits (code placed in the MBR or in firmware) are among the hardest malware to detect and remove. Secure Boot signs each stage; measured boot records hashes in a TPM so a later stage can prove what ran.
+- **The MBR is writable by any code that has raw disk access.** This is how boot-sector malware spreads. Windows' protection against it is a large part of what Secure Boot replaced.
+- **A20 and the 1 MiB window** are historical. The reason to know them is that the loader's job really is to build a *clean execution state* from a chaotic one.
+- **Your loader trusts the disk.** It does no bounds checks on the sector count it reads from `sizes.inc`; an image whose kernel is larger than the buffer area would overwrite the loader. Try it, and see which assumption broke.
+
+### Exercises
+1. **Error messages.** The loader prints `disk error` or `no memory map` and halts. Add a message for A20 and trigger each failure on purpose (corrupt the image, shorten it).
+2. **Test A20.** Implement the write-and-compare test; add the keyboard-controller method as a fallback.
+3. **Read ELF.** Parse the program headers in boot2 and load each `PT_LOAD` segment to its `p_paddr` instead of using `objcopy -O binary`.
+4. **A bigger kernel.** Load the stage 16 kernel with this loader. What breaks, and which buffer is too small?
+5. **Boot menu.** Read a key in real mode (`INT 16h`) and load one of two kernels.
+6. **FAT.** Put the kernel in a FAT12 file on the disk and find it by name.
+7. **Video mode.** Ask VESA (`INT 10h AX=4F01h/4F02h`) for a 1024x768 linear framebuffer and hand its address to the kernel.
+8. **Shrink.** Fit boot1 plus a real error path in under 440 bytes (the partition table lives at 446). Count what each instruction costs.
+:: ref
+### boot flow
+BIOS | loads sector 0 to 0x7C00, checks signature 0x55 0xAA at bytes 510-511, jumps with dl = boot drive
+boot1 | real mode, loads boot2 (LBA 1-4) to 0x7E00
+boot2 | E820 map, A20, load kernel in chunks, protected mode, copy to 1 MiB, zero bss, jump
+handoff | eax = 0x2BADB002, ebx = Multiboot info (mmap_addr and mmap_length set), paging off, interrupts off
+### bios calls (real mode only)
+int 13h ah=42h | extended read: ds:si = disk address packet (size 16, count, offset, segment, 64-bit LBA)
+int 15h eax=E820 | edx = 'SMAP', ecx = 24, es:di = buffer; returns base, length, type; ebx = continuation, 0 = done
+int 10h ah=0Eh | teletype print a character (debug)
+a20 | in al,0x92 / or al,2 / and al,0xFE / out 0x92,al
+### protected mode switch
+lgdt / cr0 |= 1 / far jmp | the three steps; reload data segment registers after the jump
+gdt entry | 0x00CF9A000000FFFF code, 0x00CF92000000FFFF data (base 0, limit 4 GiB, 4 KiB granularity, 32-bit)
+### commands
+make run-nox | boot.img in qemu-system-i386, serial on the terminal
+make debug | -S -s -d int,cpu_reset: gdb on :1234, interrupt log in qemu.log
+objcopy -O binary kernel.elf kernel.bin | flatten the loadable sections

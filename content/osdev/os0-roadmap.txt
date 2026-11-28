@@ -33,15 +33,15 @@ A hobby operating system for 32-bit x86 that you wrote: it boots in QEMU, prints
 | 14 | Shell | spawn, wait, pipes, redirection, a prompt that runs programs | built |
 | 15 | PCI and device drivers | bus enumeration, a network card driver | built |
 | 16 | Networking | Ethernet, ARP, IP, ICMP, UDP, client TCP, sockets | built |
-| 17 | Your own bootloader | real mode to protected mode, A20, loading the kernel from disk | planned |
-| 18 | 64-bit and UEFI | long mode, 4-level paging, booting from UEFI | planned |
+| 17 | Your own bootloader | real mode to protected mode, A20, loading the kernel from disk | built |
+| 18 | 64-bit and UEFI | long mode, 4-level paging, booting from UEFI | built |
 | 19 | Multicore | APIC, starting other CPUs, spinlocks, per-CPU data | planned |
 | 20 | Hardening and fuzzing | NX, SMEP and SMAP, stack canaries, KASLR, fuzz your own syscalls | planned |
 
 Built stages are marked **built**. Planned stages get written in batches, in order. Do not skip ahead: every stage uses the one before it.
 :: mid
 ### Decisions made up front, and why
-**32-bit x86 (i686), not 64-bit.** x86-64 is the real world, but long mode adds a mandatory page-table setup before you can run any C, a bigger mode-switch dance and 4-level paging, none of which teach you anything the 32-bit version does not. Protected mode with 2-level paging is the clean version of every idea. Stage 18 ports the finished kernel to 64-bit, which is also a good lesson in what changes and what does not.
+**32-bit x86 (i686), not 64-bit.** x86-64 is the real world, but long mode adds a mandatory page-table setup before you can run any C, a bigger mode-switch dance and 4-level paging, none of which teach you anything the 32-bit version does not. Protected mode with 2-level paging is the clean version of every idea. Stage 18 enters long mode and builds a 64-bit kernel with paging, NX and exception handling, plus a UEFI application, and lists what moving the rest of the kernel over involves.
 
 **Multiboot and QEMU kernel loading, not your own bootloader (yet).** Writing a bootloader is its own project and it hides the interesting part of an OS behind a pile of BIOS quirks. Stage 1 gives you a real boot sector so you meet real mode and the BIOS, then stages 2 to 16 use Multiboot, which hands the kernel a loaded ELF file in protected mode. Stage 17 comes back and writes the bootloader properly.
 
