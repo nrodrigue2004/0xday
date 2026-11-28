@@ -14,6 +14,9 @@ OSDEV = [
     ("os3-output", "3: screen, serial, printk", "VGA text, port I/O, UART, a printf for the kernel, panic"),
     ("os4-interrupts", "4: GDT, IDT, exceptions", "Own descriptor tables, interrupt stubs in assembly, readable crash reports"),
     ("os5-irq-timer-keyboard", "5: IRQs, timer, keyboard", "PIC, EOI, 100 Hz PIT tick, PS/2 scancodes, ring buffer input"),
+    ("os6-pmm", "6: physical memory", "Multiboot memory map, frame bitmap, alloc and free"),
+    ("os7-paging", "7: paging", "Page directory and tables, map/unmap, TLB, page faults"),
+    ("os8-heap", "8: kernel heap", "kmalloc/kfree: free list, splitting, coalescing, corruption checks"),
 ]
 H.SHEET_DEFAULTS["osdev"] = ("osdev", "Build your own OS: QEMU, real mode, Multiboot, linker scripts, ports, VGA and serial, calling convention")
 
@@ -21,6 +24,6 @@ H.SHEET_DEFAULTS["osdev"] = ("osdev", "Build your own OS: QEMU, real mode, Multi
 def build(page, SHEETS):
     return H.group(page, SHEETS, OSDEV, "osdev", "osdev.html", "osdev", "OS dev",
                    '<p>Build a complete operating system from nothing, in stages. Each stage is a small kernel that boots in QEMU on its own, with the chapter in three levels (<strong>simple, mid, complex</strong>) and exercises at the end. There is no deadline.</p>'
-                   '<p class="callout">Start with <a href="osdev/os0-roadmap.html">0: roadmap</a>. You type the code yourself; the tested reference code is in <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src">os-src/</a> in the repo. Commands and register facts are on the cheatsheet: <a href="man/osdev.html">man osdev</a>. Stages 1 to 5 are built; the rest are in the roadmap and get written in batches.</p>',
+                   '<p class="callout">Start with <a href="osdev/os0-roadmap.html">0: roadmap</a>. You type the code yourself; the tested reference code is in <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src">os-src/</a> in the repo. Commands and register facts are on the cheatsheet: <a href="man/osdev.html">man osdev</a>. Stages 1 to 8 are built; the rest are in the roadmap and get written in batches.</p>',
                    "Build your own operating system in staged chapters with tested starter code: toolchain, boot, kernel in C, output, then interrupts, memory, processes and more.",
                    '<a href="learn.html">~/learn</a>, <a href="ossim.html">~/ossim</a>')

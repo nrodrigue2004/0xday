@@ -1,0 +1,99 @@
+tagline: Stage 8. A kernel heap: kmalloc and kfree on top of paging, with splitting, coalescing, double-free detection, and an integrity checker.
+sheet: osdev
+sources: *Operating Systems: Three Easy Pieces* (free-space management chapter); [OSDev Wiki: Memory Allocation](https://wiki.osdev.org/Memory_Allocation); Doug Lea, *A Memory Allocator* (dlmalloc notes); Knuth, TAOCP vol. 1 section 2.5
+:: simple
+> **Goal:** `kmalloc(n)` and `kfree(p)` work, with pages mapped on demand, and the allocator notices when you free something twice.
+
+### What a heap is for
+The PMM hands out whole 4 KiB frames. Kernel code needs 24 bytes for a list node and 700 for a buffer. The heap carves small, variable-sized pieces out of pages and recycles them.
+
+### The design in one paragraph
+The heap is a region of virtual memory starting at `0xD0000000`. It is a chain of **blocks**. Each block has a small header (size, a magic number, previous and next pointers) followed by the payload. Free blocks are reusable. `kmalloc` finds the first free block that fits (**first fit**), splits it if there is room left over, and marks it used. `kfree` marks a block free and merges it with free neighbours (**coalescing**) so the heap does not shatter into useless crumbs. If nothing fits, the heap asks the PMM for more frames and maps them at the end.
+
+### Do it
+Copy stage 7, add `heap.c`, `heap.h` (mid tier or `os-src/s8-heap`). Run:
+```code
+make run-nox
+```
+Expected: aligned pointers, a freed hole reused by the next allocation, everything freed collapsing back to a single block, a 1000-allocation stress run ending with one block again, and finally a **panic on a deliberate double free**.
+:: mid
+### The block header
+```code
+struct block {
+    u32 size;                 // payload bytes, a multiple of 16
+    u32 magic;                // MAGIC_USED or MAGIC_FREE
+    struct block *next, *prev;
+};
+```
+Four 32-bit fields make the header exactly 16 bytes, so if the heap base is 16-byte aligned and sizes are multiples of 16, every payload is 16-byte aligned. The **magic** makes `kfree` robust: a pointer that was never returned by `kmalloc` almost never has a valid magic in the 16 bytes before it, and freeing a block that is already `MAGIC_FREE` is a double free.
+
+### kmalloc
+1. Round the request up to 16.
+2. Walk the list for a free block with `size >= n`.
+3. If it is bigger than `n + header + 16`, **split** it: the tail becomes a new free block.
+4. Mark used, return the address after the header.
+5. If nothing fits, `expand()` maps new pages at the end of the heap and tries again.
+
+### kfree
+Mark the block free, then merge with the next block if free, then with the previous block if free. Because blocks are contiguous, merging just adds the sizes plus a header and fixes the pointers.
+
+### expand
+```code
+for (u32 off = 0; off < bytes; off += PAGE_SIZE) {
+    u32 f = pmm_alloc_frame();
+    vmm_map(heap_end + off, f, PTE_RW);
+}
+```
+This is how the three allocators stack: the heap asks the VMM to map, the VMM takes frames from the PMM. If the previous tail block is free, the new space merges into it so a large request can succeed.
+
+### Checking the heap
+`heap_check()` walks the list and verifies: magic is valid, `b + header + size == next`, `next->prev == b`. Call it in tests and in your panic handler. Heap bugs surface far from where they happen, so a consistency check you can call anywhere is worth a lot.
+
+### What the test shows
+| Step | Result |
+| --- | --- |
+| three allocations | pointers 16-byte aligned |
+| free the middle one, allocate smaller | reuses the hole |
+| free everything | one big free block (coalescing works) |
+| 1000 mixed-size allocations | heap grows across many pages, `check=0` |
+| free in two passes | back to a single block |
+| double free | panic |
+:: complex
+### Limits of this design
+- **First fit and a linear scan** are O(n) in the number of blocks. Fine for hundreds, bad for hundreds of thousands. Fixes: size-class free lists (segregated fits), a buddy allocator, or a slab allocator for fixed-size kernel objects such as process structs and file descriptors.
+- **Fragmentation.** Coalescing fixes adjacent frees, not interleaved long-lived and short-lived allocations. Measure it: `heap_stats` gives used versus free bytes and block count.
+- **No locking.** The moment an interrupt handler can call `kmalloc` the list can be corrupted mid-update. Either never allocate in interrupt context (the usual rule) or wrap the allocator in `cli`/`sti`, and later a spinlock (stage 19).
+- **The heap never shrinks.** Free pages at the tail could be unmapped and returned to the PMM.
+
+### Slab allocators
+When the same-size object is allocated and freed constantly, keep a cache of ready objects: allocate a page, cut it into N fixed slots, hand them out from a free list. No headers, no splitting, no fragmentation inside the cache, and constructed objects can be reused. Linux uses this for most kernel structures. A good exercise once processes exist.
+
+### Security: where heap bugs bite
+- **Overflow into the next header** corrupts `size`, `next`, and `magic`: the heap's own metadata is controllable by whoever controls the overflow. This is the root of the classic unlink-style exploits in old allocators. Check `heap_check()` after your own tests.
+- **Use after free** reads or writes memory that now belongs to someone else. Poison freed memory (`0xDD`) so it shows up in testing.
+- **Double free** corrupts the free list. We detect it with the magic.
+- **Integer overflow in size calculations** (`n * size` in `kcalloc`) turns a huge request into a small buffer. `kcalloc` checks for it explicitly. See the heap bug classes in [~/rev](../rev.html).
+
+### Exercises
+1. **Poison.** Fill freed payloads with `0xDD` and new allocations with `0xAA`. Print a hex dump of a use-after-free to see it.
+2. **Redzones.** Put 8 bytes of `0xFD` before and after every payload and check them in `kfree` to catch overflows.
+3. **Best fit.** Switch to best fit and compare fragmentation on the stress test.
+4. **Shrink.** Unmap and free trailing pages when the tail block is large and free.
+5. **Slab.** Build a slab cache for 64-byte objects, benchmark against `kmalloc` with `rdtsc`.
+6. **Leak tracking.** Record the return address of every `kmalloc` in the header and dump the unfreed blocks at shutdown with function names.
+7. **Fuzz it.** Do a random sequence of 100,000 allocs, frees and reallocs with a seeded PRNG, validating contents each time and calling `heap_check()`. This is how allocators are tested.
+:: ref
+### allocator terms
+header | per-block metadata: size, state, links
+split | cut a free block into used and a remaining free block
+coalesce | merge adjacent free blocks
+first fit | take the first block large enough
+best fit | take the smallest block large enough
+internal fragmentation | wasted space inside an allocation (rounding, headers)
+external fragmentation | free space split into pieces too small to use
+slab | cache of same-size objects carved from a page
+use after free / double free | heap bug classes the magic and poison catch
+### kernel heap api
+kmalloc(n) / kcalloc(n, sz) / krealloc(p, n) / kfree(p) | allocate, zeroed, resize, free
+heap_stats(&used, &free, &blocks) | usage and block count
+heap_check() | verify header consistency (0 = ok)
