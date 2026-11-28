@@ -1,0 +1,138 @@
+tagline: What technical product managers and solutions consultants actually do, and the core skill under both: turning a vague need into requirements an engineering team can build and test.
+sheet: product
+sheet_summary: Product and solutions quick reference: story format, prioritization formulas, discovery questions, SOW parts
+:: simple
+### Three jobs that sound alike
+- **Technical product manager (TPM / technical PM)**: decides **what** to build and **why**, with a team of engineers who decide **how**. You own the problem, the priorities and the result, not the code. "Technical" means you can read an API doc, discuss trade-offs and judge effort.
+- **Technical program manager**: (same acronym, different job) coordinates delivery across teams: dependencies, schedules, risks. Less "what to build," more "how we land it."
+- **Solutions engineer / consultant**: works with **customers**, before the sale (demos, proofs of concept) or after (implementation, integration). You translate between a customer's problem and the product or a custom build.
+
+All three share a core skill: **understand a messy need, make it precise, and communicate it to people with different backgrounds.** A CS degree gives you the credibility to do this with engineers, which many business-trained candidates lack.
+
+### The product loop
+```
+discover (what is the problem?) -> define (what will we build?) -> deliver (with engineering) -> measure (did it work?) -> repeat
+```
+
+### A requirement, done badly and well
+Bad: "Make search better."
+Better: "Shoppers who search for a product by SKU should see that exact product first. Today 30 percent of SKU searches return it below the fold."
+It says **who**, **what**, and **how we would know**.
+
+### User stories
+```
+As a <who>, I want <what> so that <why>.
+
+As a warehouse manager, I want to filter orders by delay status so that I can call carriers about the late ones first.
+```
+Followed by **acceptance criteria**: concrete, testable examples.
+```
+Given there are 40 orders and 6 delayed
+When I choose the filter "Delayed"
+Then I see exactly the 6 delayed orders, newest first
+And the count "6 orders" is shown
+```
+A story with no acceptance criteria is a wish. Engineers and QA read the criteria as the contract; see [test design](../qa/qa-fundamentals.html).
+
+```
+$ cat ~/product/stories.txt
+```
+:: mid
+### Discovery: finding the real problem
+Customers describe **solutions** ("add a button that exports to Excel"). Your job is to find the **problem** under it ("finance needs the monthly numbers in the audit format"), because there may be a better fix. Techniques:
+- **Interviews**: ask about the **last time** it happened, not hypotheticals. "Walk me through the last time you did this." Listen for workarounds (spreadsheets, copy-paste): they are proof of unmet need.
+- **Five whys** on a stated need
+- **Observation and support tickets**: what do people actually do and complain about?
+- **Data**: what do the usage numbers show?
+- **Jobs to be done**: "When ___ , I want to ___ , so I can ___."
+
+Do not ask people what they would pay; watch what they do. Talk to at least five users before drawing conclusions.
+
+### The product requirements document (PRD)
+A short document that aligns the team. Sections that earn their space:
+1. **Problem and who has it**, with evidence
+2. **Goals and non-goals** (what we are explicitly not doing)
+3. **Success metrics** (how we will know)
+4. **User stories** with acceptance criteria
+5. **Constraints and dependencies** (other teams, regulations, legacy systems)
+6. **Open questions** and **risks**
+7. **Rollout plan**
+
+Keep it one or two pages. Nobody reads a thirty-page PRD, and long specs rot.
+
+### Functional versus non-functional requirements
+**Functional**: what the system does. **Non-functional** (quality attributes): performance, availability, security, privacy, accessibility, scalability, compliance. Non-functional requirements are where products die and where technical PMs shine: "search returns in under 300 ms for 95 percent of queries," "all personal data stays in the EU region."
+
+### Writing for engineers
+Be specific; avoid "fast," "simple," "intuitive." Give examples and edge cases. Say **why**. Include what is out of scope. Ask engineers early: "What is risky? What would you cut? What is the smallest version that proves the idea?" A requirement an engineer cannot estimate is not ready.
+:: complex
+### Good requirements properties
+Clear, testable, necessary, feasible, prioritized, consistent, traceable (to a goal and later to tests). A quick check for each: could two people read it and build different things? Could QA write a test from it? What happens if we do not build it?
+
+### Edge cases and failure modes
+Ask the unglamorous questions: empty state, error state, maximum size, permissions (who can see or change this?), concurrency (two people at once), migration (existing data), internationalization, audit trail, what happens when the dependency is down. A product manager who raises these before the sprint saves the team a week.
+
+### Technical constraints you should be able to reason about
+API limits and contracts, data models and migrations, latency budgets, third-party costs, security reviews, compliance (GDPR, SOC 2, HIPAA), platform review rules for mobile, legacy integration. You do not need to write the code, but you should be able to read a sequence diagram and a schema. The [API basics](../basics/apis-rest-json.html) and [databases](../basics/relational-databases.html) chapters cover enough.
+
+### Agile, as a PM
+You own the **backlog**: ordered, groomed, ready two sprints ahead. You attend planning, are available for questions during the sprint, accept work against the criteria, and keep the reviews honest. Do not dictate estimates and do not move the goalposts mid-sprint. See [agile](../cs/agile.html).
+
+### Requirements for AI features
+Define the task, the quality bar (accuracy on a labelled test set, not "seems good"), the failure cost (a wrong answer here is annoying or harmful?), fallback behavior, human review points, and evaluation before launch. See [AI jobs](../ai/ai-jobs.html).
+
+### Career map
+Associate PM or technical PM, then PM, senior PM, group PM, director of product. Lateral: solutions engineering, program management, engineering management, startup founder. Entry from CS: often via engineering, QA, support or consulting first, then a move into product with a portfolio of products you shipped and wrote requirements for.
+
+### Interview checks
+- Turn "make search better" into a requirement
+- Write a user story with acceptance criteria for a password reset flow
+- What is a non-goal and why list one
+- A customer asks for a feature: how do you decide if you should build it
+- Technical PM versus technical program manager
+:: ref
+### story format
+As a <who>, I want <what> so that <why> | the sentence
+Given / When / Then | acceptance criteria as examples
+INVEST | independent, negotiable, valuable, estimable, small, testable
+### prd skeleton
+problem and evidence | who hurts and how we know
+goals and non-goals | what we will and will not do
+success metrics | how we judge it
+stories + criteria | the testable detail
+risks, dependencies, open questions | what could go wrong
+### discovery questions
+Tell me about the last time this happened | real events over hypotheticals
+What did you try? What was frustrating? | workarounds show the need
+What happens if you do nothing? | measures urgency
+### quality attributes
+performance, availability, security, privacy, accessibility, scalability, compliance | the non-functional list
+:: lab
+host: pm
+user: pm
+cwd: /home/pm/product
+:: brief
+`stories.txt` has five backlog items for the next sprint. QA says one story **cannot be tested** because it has no measurable acceptance criteria.
+
+Submit that story's **ID**, e.g. `submit S-100`.
+:: answer
+s-104
+:: hint
+A testable story has concrete criteria with numbers, states or exact behavior.
+:: hint
+`grep -n "criteria" stories.txt` then look at which story's criteria are vague words like "fast" or "nice".
+:: solution
+S-104 says the dashboard should "load fast and feel modern." Neither is measurable. A testable version: "The dashboard renders in under 2 seconds at the 95th percentile with 10,000 rows, and passes the accessibility contrast checks." The other stories have exact inputs and results.
+:: verify
+grep -n "criteria" stories.txt
+:: file /home/pm/product/stories.txt
+S-101 As a shopper I can reset my password by email.
+  criteria: link expires in 30 min; reused link shows an error; new password must be 12+ characters
+S-102 As an admin I can export users to CSV.
+  criteria: file has columns id,email,role; max 50,000 rows; admin role only, others get 403
+S-103 As a user I can delete my account.
+  criteria: confirm step; data removed within 30 days; email confirmation sent
+S-104 As a manager I want a better dashboard.
+  criteria: loads fast and feels modern
+S-105 As a user I can turn on dark mode.
+  criteria: setting persists across devices; follows system setting by default

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Android with Kotlin :: ~/appdev :: 0xDay</title>
+<meta name="description" content="Mobile app development, Android with Kotlin: Kotlin, Compose, ViewModel, coroutines, Room, Retrofit. Lab: read a logcat crash.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">appdev --chapter mob-android-kotlin</p>
+<h1>~/appdev/mob-android-kotlin</h1>
+<p>Build a real Android app: Kotlin basics, Jetpack Compose screens, ViewModel state, Room storage and reading a crash from logcat.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="mob-android-kotlin">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Kotlin in ten minutes</h4>
+<p>Kotlin is Android's main language: concise, null-safe, runs on the JVM.</p>
+<pre class="ex"><code><span class="o">val name = &quot;Pat&quot;            // read-only</span>
+<span class="o">var count = 0               // changeable</span>
+<span class="o">fun greet(n: String?): String = &quot;Hello, ${n ?: &quot;friend&quot;}&quot;   // ?: supplies a default if null</span>
+<span class="o"></span>
+<span class="o">data class Note(val id: Int, val title: String, val done: Boolean = false)</span>
+<span class="o">val notes = listOf(Note(1, &quot;milk&quot;), Note(2, &quot;call&quot;, true))</span>
+<span class="o">val open = notes.filter { !it.done }.map { it.title }</span></code></pre>
+<p>Key ideas: types that cannot be null unless you write <code>?</code>, <code>data class</code> for plain data, lambdas (<code>{ it.done }</code>), and collection operations (<code>filter</code>, <code>map</code>, <code>groupBy</code>). If you know Java, Python or TypeScript, you will be reading Kotlin by the end of the day.</p>
+<h4>The project</h4>
+<p>Android Studio creates a Gradle project: <code>app/src/main/java</code> (code), <code>res/</code> (strings, images), <code>AndroidManifest.xml</code> (declares screens, permissions, the launcher). The app is built into an <strong>APK</strong> or, for the store, an <strong>AAB</strong> bundle.</p>
+<h4>Jetpack Compose: UI as functions</h4>
+<pre class="ex"><code><span class="o">@Composable</span>
+<span class="o">fun NoteList(notes: List&lt;Note&gt;, onToggle: (Note) -&gt; Unit) {</span>
+<span class="o">    LazyColumn {</span>
+<span class="o">        items(notes) { n -&gt;</span>
+<span class="o">            Row(Modifier.fillMaxWidth().clickable { onToggle(n) }.padding(16.dp)) {</span>
+<span class="o">                Checkbox(checked = n.done, onCheckedChange = { onToggle(n) })</span>
+<span class="o">                Text(n.title)</span>
+<span class="o">            }</span>
+<span class="o">        }</span>
+<span class="o">    }</span>
+<span class="o">}</span></code></pre>
+<p>You describe what the screen looks like for the current state; when state changes, Compose redraws what depends on it. <code>LazyColumn</code> is a scrolling list that only draws visible rows.</p>
+<h4>Running and debugging</h4>
+<p>Run on the emulator or a phone with USB debugging. <strong>Logcat</strong> shows logs and crashes. <code>Log.d(&quot;Notes&quot;, &quot;loaded ${notes.size}&quot;)</code> writes a debug line. Breakpoints in Android Studio pause the app.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/mobdev/logcat.txt</span><button class="run" type="button" data-cmd="cat ~/mobdev/logcat.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>State and ViewModel</h4>
+<p>A <strong>ViewModel</strong> holds screen state and survives rotation. The UI observes it.</p>
+<pre class="ex"><code><span class="o">class NotesViewModel(private val repo: NoteRepo) : ViewModel() {</span>
+<span class="o">    private val _state = MutableStateFlow(emptyList&lt;Note&gt;())</span>
+<span class="o">    val state: StateFlow&lt;List&lt;Note&gt;&gt; = _state</span>
+<span class="o"></span>
+<span class="o">    init { viewModelScope.launch { _state.value = repo.load() } }</span>
+<span class="o">    fun toggle(n: Note) = viewModelScope.launch { repo.update(n.copy(done = !n.done)); _state.value = repo.load() }</span>
+<span class="o">}</span></code></pre>
+<p>In Compose: <code>val notes by vm.state.collectAsState()</code>. State flows <strong>down</strong> to the UI; events flow <strong>up</strong> (<code>onToggle</code>). That one-way data flow is why bugs are easy to trace.</p>
+<h4>Coroutines</h4>
+<p>Lightweight async code that reads top to bottom. <code>suspend fun</code> can pause without blocking a thread; <code>viewModelScope.launch {}</code> starts work tied to the screen's life; <code>withContext(Dispatchers.IO) { ... }</code> moves blocking I/O off the main thread. Never call network or disk on the main thread.</p>
+<h4>Storing data: Room</h4>
+<p>Room is SQLite with type-safe Kotlin.</p>
+<pre class="ex"><code><span class="o">@Entity data class NoteRow(@PrimaryKey val id: Int, val title: String, val done: Boolean)</span>
+<span class="o">@Dao interface NoteDao {</span>
+<span class="o">    @Query(&quot;SELECT * FROM NoteRow ORDER BY id&quot;) suspend fun all(): List&lt;NoteRow&gt;</span>
+<span class="o">    @Upsert suspend fun save(n: NoteRow)</span>
+<span class="o">}</span></code></pre>
+<p>For small settings use DataStore. Never store tokens in plain preferences; use the <strong>Keystore</strong> with <code>EncryptedSharedPreferences</code> or the Credential APIs.</p>
+<h4>Networking with Retrofit</h4>
+<pre class="ex"><code><span class="o">interface Api { @GET(&quot;v1/notes&quot;) suspend fun notes(): List&lt;NoteDto&gt; }</span>
+<span class="o">val api = Retrofit.Builder().baseUrl(&quot;https://api.example.test/&quot;)</span>
+<span class="o">    .addConverterFactory(MoshiConverterFactory.create()).build().create(Api::class.java)</span></code></pre>
+<p>Wrap calls in try/catch (<code>IOException</code> for offline), show an error state, and give the user a retry.</p>
+<h4>Navigation and structure</h4>
+<p>Compose Navigation moves between screens by route. A common structure: <strong>UI (Compose) -&gt; ViewModel -&gt; Repository -&gt; data sources (Room, Retrofit)</strong>. Dependency injection (Hilt) wires them, and makes tests easy by swapping fakes.</p>
+<h4>Testing</h4>
+<p>Unit tests for ViewModels and repositories (JUnit, coroutines test), UI tests with Compose test rules (<code>composeTestRule.onNodeWithText(&quot;milk&quot;).performClick()</code>), and Espresso for older UIs. See the <a href="../qa.html">QA track</a> for general test design.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Reading a crash</h4>
+<p>The first line of the stack trace names the <strong>exception</strong>; the first frame that is your package is usually the culprit. <code>NullPointerException</code> and <code>IndexOutOfBounds</code> are code bugs; <code>NetworkOnMainThreadException</code> means blocking work on the UI thread; <code>OutOfMemoryError</code> means large bitmaps or leaks; <code>ANR</code> traces in <code>/data/anr</code> show what the main thread was stuck on.</p>
+<h4>Performance</h4>
+<p>Profile with Android Studio's Profiler (CPU, memory, network, energy) and Macrobenchmark for startup. Use <code>remember</code> and stable keys in Compose to avoid recomposing everything, <code>LazyColumn</code> for lists, <code>Coil</code> for image loading and caching, and baseline profiles to speed up cold start. Leaks come from holding an Activity context in a long-lived object.</p>
+<h4>Background work</h4>
+<p><code>WorkManager</code> for deferrable guaranteed work (sync, upload), foreground services for user-visible ongoing work (music, navigation), and <code>AlarmManager</code> only for exact alarms. Modern Android restricts background execution aggressively; do the work the right way or it will not run.</p>
+<h4>Build and dependencies</h4>
+<p>Gradle with Kotlin DSL, version catalogs (<code>libs.versions.toml</code>), build types (debug, release) and flavors (free, paid). Enable R8 for shrinking and obfuscation in release. Pin dependency versions and run dependency scanning.</p>
+<h4>Security touchpoints</h4>
+<p><code>exported</code> components in the manifest (an exported activity can be launched by any app), <code>FLAG_SECURE</code> on sensitive screens, no secrets in code or resources, network security config that blocks cleartext, WebViews with JavaScript off unless needed. The <a href="../mobile/android-security.html">Android security chapter</a> covers the attacker's view.</p>
+<h4>Learning path</h4>
+<p>Google's free <strong>Android Basics with Compose</strong> course, then rebuild a notes app with Room, add a network call, then publish it (release chapter). Read other people's code on GitHub; the <strong>Now in Android</strong> sample is the reference for modern practice.</p>
+<h4>Interview checks</h4>
+<ul><li>What is a ViewModel and what survives a rotation</li><li>State hoisting and one-way data flow in Compose</li><li>What is a coroutine and why not Thread</li><li>What does <code>exported=&quot;true&quot;</code> mean for security</li><li>Walk through an app architecture for a list that loads from an API and caches it</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The notes app crashes when the screen opens. <code>logcat.txt</code> has the crash and <code>NotesRepo.kt</code> is the code involved.</p>
+<p>Find the <strong>name of the exception</strong> that crashed the app. Submit it exactly, e.g. <code>submit IllegalStateException</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/mobdev.html">cheatsheet</a></span></h2><h3>kotlin</h3><dl class="man"><dt><code>val / var</code></dt><dd>read-only / changeable</dd><dt><code>String? and ?:</code></dt><dd>nullable type and default value</dd><dt><code>data class X(val a: Int)</code></dt><dd>plain data with equals and copy</dd><dt><code>list.filter { }.map { }</code></dt><dd>collection pipeline</dd><dt><code>suspend fun</code></dt><dd>can pause without blocking</dd><dt><code>viewModelScope.launch { }</code></dt><dd>coroutine tied to the screen</dd></dl><h3>compose</h3><dl class="man"><dt><code>@Composable fun X()</code></dt><dd>UI function</dd><dt><code>remember { mutableStateOf(0) }</code></dt><dd>local state</dd><dt><code>LazyColumn { items(list) { } }</code></dt><dd>efficient list</dd><dt><code>Modifier.padding(16.dp).fillMaxWidth()</code></dt><dd>layout tweaks</dd><dt><code>collectAsState()</code></dt><dd>observe a flow</dd></dl><h3>logs</h3><dl class="man"><dt><code>adb logcat -s Notes</code></dt><dd>filter by tag</dd><dt><code>adb logcat *:E</code></dt><dd>errors only</dd><dt><code>adb bugreport</code></dt><dd>full device report</dd><dt><code>./gradlew assembleDebug</code></dt><dd>build a debug APK</dd><dt><code>./gradlew test</code></dt><dd>unit tests</dd></dl></section><nav class="pager"><a href="mob-foundations.html">&lt; mobile foundations and the lifecycle</a><a href="mob-ios-swift.html">iOS with Swift &gt;</a></nav><p><a href="../appdev.html">cd ~/appdev</a>  · <a href="../courses/MOB200.html">MOB200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "mob-android-kotlin", "title": "Android with Kotlin", "user": "dev", "host": "dev", "brief": "The notes app crashes when the screen opens. <code>logcat.txt<\/code> has the crash and <code>NotesRepo.kt<\/code> is the code involved.\n\nFind the <strong>name of the exception<\/strong> that crashed the app. Submit it exactly, e.g. <code>submit IllegalStateException<\/code>.", "hints": ["Search the log for lines starting with FATAL EXCEPTION.", "<code>grep -A3 &quot;FATAL EXCEPTION&quot; logcat.txt<\/code>"], "answers": ["54aceef33d315f61aa65a013dfa1115c12a2ce8a6fe36e667b78562d1b8d2950", "f2ce0a14640b28cced0b754f527be4d1ad0fe4771dad43858f698186729218fc"], "solution": "PGNvZGU+YW5kcm9pZC5vcy5OZXR3b3JrT25NYWluVGhyZWFkRXhjZXB0aW9uPC9jb2RlPjogPGNvZGU+Tm90ZXNSZXBvLmxvYWQoKTwvY29kZT4gY2FsbHMgPGNvZGU+YXBpLm5vdGVzKCkuZXhlY3V0ZSgpPC9jb2RlPiAoYSBibG9ja2luZyBuZXR3b3JrIGNhbGwpIGZyb20gPGNvZGU+b25DcmVhdGU8L2NvZGU+LCB3aGljaCBydW5zIG9uIHRoZSBtYWluIHRocmVhZC4gTWFrZSB0aGUgY2FsbCBhIDxjb2RlPnN1c3BlbmQ8L2NvZGU+IGZ1bmN0aW9uIGFuZCBsYXVuY2ggaXQgZnJvbSA8Y29kZT52aWV3TW9kZWxTY29wZTwvY29kZT4gb24gPGNvZGU+RGlzcGF0Y2hlcnMuSU88L2NvZGU+LCBhbmQgc2hvdyBhIGxvYWRpbmcgc3RhdGUgd2hpbGUgaXQgcnVucy4K", "fs": {"/home/dev/mobdev/logcat.txt": "10:15:02 I/ActivityManager: Start proc com.example.notes\n10:15:02 D/Notes: opening list\n10:15:02 E/AndroidRuntime: FATAL EXCEPTION: main\n10:15:02 E/AndroidRuntime: android.os.NetworkOnMainThreadException\n10:15:02 E/AndroidRuntime:   at com.example.notes.NotesRepo.load(NotesRepo.kt:14)\n10:15:02 E/AndroidRuntime:   at com.example.notes.NoteActivity.onCreate(NoteActivity.kt:9)\n", "/home/dev/mobdev/NotesRepo.kt": "class NotesRepo(private val api: Api) {\n    fun load(): List<Note> {\n        val response = api.notes().execute()   // blocking call\n        return response.body().orEmpty()\n    }\n}\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/dev/mobdev", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>technical translation and decisions :: ~/product :: 0xDay</title>
+<meta name="description" content="Technical product and solutions, technical translation and decisions: Explaining risk and debt, ADRs, status updates, critical paths. Lab: find the critical path.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">product --chapter pm-technical-translation</p>
+<h1>~/product/pm-technical-translation</h1>
+<p>The skill that makes a technical PM or consultant valuable: moving between engineers and everyone else. Explain risk, debt and architecture in plain terms, run decisions in writing, and write the status update people read.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="pm-technical-translation">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Two audiences, one truth</h4>
+<p>Engineers speak in components, latency and edge cases. Executives and customers speak in money, risk, time and promises. Your job is <strong>translation without distortion</strong>: same facts, different words, and nothing important lost on the way.</p>
+<h4>Principles</h4>
+<ol><li><strong>Lead with the point.</strong> Decision needed, risk, or result first; detail after.</li><li><strong>Use their units.</strong> Dollars, days, customers affected, risk of fines, not "p99 latency regressed."</li><li><strong>Use analogies, then check them.</strong> "A database index is the index at the back of a book" helps; stretching it past its limits misleads.</li><li><strong>Separate what you know, what you think and what you do not know.</strong></li><li><strong>Offer options with a recommendation.</strong> Never just a problem.</li></ol>
+<h4>Translation examples</h4>
+<div class="tbl"><table><thead><tr><th>engineer says</th><th>stakeholder hears</th></tr></thead><tbody><tr><td>"The service has a single point of failure"</td><td>"If this one server fails, checkout stops until we fix it. Fix costs three weeks; the last outage cost $40k."</td></tr><tr><td>"We have to pay down tech debt"</td><td>"Every new feature in this area takes about 40 percent longer than it should. Two weeks of cleanup brings that back."</td></tr><tr><td>"We need to rotate credentials"</td><td>"An old password could still be used by someone who left. It is a two-day job and closes an audit finding."</td></tr><tr><td>"The migration is risky"</td><td>"There is a 5 percent chance we lose a few hours of orders unless we rehearse; rehearsal costs two days."</td></tr></tbody></table></div>
+<h4>Plain-language explanations to practice</h4>
+<ul><li>What an <strong>API</strong> is: a menu and a waiter between two programs</li><li><strong>Cloud</strong>: renting computers by the hour instead of buying them</li><li><strong>Encryption at rest and in transit</strong>: locked while stored, locked while moving</li><li><strong>Latency versus throughput</strong>: how long one request takes versus how many per second</li><li><strong>Uptime of 99.9 percent</strong>: about 43 minutes of downtime a month</li><li><strong>CI/CD</strong>: an assembly line that tests every change and ships the good ones</li></ul>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/product/blockers.txt</span><button class="run" type="button" data-cmd="cat ~/product/blockers.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Decision documents</h4>
+<p>Engineering decisions get lost in chat. Write them down.</p>
+<ul><li><strong>ADR (architecture decision record)</strong>: title, context, options considered, decision, consequences. One page. Stored with the code.</li><li><strong>Design doc / RFC</strong>: for larger changes. Problem, goals and non-goals, proposed design, alternatives, risks, rollout, open questions. Reviewers comment; the owner decides.</li><li><strong>Decision log</strong>: what was decided, by whom, when and why, so the question does not come back every quarter.</li></ul>
+<p>As a PM or consultant, read these. You do not approve the design, but you ask: what could go wrong, what does it cost to change later, what will we <strong>not</strong> be able to do because of this?</p>
+<h4>Risk: speak in likelihood, impact, and response</h4>
+<p>A one-line risk entry: "Vendor API rate limit (1,000 per hour) may throttle launch day traffic. Likelihood medium. Impact high. Mitigation: caching plus a request to raise the limit by Dec 10. Owner: Sam." <strong>Avoid, reduce, transfer, accept</strong> are the four responses (see <a href="../grc/risk-management.html">risk management</a>). Risks need owners and dates, or they are just worries.</p>
+<h4>Dependencies and blockers</h4>
+<p>Name them, name the owner, show the date it is needed, and escalate early. "Blocked on the security review, due Thursday, owner Priya, if it slips the launch moves a week" is a good sentence. A critical path is the longest chain of dependent tasks; protect it.</p>
+<h4>Status updates that get read</h4>
+<pre class="ex"><code><span class="o">Status: yellow (was green)</span>
+<span class="o">Done: SSO login in staging</span>
+<span class="o">Next: load test Tuesday, security review Thursday</span>
+<span class="o">Risks: vendor rate limit; mitigation in progress (owner Sam, Dec 10)</span>
+<span class="o">Decision needed from you: approve 2 extra days for load testing by Friday</span></code></pre>
+<p>Colors mean something agreed: green on track, yellow at risk with a plan, red off track and needs help. Bad news early is a service, not a failure. <strong>No surprises</strong> is the rule that builds trust.</p>
+<h4>Working with engineers</h4>
+<p>Respect their time: have the problem ready, bring data, ask "what is the cheapest way to learn?" Do not negotiate estimates down; negotiate scope. Credit them publicly. Learn enough to follow a code review discussion and an incident. Sit in on a postmortem; see <a href="../devops/devops-incidents.html">incident response</a>.</p>
+<h4>Reading technical material</h4>
+<p>APIs docs, OpenAPI files, architecture diagrams (boxes and arrows: what talks to what, what stores data), sequence diagrams (who calls whom in order), data flow diagrams (where sensitive data goes). Practice reading one a week.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Architecture questions a TPM asks</h4>
+<ul><li>What are the <strong>components</strong> and which are owned by other teams?</li><li>Where does <strong>state</strong> live and what happens if it is lost?</li><li>What are the <strong>failure modes</strong> and what does the user see in each?</li><li>What is the <strong>scaling limit</strong> and when do we hit it?</li><li>What is <strong>hard to undo</strong> (schema, public API, vendor contract)?</li><li>What are the <strong>security and privacy</strong> implications, and who signs off?</li><li>How do we <strong>observe</strong> it, and how do we <strong>roll back</strong>?</li></ul>
+<p>You are not proving the design wrong; you are surfacing risk early, in the engineers' own terms.</p>
+<h4>Build versus buy, with numbers</h4>
+<p>Compare 3-year <strong>total cost</strong>: license or build cost, integration, maintenance, on-call, security review, exit cost. Add a <strong>risk row</strong>: vendor viability, data location, lock-in. Present two options and a recommendation, with the assumptions that would change it.</p>
+<h4>Cost of reliability and security</h4>
+<p>"Five nines" costs orders of magnitude more than "three nines." Help the business pick the right level with the SLO language: what outage length hurts customers, what it costs, and what the next nine costs (<a href="../devops/devops-observability.html">observability and SLOs</a>). Security: express findings as business risk (likelihood, impact, exposure), then the fix and its cost.</p>
+<h4>Communicating in a crisis</h4>
+<p>Facts only, regular cadence, one voice, what customers can do, when the next update comes. Do not guess at cause in public. Afterward, share the postmortem summary: what happened, what we changed.</p>
+<h4>Presenting technical decisions to executives</h4>
+<p>One slide: <strong>the decision, the options, the recommendation, the cost and the risk</strong>. Appendix for detail. Practice the two-minute version and the thirty-second version. Pre-wire key stakeholders so nobody is surprised in the room.</p>
+<h4>Interview checks</h4>
+<ul><li>Explain a database or an API to a non-technical executive in 30 seconds</li><li>A team wants three weeks to refactor: how do you justify it to leadership</li><li>What goes in an ADR</li><li>How do you write a status update when the project is at risk</li><li>Describe a time you turned a technical constraint into a business decision</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>blockers.txt</code> lists the tasks in the launch plan with their durations in days and what each depends on. The launch cannot happen until <strong>every</strong> task is done.</p>
+<p>What is the <strong>minimum number of days</strong> until the launch can happen (the length of the longest dependency chain)? Submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/product.html">cheatsheet</a></span></h2><h3>documents</h3><dl class="man"><dt><code>ADR</code></dt><dd>one-page decision: context, options, decision, consequences</dd><dt><code>design doc / RFC</code></dt><dd>problem, goals, design, alternatives, risks, rollout</dd><dt><code>risk entry</code></dt><dd>description, likelihood, impact, mitigation, owner, date</dd><dt><code>status update</code></dt><dd>color, done, next, risks, decision needed</dd></dl><h3>risk responses</h3><dl class="man"><dt><code>avoid / reduce / transfer / accept</code></dt><dd>the four options</dd></dl><h3>status colors</h3><dl class="man"><dt><code>green</code></dt><dd>on track</dd><dt><code>yellow</code></dt><dd>at risk, with a plan</dd><dt><code>red</code></dt><dd>off track, needs help</dd></dl><h3>phrases that work</h3><dl class="man"><dt><code>&quot;The decision needed is ...&quot;</code></dt><dd>lead with the ask</dd><dt><code>&quot;We know X; we think Y; we don&#x27;t know Z&quot;</code></dt><dd>separate certainty levels</dd><dt><code>&quot;Option A costs ... Option B costs ... I recommend ...&quot;</code></dt><dd>options plus a recommendation</dd></dl></section><nav class="pager"><a href="pm-roadmaps-prioritization.html">&lt; roadmaps and prioritization</a><a href="pm-solutions-consulting.html">solutions engineering and consulting &gt;</a></nav><p><a href="../product.html">cd ~/product</a>  · <a href="../courses/PM200.html">PM200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "pm-technical-translation", "title": "technical translation and decisions", "user": "pm", "host": "pm", "brief": "<code>blockers.txt<\/code> lists the tasks in the launch plan with their durations in days and what each depends on. The launch cannot happen until <strong>every<\/strong> task is done.\n\nWhat is the <strong>minimum number of days<\/strong> until the launch can happen (the length of the longest dependency chain)? Submit the number.", "hints": ["Tasks without dependencies can run in parallel. Add up the chain that takes longest from start to the launch.", "Chains: api(5) -&gt; integration(4) -&gt; load-test(3) -&gt; launch(0)... and security-review(7) -&gt; fixes(2) -&gt; launch. Compare every route."], "answers": ["4523540f1504cd17100c4835e85b7eefd49911580f8efff0599a8f283be6b9e3"], "solution": "Um91dGVzOiBhcGkgNSAtJmd0OyBpbnRlZ3JhdGlvbiA0IC0mZ3Q7IGxvYWQtdGVzdCAzID0gMTI7IHZlbmRvci1jb250cmFjdCAxMCAtJmd0OyBpbnRlZ3JhdGlvbiA0IC0mZ3Q7IGxvYWQtdGVzdCAzID0gMTc7IHNlY3VyaXR5LXJldmlldyA3IC0mZ3Q7IGZpeGVzIDIgPSA5OyBkb2NzIDMgPSAzLiBUaGUgPHN0cm9uZz5jcml0aWNhbCBwYXRoPC9zdHJvbmc+IGlzIHZlbmRvci1jb250cmFjdCwgaW50ZWdyYXRpb24sIGxvYWQtdGVzdCwgYXQgMTcgZGF5cy4gU3BlZWRpbmcgdXAgdGhlIEFQSSBvciBkb2NzIGNoYW5nZXMgbm90aGluZzsgdGhlIHZlbmRvciBjb250cmFjdCBpcyB0aGUgaXRlbSB0byBjaGFzZSwgYW5kIHRoZSBvbmUgdG8gZXNjYWxhdGUgaWYgaXQgc2xpcHMuCg==", "fs": {"/home/pm/product/blockers.txt": "task               days  depends_on\napi                5     -\nvendor-contract    10    -\nintegration        4     api,vendor-contract\nload-test          3     integration\nsecurity-review    7     -\nfixes              2     security-review\ndocs               3     -\nlaunch             0     load-test,fixes,docs\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/pm/product", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

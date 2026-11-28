@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>the role and requirements :: ~/product :: 0xDay</title>
+<meta name="description" content="Technical product and solutions, the role and requirements: TPM versus program manager versus solutions engineer, discovery, stories, PRDs. Lab: find the untestable story.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">product --chapter pm-role-and-requirements</p>
+<h1>~/product/pm-role-and-requirements</h1>
+<p>What technical product managers and solutions consultants actually do, and the core skill under both: turning a vague need into requirements an engineering team can build and test.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="pm-role-and-requirements">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Three jobs that sound alike</h4>
+<ul><li><strong>Technical product manager (TPM / technical PM)</strong>: decides <strong>what</strong> to build and <strong>why</strong>, with a team of engineers who decide <strong>how</strong>. You own the problem, the priorities and the result, not the code. "Technical" means you can read an API doc, discuss trade-offs and judge effort.</li><li><strong>Technical program manager</strong>: (same acronym, different job) coordinates delivery across teams: dependencies, schedules, risks. Less "what to build," more "how we land it."</li><li><strong>Solutions engineer / consultant</strong>: works with <strong>customers</strong>, before the sale (demos, proofs of concept) or after (implementation, integration). You translate between a customer's problem and the product or a custom build.</li></ul>
+<p>All three share a core skill: <strong>understand a messy need, make it precise, and communicate it to people with different backgrounds.</strong> A CS degree gives you the credibility to do this with engineers, which many business-trained candidates lack.</p>
+<h4>The product loop</h4>
+<pre class="ex"><code><span class="o">discover (what is the problem?) -&gt; define (what will we build?) -&gt; deliver (with engineering) -&gt; measure (did it work?) -&gt; repeat</span></code></pre>
+<h4>A requirement, done badly and well</h4>
+<p>Bad: "Make search better." Better: "Shoppers who search for a product by SKU should see that exact product first. Today 30 percent of SKU searches return it below the fold." It says <strong>who</strong>, <strong>what</strong>, and <strong>how we would know</strong>.</p>
+<h4>User stories</h4>
+<pre class="ex"><code><span class="o">As a &lt;who&gt;, I want &lt;what&gt; so that &lt;why&gt;.</span>
+<span class="o"></span>
+<span class="o">As a warehouse manager, I want to filter orders by delay status so that I can call carriers about the late ones first.</span></code></pre>
+<p>Followed by <strong>acceptance criteria</strong>: concrete, testable examples.</p>
+<pre class="ex"><code><span class="o">Given there are 40 orders and 6 delayed</span>
+<span class="o">When I choose the filter &quot;Delayed&quot;</span>
+<span class="o">Then I see exactly the 6 delayed orders, newest first</span>
+<span class="o">And the count &quot;6 orders&quot; is shown</span></code></pre>
+<p>A story with no acceptance criteria is a wish. Engineers and QA read the criteria as the contract; see <a href="../qa/qa-fundamentals.html">test design</a>.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/product/stories.txt</span><button class="run" type="button" data-cmd="cat ~/product/stories.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Discovery: finding the real problem</h4>
+<p>Customers describe <strong>solutions</strong> ("add a button that exports to Excel"). Your job is to find the <strong>problem</strong> under it ("finance needs the monthly numbers in the audit format"), because there may be a better fix. Techniques:</p>
+<ul><li><strong>Interviews</strong>: ask about the <strong>last time</strong> it happened, not hypotheticals. "Walk me through the last time you did this." Listen for workarounds (spreadsheets, copy-paste): they are proof of unmet need.</li><li><strong>Five whys</strong> on a stated need</li><li><strong>Observation and support tickets</strong>: what do people actually do and complain about?</li><li><strong>Data</strong>: what do the usage numbers show?</li><li><strong>Jobs to be done</strong>: "When ___ , I want to ___ , so I can ___."</li></ul>
+<p>Do not ask people what they would pay; watch what they do. Talk to at least five users before drawing conclusions.</p>
+<h4>The product requirements document (PRD)</h4>
+<p>A short document that aligns the team. Sections that earn their space:</p>
+<ol><li><strong>Problem and who has it</strong>, with evidence</li><li><strong>Goals and non-goals</strong> (what we are explicitly not doing)</li><li><strong>Success metrics</strong> (how we will know)</li><li><strong>User stories</strong> with acceptance criteria</li><li><strong>Constraints and dependencies</strong> (other teams, regulations, legacy systems)</li><li><strong>Open questions</strong> and <strong>risks</strong></li><li><strong>Rollout plan</strong></li></ol>
+<p>Keep it one or two pages. Nobody reads a thirty-page PRD, and long specs rot.</p>
+<h4>Functional versus non-functional requirements</h4>
+<p><strong>Functional</strong>: what the system does. <strong>Non-functional</strong> (quality attributes): performance, availability, security, privacy, accessibility, scalability, compliance. Non-functional requirements are where products die and where technical PMs shine: "search returns in under 300 ms for 95 percent of queries," "all personal data stays in the EU region."</p>
+<h4>Writing for engineers</h4>
+<p>Be specific; avoid "fast," "simple," "intuitive." Give examples and edge cases. Say <strong>why</strong>. Include what is out of scope. Ask engineers early: "What is risky? What would you cut? What is the smallest version that proves the idea?" A requirement an engineer cannot estimate is not ready.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Good requirements properties</h4>
+<p>Clear, testable, necessary, feasible, prioritized, consistent, traceable (to a goal and later to tests). A quick check for each: could two people read it and build different things? Could QA write a test from it? What happens if we do not build it?</p>
+<h4>Edge cases and failure modes</h4>
+<p>Ask the unglamorous questions: empty state, error state, maximum size, permissions (who can see or change this?), concurrency (two people at once), migration (existing data), internationalization, audit trail, what happens when the dependency is down. A product manager who raises these before the sprint saves the team a week.</p>
+<h4>Technical constraints you should be able to reason about</h4>
+<p>API limits and contracts, data models and migrations, latency budgets, third-party costs, security reviews, compliance (GDPR, SOC 2, HIPAA), platform review rules for mobile, legacy integration. You do not need to write the code, but you should be able to read a sequence diagram and a schema. The <a href="../basics/apis-rest-json.html">API basics</a> and <a href="../basics/relational-databases.html">databases</a> chapters cover enough.</p>
+<h4>Agile, as a PM</h4>
+<p>You own the <strong>backlog</strong>: ordered, groomed, ready two sprints ahead. You attend planning, are available for questions during the sprint, accept work against the criteria, and keep the reviews honest. Do not dictate estimates and do not move the goalposts mid-sprint. See <a href="../cs/agile.html">agile</a>.</p>
+<h4>Requirements for AI features</h4>
+<p>Define the task, the quality bar (accuracy on a labelled test set, not "seems good"), the failure cost (a wrong answer here is annoying or harmful?), fallback behavior, human review points, and evaluation before launch. See <a href="../ai/ai-jobs.html">AI jobs</a>.</p>
+<h4>Career map</h4>
+<p>Associate PM or technical PM, then PM, senior PM, group PM, director of product. Lateral: solutions engineering, program management, engineering management, startup founder. Entry from CS: often via engineering, QA, support or consulting first, then a move into product with a portfolio of products you shipped and wrote requirements for.</p>
+<h4>Interview checks</h4>
+<ul><li>Turn "make search better" into a requirement</li><li>Write a user story with acceptance criteria for a password reset flow</li><li>What is a non-goal and why list one</li><li>A customer asks for a feature: how do you decide if you should build it</li><li>Technical PM versus technical program manager</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>stories.txt</code> has five backlog items for the next sprint. QA says one story <strong>cannot be tested</strong> because it has no measurable acceptance criteria.</p>
+<p>Submit that story's <strong>ID</strong>, e.g. <code>submit S-100</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/product.html">cheatsheet</a></span></h2><h3>story format</h3><dl class="man"><dt><code>As a &lt;who&gt;, I want &lt;what&gt; so that &lt;why&gt;</code></dt><dd>the sentence</dd><dt><code>Given / When / Then</code></dt><dd>acceptance criteria as examples</dd><dt><code>INVEST</code></dt><dd>independent, negotiable, valuable, estimable, small, testable</dd></dl><h3>prd skeleton</h3><dl class="man"><dt><code>problem and evidence</code></dt><dd>who hurts and how we know</dd><dt><code>goals and non-goals</code></dt><dd>what we will and will not do</dd><dt><code>success metrics</code></dt><dd>how we judge it</dd><dt><code>stories + criteria</code></dt><dd>the testable detail</dd><dt><code>risks, dependencies, open questions</code></dt><dd>what could go wrong</dd></dl><h3>discovery questions</h3><dl class="man"><dt><code>Tell me about the last time this happened</code></dt><dd>real events over hypotheticals</dd><dt><code>What did you try? What was frustrating?</code></dt><dd>workarounds show the need</dd><dt><code>What happens if you do nothing?</code></dt><dd>measures urgency</dd></dl><h3>quality attributes</h3><dl class="man"><dt><code>performance, availability, security, privacy, accessibility, scalability, compliance</code></dt><dd>the non-functional list</dd></dl></section><nav class="pager"><span></span><a href="pm-roadmaps-prioritization.html">roadmaps and prioritization &gt;</a></nav><p><a href="../product.html">cd ~/product</a>  · <a href="../courses/PM200.html">PM200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "pm-role-and-requirements", "title": "the role and requirements", "user": "pm", "host": "pm", "brief": "<code>stories.txt<\/code> has five backlog items for the next sprint. QA says one story <strong>cannot be tested<\/strong> because it has no measurable acceptance criteria.\n\nSubmit that story's <strong>ID<\/strong>, e.g. <code>submit S-100<\/code>.", "hints": ["A testable story has concrete criteria with numbers, states or exact behavior.", "<code>grep -n &quot;criteria&quot; stories.txt<\/code> then look at which story's criteria are vague words like \"fast\" or \"nice\"."], "answers": ["c176e34022fc2d408dd30394af8dc4c3ae615e0eb31219b919bac9413f3170df"], "solution": "Uy0xMDQgc2F5cyB0aGUgZGFzaGJvYXJkIHNob3VsZCAibG9hZCBmYXN0IGFuZCBmZWVsIG1vZGVybi4iIE5laXRoZXIgaXMgbWVhc3VyYWJsZS4gQSB0ZXN0YWJsZSB2ZXJzaW9uOiAiVGhlIGRhc2hib2FyZCByZW5kZXJzIGluIHVuZGVyIDIgc2Vjb25kcyBhdCB0aGUgOTV0aCBwZXJjZW50aWxlIHdpdGggMTAsMDAwIHJvd3MsIGFuZCBwYXNzZXMgdGhlIGFjY2Vzc2liaWxpdHkgY29udHJhc3QgY2hlY2tzLiIgVGhlIG90aGVyIHN0b3JpZXMgaGF2ZSBleGFjdCBpbnB1dHMgYW5kIHJlc3VsdHMuCg==", "fs": {"/home/pm/product/stories.txt": "S-101 As a shopper I can reset my password by email.\n  criteria: link expires in 30 min; reused link shows an error; new password must be 12+ characters\nS-102 As an admin I can export users to CSV.\n  criteria: file has columns id,email,role; max 50,000 rows; admin role only, others get 403\nS-103 As a user I can delete my account.\n  criteria: confirm step; data removed within 30 days; email confirmation sent\nS-104 As a manager I want a better dashboard.\n  criteria: loads fast and feels modern\nS-105 As a user I can turn on dark mode.\n  criteria: setting persists across devices; follows system setting by default\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/pm/product", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

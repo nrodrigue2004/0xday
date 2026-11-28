@@ -1,0 +1,138 @@
+tagline: One codebase for both phones. React Native with Expo and Flutter compared, how each draws the screen, state and navigation, native modules and the performance traps that make a cross-platform app feel cheap.
+sheet: mobdev
+:: simple
+### The idea
+Write the app once, ship to iOS and Android. Two tools dominate:
+- **React Native** (JavaScript or TypeScript, React). Your components become **real native widgets**. **Expo** wraps the tooling so you can run an app on your phone in minutes.
+- **Flutter** (Dart). Flutter **draws every pixel itself** with its own engine, so the app looks identical on both platforms.
+
+Hands-on guides already on this site: [React Native and Expo](../learn/mobile-apps-react-native-expo.html) and [Flutter and Firebase](../learn/mobile-apps-flutter-firebase.html). This chapter is the comparison and the habits that apply to both.
+
+### A React Native screen
+```
+import { useState } from "react";
+import { View, Text, Pressable, FlatList } from "react-native";
+
+export default function Notes({ initial }) {
+  const [notes, setNotes] = useState(initial);
+  const toggle = (id) => setNotes(ns => ns.map(n => n.id === id ? { ...n, done: !n.done } : n));
+  return (
+    <FlatList data={notes} keyExtractor={n => String(n.id)}
+      renderItem={({ item }) => (
+        <Pressable onPress={() => toggle(item.id)}>
+          <Text>{item.done ? "[x] " : "[ ] "}{item.title}</Text>
+        </Pressable>
+      )} />
+  );
+}
+```
+Same shape as Compose and SwiftUI: state in, UI out, events up.
+
+### The same screen in Flutter
+```
+class Notes extends StatefulWidget { ... }
+class _NotesState extends State<Notes> {
+  List<Note> notes = [];
+  @override Widget build(BuildContext c) => ListView(
+    children: [for (final n in notes) ListTile(
+      title: Text(n.title),
+      leading: Icon(n.done ? Icons.check_circle : Icons.circle_outlined),
+      onTap: () => setState(() => n.done = !n.done))]);
+}
+```
+
+### Choosing
+| | React Native | Flutter |
+| language | JS/TS (huge job pool) | Dart (small, easy to learn) |
+| UI | native widgets | own rendering, pixel-identical |
+| ecosystem | npm, enormous | pub.dev, smaller, curated |
+| web skills reuse | high | low |
+| best when | team knows React | want one custom look |
+
+Rule of thumb: know React already, pick React Native; starting fresh and want one consistent design, Flutter is pleasant. Both are in job listings.
+
+```
+$ cat ~/mobdev/perf-trace.txt
+```
+:: mid
+### Navigation and state
+React Native: **React Navigation** or **Expo Router** (file-based routes). State: `useState` and `useReducer` locally, **Context**, **Zustand** or Redux Toolkit for shared state, **TanStack Query** for server data (caching, retries, refetch). Flutter: `Navigator`/`go_router`; state with **Provider/Riverpod** or **Bloc**. In all cases, separate **server state** (cached copy of remote data) from **UI state** (which tab is selected).
+
+### Device features
+Libraries wrap native APIs: camera, location, notifications, secure storage, biometrics (`expo-camera`, `expo-location`, `expo-secure-store`, `expo-notifications`; Flutter's `camera`, `geolocator`, `flutter_secure_storage`). Check that a library is maintained and supports both platforms and the current OS version before building on it.
+
+### Lists, images and the render path
+- Use virtualized lists (`FlatList`, `ListView.builder`), never map thousands of rows into a `ScrollView`
+- Stable keys; avoid recreating functions and objects each render for heavy rows (`React.memo`, `useCallback`; `const` widgets in Flutter)
+- Resize and cache images (`expo-image`, `cached_network_image`)
+- Animate with the native driver (Reanimated, Flutter's implicit animations), not by setting state 60 times a second
+
+### The bridge and threads
+React Native runs JavaScript on its own thread and talks to native UI through a bridge (the new architecture uses JSI and Fabric for direct, faster calls). Heavy JS on that thread freezes touch response: move work away (workers, native modules) or make it incremental. Flutter runs Dart on its UI thread; heavy compute goes to an **isolate** (`compute()`).
+
+### Builds and OTA updates
+Expo's **EAS Build** produces store binaries in the cloud (no Mac needed for iOS builds). **EAS Update / CodePush-style over-the-air updates** push JavaScript changes without a store review, within store rules (no changing the app's primary purpose). Flutter builds with `flutter build apk|appbundle|ipa`.
+
+### Platform differences you still must handle
+Back button and gestures (Android versus iOS), safe areas and notches, permission flows, fonts and keyboard behavior, push notification setup (FCM and APNs), and store rules. "Write once" is really "write once, test twice."
+:: complex
+### Native modules and escape hatches
+When no library does what you need, write a native module (Swift/Kotlin) and expose it to JS (Turbo Modules) or Dart (platform channels, FFI). Teams that outgrow cross-platform usually do so for one heavy feature; keep it modular so only that part goes native. **Kotlin Multiplatform** shares business logic across native UIs and is the middle path.
+
+### Measuring performance honestly
+Test on a **mid-range Android phone**, in release mode. The simulator and a flagship phone lie. Tools: React Native's Hermes profiler and Flipper/DevTools, Flutter DevTools (frame chart, "jank" frames over 16 ms), Xcode Instruments, Android Studio Profiler. Track **cold start**, **time to interactive**, frame drops, JS bundle size and memory.
+
+### Architecture for cross-platform teams
+Feature folders (`features/notes/{screens,state,api}`), a typed API client generated from an OpenAPI spec, a design system of shared components, and shared TypeScript types with the backend. Tests: unit (Jest, `flutter test`), component (React Native Testing Library, widget tests), end to end (Detox, Maestro, Flutter integration tests).
+
+### Security reminders
+Secrets never ship in the bundle (JavaScript bundles are readable). Tokens in secure storage. Pin dependencies and audit them: npm and pub.dev packages are a supply chain risk. Disable debug menus and verbose logging in release builds.
+
+### Interview checks
+- React Native versus Flutter versus native for a specific product
+- Why does a long list janky, and what do you change
+- How does React Native talk to native code
+- What goes into state management for server data versus UI data
+- How would you ship a hotfix, and what are the store limits on OTA updates
+:: ref
+### expo
+npx create-expo-app app | new project
+npx expo start | dev server (scan the QR code)
+npx expo install pkg | install a compatible version
+eas build -p android | cloud build
+eas update | over-the-air JavaScript update
+### flutter
+flutter create app | new project
+flutter run | run on a device
+flutter test | unit and widget tests
+flutter build appbundle | Android release bundle
+flutter pub add pkg | add a dependency
+### habits
+virtualized lists | FlatList, ListView.builder
+test on a mid-range Android phone | release mode
+server state vs UI state | TanStack Query or Riverpod vs local state
+:: lab
+host: dev
+user: dev
+cwd: /home/dev/mobdev
+:: brief
+Users say the **feed** feels jerky when scrolling. `perf-trace.txt` records dropped frames per screen on a mid-range Android phone (target: under 5 percent dropped).
+
+Which **screen** breaks the target worst? Submit its name, e.g. `submit Home`.
+:: answer
+feed
+:: hint
+Compare the dropped-frame percentage column.
+:: hint
+`sort -k3 -n -r perf-trace.txt | head -3`
+:: solution
+`Feed` drops 38 percent of frames. The code renders 2,000 posts inside a ScrollView instead of a virtualized FlatList, and loads full-size images. Switch to FlatList with a `keyExtractor`, add `getItemLayout` if rows are fixed height, and resize images.
+:: verify
+sort -k3 -n -r perf-trace.txt | head -3
+:: file /home/dev/mobdev/perf-trace.txt
+screen    avg_fps  dropped_pct
+Home      58       3
+Search    57       4
+Feed      41       38
+Profile   59       2
+Settings  60       1

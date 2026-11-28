@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iOS with Swift :: ~/appdev :: 0xDay</title>
+<meta name="description" content="Mobile app development, iOS with Swift: Swift, optionals, SwiftUI, async/await, persistence. Lab: find the force-unwrap in a crash.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">appdev --chapter mob-ios-swift</p>
+<h1>~/appdev/mob-ios-swift</h1>
+<p>Build iOS apps with Swift and SwiftUI: optionals, value types, views driven by state, async/await, persistence and reading a crash report.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="mob-ios-swift">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>What you need</h4>
+<p>A Mac with <strong>Xcode</strong> (free) runs everything, including the Simulator. A free Apple ID lets you run on your own iPhone; the paid Apple Developer Program (about $99 a year) is for TestFlight and the App Store. No Mac? Cloud Mac rentals exist, or choose Android and React Native, which run on Windows and Linux.</p>
+<h4>Swift in ten minutes</h4>
+<pre class="ex"><code><span class="o">let name = &quot;Pat&quot;                    // constant</span>
+<span class="o">var count = 0                       // variable</span>
+<span class="o">func greet(_ n: String?) -&gt; String { &quot;Hello, \(n ?? &quot;friend&quot;)&quot; }</span>
+<span class="o"></span>
+<span class="o">struct Note: Identifiable {</span>
+<span class="o">    let id: Int</span>
+<span class="o">    var title: String</span>
+<span class="o">    var done = false</span>
+<span class="o">}</span>
+<span class="o">let notes = [Note(id: 1, title: &quot;milk&quot;), Note(id: 2, title: &quot;call&quot;, done: true)]</span>
+<span class="o">let open = notes.filter { !$0.done }.map(\.title)</span></code></pre>
+<p>Two ideas to internalize:</p>
+<ul><li><strong>Optionals.</strong> A value that might be missing has type <code>String?</code>. You must unwrap it: <code>if let n = name { ... }</code>, <code>guard let n = name else { return }</code>, or <code>name ?? &quot;default&quot;</code>. Forcing with <code>!</code> crashes if it is nil.</li><li><strong>Value types.</strong> <code>struct</code> and <code>enum</code> are copied when passed around; <code>class</code> is shared by reference. Prefer structs.</li></ul>
+<h4>SwiftUI: views as a function of state</h4>
+<pre class="ex"><code><span class="o">struct NoteList: View {</span>
+<span class="o">    @State private var notes: [Note] = []</span>
+<span class="o">    var body: some View {</span>
+<span class="o">        List(notes) { n in</span>
+<span class="o">            HStack {</span>
+<span class="o">                Image(systemName: n.done ? &quot;checkmark.circle.fill&quot; : &quot;circle&quot;)</span>
+<span class="o">                Text(n.title)</span>
+<span class="o">            }</span>
+<span class="o">        }</span>
+<span class="o">        .task { notes = await NoteStore.load() }</span>
+<span class="o">    }</span>
+<span class="o">}</span></code></pre>
+<p><code>body</code> describes the screen; when <code>@State</code> changes SwiftUI redraws what depends on it. <code>VStack</code>, <code>HStack</code>, <code>ZStack</code> arrange views. Modifiers (<code>.padding()</code>, <code>.font(.headline)</code>) chain onto views.</p>
+<h4>Running and debugging</h4>
+<p>Pick a simulator, press Run. The console shows <code>print()</code> output and crashes; breakpoints pause the app; the <strong>view debugger</strong> shows the layout tree.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/mobdev/crash.txt</span><button class="run" type="button" data-cmd="cat ~/mobdev/crash.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>State in SwiftUI</h4>
+<ul><li><code>@State</code>: local state owned by a view</li><li><code>@Binding</code>: a two-way link to someone else's state</li><li><code>@Observable</code> (or <code>ObservableObject</code> with <code>@Published</code>): a model class shared by views</li><li><code>@Environment</code>: values injected from above (dark mode, dismiss action)</li></ul>
+<p>Keep logic in a model, not in <code>body</code>. A common pattern is <strong>MVVM</strong>: view, view model (state plus actions), model/service.</p>
+<h4>Async/await</h4>
+<pre class="ex"><code><span class="o">func load() async throws -&gt; [Note] {</span>
+<span class="o">    let (data, _) = try await URLSession.shared.data(from: URL(string: &quot;https://api.example.test/v1/notes&quot;)!)</span>
+<span class="o">    return try JSONDecoder().decode([Note].self, from: data)</span>
+<span class="o">}</span></code></pre>
+<p><code>await</code> suspends without blocking. Update UI on the <strong>main actor</strong> (<code>@MainActor</code>). Handle errors with <code>do { try ... } catch { ... }</code> and show an error state. Make models <code>Codable</code> to get JSON parsing for free.</p>
+<h4>Persistence</h4>
+<ul><li><strong>UserDefaults</strong>: tiny settings only</li><li><strong>SwiftData</strong> (or Core Data): an object database for app data</li><li><strong>FileManager</strong>: documents and caches</li><li><strong>Keychain</strong>: tokens and passwords, never UserDefaults</li></ul>
+<h4>Navigation</h4>
+<p><code>NavigationStack</code> with <code>NavigationLink(value:)</code> and <code>.navigationDestination(for:)</code>. Sheets with <code>.sheet(isPresented:)</code>, tabs with <code>TabView</code>.</p>
+<h4>App lifecycle</h4>
+<p><code>@main struct NotesApp: App</code> defines scenes. Watch <code>scenePhase</code> (<code>.active</code>, <code>.inactive</code>, <code>.background</code>) and save when moving to background. Handle <strong>deep links</strong> (<code>.onOpenURL</code>), push notifications (APNs), and permissions (<code>Info.plist</code> usage strings are mandatory; a missing <code>NSCameraUsageDescription</code> crashes on camera access).</p>
+<h4>Testing</h4>
+<p>XCTest or Swift Testing for logic, XCUITest for UI flows. Inject dependencies (a protocol with a fake) so the view model tests without a network.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Memory and concurrency</h4>
+<p>Swift uses <strong>ARC</strong> (automatic reference counting). Two classes referencing each other leak unless one reference is <code>weak</code>; closures capturing <code>self</code> need <code>[weak self]</code> when stored. Actors and <code>Sendable</code> check data races at compile time. Use Instruments (Leaks, Allocations, Time Profiler) when memory grows or the UI stutters.</p>
+<h4>Reading a crash report</h4>
+<p>The exception type and the <strong>crashed thread's</strong> top frames tell the story. <code>EXC_BAD_INSTRUCTION</code> with "Unexpectedly found nil while unwrapping an Optional value" is a force-unwrap (<code>!</code>) on nil. <code>EXC_BAD_ACCESS</code> is a bad memory reference. A crash in <code>UIKit</code> from a background thread means UI was touched off the main thread. Symbolicate the report so frames show names and line numbers.</p>
+<h4>UIKit and interop</h4>
+<p>Older apps are UIKit (view controllers, Auto Layout, storyboards). You will meet it in jobs; SwiftUI can host UIKit views (<code>UIViewRepresentable</code>) and the reverse, so migration is gradual.</p>
+<h4>Security touchpoints</h4>
+<p>App Transport Security (HTTPS enforced by default), Keychain with the right accessibility class (<code>kSecAttrAccessibleWhenUnlockedThisDeviceOnly</code>), biometric auth with <code>LocalAuthentication</code>, data protection for files, jailbreak detection as a weak control, and no secrets in the binary. See <a href="../mobile/ios-and-mobile-crypto.html">iOS and mobile crypto</a>.</p>
+<h4>Learning path</h4>
+<p>Apple's free <strong>SwiftUI tutorials</strong> and <strong>Develop in Swift</strong>, then Stanford's CS193p lectures on YouTube. Build a notes or habit tracker app with SwiftData, add a network call, put it on your own phone, then TestFlight.</p>
+<h4>Interview checks</h4>
+<ul><li>What is an optional, and why is <code>!</code> dangerous</li><li>Struct versus class, and why SwiftUI prefers structs</li><li><code>@State</code> versus <code>@Binding</code> versus <code>@Observable</code></li><li>What causes a retain cycle and how do you break one</li><li>How would you structure an app that loads a list, caches it and handles errors</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The iOS build of the notes app crashes whenever a user opens a note that has no body text. <code>crash.txt</code> is the crash report and <code>NoteView.swift</code> is the screen.</p>
+<p>Find the <strong>line number</strong> in <code>NoteView.swift</code> that force-unwraps the missing value. Submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/mobdev.html">cheatsheet</a></span></h2><h3>swift</h3><dl class="man"><dt><code>let / var</code></dt><dd>constant / variable</dd><dt><code>String?</code></dt><dd>optional; unwrap with if let, guard let, ??</dd><dt><code>struct vs class</code></dt><dd>value copy vs shared reference</dd><dt><code>.map { $0.x }</code></dt><dd>transform a collection</dd><dt><code>try await call()</code></dt><dd>async call that can throw</dd><dt><code>@MainActor</code></dt><dd>run on the main thread</dd></dl><h3>swiftui</h3><dl class="man"><dt><code>@State / @Binding</code></dt><dd>local state / linked state</dd><dt><code>@Observable class</code></dt><dd>shared model</dd><dt><code>List, VStack, HStack, Text, Button</code></dt><dd>building blocks</dd><dt><code>.task { }</code></dt><dd>async work tied to a view</dd><dt><code>NavigationStack</code></dt><dd>screen navigation</dd></dl><h3>tooling</h3><dl class="man"><dt><code>xcodebuild -scheme App test</code></dt><dd>run tests from the terminal</dd><dt><code>xcrun simctl list devices</code></dt><dd>simulators</dd><dt><code>xcrun simctl openurl booted URL</code></dt><dd>open a deep link</dd><dt><code>Instruments (Leaks, Time Profiler)</code></dt><dd>memory and CPU</dd></dl></section><nav class="pager"><a href="mob-android-kotlin.html">&lt; Android with Kotlin</a><a href="mob-cross-platform.html">cross-platform: React Native and Flutter &gt;</a></nav><p><a href="../appdev.html">cd ~/appdev</a>  · <a href="../courses/MOB200.html">MOB200</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "mob-ios-swift", "title": "iOS with Swift", "user": "dev", "host": "dev", "brief": "The iOS build of the notes app crashes whenever a user opens a note that has no body text. <code>crash.txt<\/code> is the crash report and <code>NoteView.swift<\/code> is the screen.\n\nFind the <strong>line number<\/strong> in <code>NoteView.swift<\/code> that force-unwraps the missing value. Submit the number.", "hints": ["The crash message mentions unwrapping an Optional value that was nil.", "<code>grep -n &#x27;!&#x27; NoteView.swift<\/code> shows where <code>!<\/code> is used."], "answers": ["6b51d431df5d7f141cbececcf79edf3dd861c3b4069f0b11661a3eefacbba918"], "solution": "TGluZSAxMiBpcyA8Y29kZT5UZXh0KG5vdGUuYm9keSEpPC9jb2RlPi4gPGNvZGU+Ym9keTwvY29kZT4gaXMgb3B0aW9uYWwgYW5kIG5pbCBmb3IgZW1wdHkgbm90ZXMuIFVzZSA8Y29kZT5UZXh0KG5vdGUuYm9keSA/PyAmcXVvdDsmcXVvdDspPC9jb2RlPiBvciA8Y29kZT5pZiBsZXQgYm9keSA9IG5vdGUuYm9keSB7IFRleHQoYm9keSkgfTwvY29kZT4sIGFuZCBhZGQgYSB0ZXN0IHdpdGggYW4gZW1wdHkgbm90ZS4K", "fs": {"/home/dev/mobdev/crash.txt": "Exception Type:  EXC_BAD_INSTRUCTION (SIGILL)\nCrashed Thread:  0  Dispatch queue: com.apple.main-thread\nFatal error: Unexpectedly found nil while unwrapping an Optional value\n0  Notes   NoteView.body.getter + 212\n1  SwiftUI ...\n", "/home/dev/mobdev/NoteView.swift": "import SwiftUI\n\nstruct NoteView: View {\n    let note: Note\n    var body: some View {\n        VStack(alignment: .leading) {\n            Text(note.title)\n                .font(.headline)\n            Text(note.created, style: .date)\n                .foregroundStyle(.secondary)\n            Divider()\n            Text(note.body!)\n        }\n        .padding()\n    }\n}\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/dev/mobdev", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
