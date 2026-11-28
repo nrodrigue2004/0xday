@@ -1,0 +1,151 @@
+tagline: Stage 18. Two ways into 64-bit: switch an x86 CPU into long mode yourself and run a 64-bit C kernel with 4-level paging and NX, and boot from UEFI firmware as a PE executable.
+sheet: osdev
+sources: *Intel SDM Vol. 3A* ch. 4 (paging), ch. 9.8 (IA-32e mode); *AMD64 Architecture Programmer's Manual Vol. 2*; UEFI Specification 2.10 (boot services, GOP, ExitBootServices); [OSDev Wiki: Setting Up Long Mode, UEFI](https://wiki.osdev.org/Setting_Up_Long_Mode); the System V AMD64 ABI
+:: simple
+> **Goal:** a kernel that runs in 64-bit mode, walks its own page tables by hand, maps a page and proves the NX bit works by crashing on purpose. Plus a UEFI application that boots under real (virtual) firmware and prints the memory map.
+
+### What changes in 64 bits
+| Thing | 32-bit (stages 1-17) | 64-bit |
+| --- | --- | --- |
+| Registers | eax..edi, 32-bit | rax..r15, 64-bit (16 of them) |
+| Pointers, `long`, `size_t` | 4 bytes (`long` 4) | 8 bytes (`long` 8) |
+| Address space | 4 GiB | 48 bits used (256 TiB), canonical addresses only |
+| Paging | 2 levels (PD, PT) | 4 levels (PML4, PDPT, PD, PT), 9 bits each |
+| Segmentation | real, base and limit | mostly ignored: flat; only CS (the L bit) and a few fields matter |
+| Calling convention | arguments on the stack | arguments in rdi, rsi, rdx, rcx, r8, r9 |
+| Interrupt gate | 8 bytes | 16 bytes; the CPU always pushes ss and rsp |
+| No-execute | not available with 2-level paging | NX bit 63 in every entry |
+What stays the same is most of the course: interrupts, scheduling, syscalls, files, drivers. The *ideas* are untouched; the structs, the stubs and the page tables change.
+
+### Entering long mode
+The CPU starts in 32 bits. To reach 64 bits the stub in `boot64.asm` must do these, in this order:
+1. Check that the CPU supports it (`cpuid` leaf `0x80000001`, `edx` bit 29).
+2. Build **page tables**. Long mode cannot run without paging. Minimal: PML4 → PDPT → one page directory of 512 entries, each a 2 MiB "huge page" (flags `P|RW|PS`), identity mapping the first 1 GiB.
+3. Set `CR4.PAE` (bit 5). Load `CR3` with the PML4 address.
+4. Set `EFER.LME` (bit 8) in model-specific register `0xC0000080`. Also set `EFER.NXE` (bit 11), or the NX bit would be an error.
+5. Set `CR0.PG` (bit 31). The CPU is now in IA-32e mode but still executing **32-bit compatibility code**.
+6. Load a GDT whose code descriptor has `L=1` and far-jump to it. Now the CPU runs 64-bit code.
+7. Load data segment registers, set `rsp`, move the Multiboot values into `rdi` and `rsi`, and `call kmain64`.
+
+### Do it
+`os-src/s18-x86_64/` has the kernel; `uefi/` has the firmware app.
+```code
+cd os-src/s18-x86_64
+make run-nox        # the 64-bit kernel in qemu-system-x86_64
+```
+Expected output, in order: CPU vendor and flags, `cr0 cr3 cr4 efer` (with `LMA=1` meaning the CPU is in long mode), a page walk of the kernel's own address (it ends at the PD level, in a 2 MiB page), a walk of an unmapped address, a freshly mapped page that executes a `ret`, and finally the same page marked NX: the CPU raises **page fault, error code `0x11`, `INSTRUCTION FETCH`**, and the kernel prints the fault and panics. That crash is the test passing.
+
+### UEFI in one paragraph
+Modern PCs do not run a BIOS; their firmware is **UEFI**. It loads a PE executable from a FAT partition (`\EFI\BOOT\BOOTX64.EFI`) already in 64-bit mode, with paging on, and calls `efi_main(ImageHandle, SystemTable)`. The firmware gives you services (print text, get the memory map, find a framebuffer) until you call `ExitBootServices`; after that you own the machine. Try it:
+```code
+cd os-src/s18-x86_64/uefi
+make run            # builds BOOTX64.EFI and boots it under OVMF
+```
+:: mid
+### The 64-bit kernel, file by file
+- `boot64.asm`: the mode switch above, plus the 3 page tables in `.bss` (they must be 4 KiB aligned).
+- `isr64.asm`: 32 exception stubs. Like stage 4, but the CPU pushes **five** words (`rip cs rflags rsp ss`) always, so `struct regs` ends with them, and the stub saves 15 general registers (`push` and `pop` of r8-r15 included). Return with `iretq`.
+- `idt64.c`: 16-byte gates, handler address split in three pieces (low 16, mid 16, high 32), `ist` field (0 for now), attribute `0x8E` (present, ring 0, interrupt gate). `lidt` takes a 10-byte pointer (limit, 64-bit base).
+- `kernel64.c`: CPUID and MSR reads, the page walker, `map_page`, the NX demo.
+- `Makefile`: compile flags are the part that bites. **`-mno-red-zone`** is mandatory: the System V ABI allows leaf functions to use 128 bytes below `rsp` without adjusting it, and an interrupt would overwrite that memory. `-mgeneral-regs-only` keeps SSE out of the kernel, because saving vector registers on every interrupt is slow and the kernel does not need them.
+
+### Why `objcopy -O elf32-i386`
+QEMU's `-kernel` and GRUB's Multiboot 1 loader want a **32-bit ELF**, because the entry point runs in 32-bit mode. The kernel is linked as ELF64 (so 64-bit code and relocations work), then re-wrapped. The bytes are identical; only the container header changes. Real 64-bit bootloaders (GRUB with Multiboot 2, UEFI, Limine) avoid the hack.
+
+### 4-level paging, by hand
+A virtual address is cut into 9-bit indexes plus a 12-bit offset: `[63:48]` sign extension, `[47:39]` PML4, `[38:30]` PDPT, `[29:21]` PD, `[20:12]` PT, `[11:0]` offset. Each table is 4 KiB: 512 entries of 8 bytes.
+```code
+entry bit  0 P (present)     1 RW     2 US     5 A     6 D     7 PS (huge page: 2 MiB at PD, 1 GiB at PDPT)
+entry bit 63 NX              bits 12-51: physical address of the next table or the page
+```
+`walk(va)` in `kernel64.c` follows these entries from `CR3`, printing each one: it is the best debugging tool you can write, because it shows exactly why a fault happened. `map_page` creates missing tables on the way down using a static pool (physical equals virtual under the identity map) and calls `invlpg` to flush the stale TLB entry.
+
+### NX
+A page with bit 63 set cannot be fetched as instructions: any attempt raises a page fault with error-code bit 4 (instruction fetch) set. It stops the classic stack-shellcode attack (inject bytes, jump into them) because the stack and heap are never executable. Without NX the fix was segment limits and hardware tricks, none of them good. In the demo the *same* physical page is executed once as code and then marked NX and faults. Notice what the check looks at: **the page table entry, not the contents.**
+
+### Page-fault error code
+| Bit | Meaning if set |
+| --- | --- |
+| 0 | page was present: a protection violation (clear = not present) |
+| 1 | the access was a write |
+| 2 | the access came from user mode |
+| 3 | a reserved bit was set in a table entry |
+| 4 | the access was an instruction fetch |
+`0x11` is bits 0 and 4: present page, instruction fetch. Read `cr2` for the address.
+
+### UEFI, the real structure
+`uefi/hello.c` declares the few structures it needs by hand in `uefi.h`: the table header, the system table, the console output protocol, boot services (`AllocatePool`, `GetMemoryMap`, `LocateProtocol`, `ExitBootServices`), and the Graphics Output Protocol (GOP). It is compiled with `x86_64-w64-mingw32-gcc` because UEFI executables are **PE32+ files with subsystem 10**, which is what the mingw toolchain produces. Windows' x64 calling convention applies (arguments in rcx, rdx, r8, r9), which the compiler handles; you only need to be aware of it when writing assembly. The steps in `efi_main`:
+1. print the firmware vendor and revision through the text console;
+2. `GetMemoryMap` (the first call fails and returns the needed size; allocate and call again), count descriptors and conventional memory;
+3. `LocateProtocol(GOP)` and print the framebuffer's resolution and base;
+4. `GetMemoryMap` again (**the key changes whenever the map changes, even by your own allocations**) and `ExitBootServices(ImageHandle, key)`;
+5. now with no firmware services: write to COM1 by port I/O, fill the framebuffer with a gradient, halt.
+
+### The two worlds compared
+| | BIOS + Multiboot (stages 2-17) | UEFI |
+| --- | --- | --- |
+| Starts in | 16-bit real mode (bootloader) or 32-bit (Multiboot) | 64-bit long mode, paging already on |
+| Kernel format | ELF via Multiboot | PE on a FAT partition |
+| Memory map | E820 | `GetMemoryMap`, typed descriptors |
+| Display | VGA text at 0xB8000 | GOP framebuffer (pixels), no text mode |
+| Services | BIOS interrupts, then none | boot services, then runtime services only |
+| Partition table | MBR | GPT, with an EFI System Partition |
+:: complex
+### What it takes to finish the port
+The demo kernel stops at memory and traps. The remaining stages move over in this order, each one a small change:
+| Stage | 64-bit work |
+| --- | --- |
+| 5 interrupts | 64-bit PIC and PIT handlers share the stub; IRQs use the same 16-byte gates, EOI unchanged |
+| 6-8 memory | frame bitmap and heap grow to 64-bit sizes; heap lives in a higher-half region |
+| 9 scheduler | `switch_context` saves `rbx rbp r12-r15` (callee-saved in System V), swaps `rsp` |
+| 10 user mode | **`syscall`/`sysret` instead of `int 0x80`**; the TSS holds `rsp0` and IST stacks (no more per-task ss0); user segments in a fixed order the `STAR` MSR expects |
+| 11 ELF | `ELFCLASS64`, `R_X86_64` relocations if PIE; user pointers are 64-bit and must be canonical |
+| 12-16 | drivers: port I/O unchanged; DMA addresses are 64-bit, but legacy devices like the RTL8139 still use 32-bit DMA, so allocate below 4 GiB |
+
+### The canonical-address rule
+Bits 63:48 must equal bit 47. The 48-bit space therefore has two halves: `0x0000_0000_0000_0000..0x0000_7FFF_FFFF_FFFF` (lower, user) and `0xFFFF_8000_0000_0000..0xFFFF_FFFF_FFFF_FFFF` (higher, kernel). Dereferencing a non-canonical address raises a **general protection fault**, not a page fault. The usual layout is the **higher half kernel**: the kernel is mapped at `0xFFFFFFFF80000000` in every address space, so a user page table switch never unmaps it. The **direct map** of all RAM at another fixed base (Linux: `0xFFFF888000000000`) lets the kernel reach any physical page without a temporary mapping.
+
+### Security notes
+- **NX plus W^X.** Never map a page both writable and executable. The kernel should enforce it in `map_page`: refuse `RW` without `NX` for data and `NX` set for anything that is not code. JIT compilers are the usual reason for exceptions, and a place where it breaks.
+- **ROP.** NX does not stop return-oriented programming: attackers chain existing code fragments that end in `ret` instead of injecting new code. That is why NX is paired with ASLR, stack canaries and CET shadow stacks (stage 20).
+- **SMEP and SMAP** (CR4 bits 20 and 21) stop the kernel executing or reading user memory by mistake, which defeats a large class of kernel exploits. Stage 20 turns them on.
+- **The IST field.** A double fault can occur because the kernel stack is bad; an IDT entry with a non-zero `ist` switches to a known good stack first, so the handler survives. Without it a stack overflow in the kernel becomes a triple fault and a silent reboot.
+- **Firmware is code too.** UEFI runs before your OS, in the most privileged context there is. Secure Boot checks signatures on the loader; there have been repeated bugs in firmware and in signed loaders (BootHole, BlackLotus), which is why the boot chain appears in [~/cases](../cases.html).
+
+### Exercises
+1. **Make `long` visible.** Print `sizeof` of `int long void* size_t u64`, and check that a pointer above 4 GiB works by mapping a page at `0x1_0000_0000`.
+2. **Non-canonical.** Dereference `0x0001000000000000`. Which exception is it, and with what error code? Compare to a canonical unmapped address.
+3. **W^X enforcement.** Make `map_page` panic on `RW` without `NX` for non-code pages. Then find what breaks.
+4. **Higher half.** Map the kernel at `0xFFFFFFFF80000000` as well as identity, link it there, and remove the identity map after the jump.
+5. **1 GiB pages.** Use `PS` in the PDPT instead of the PD. Check CPUID first: `1GiB pages` was `no` on the test machine.
+6. **IST.** Add a TSS with an IST stack and a double-fault gate that uses it. Provoke a double fault by corrupting `rsp` and check the handler still prints.
+7. **`syscall`.** Set `STAR`, `LSTAR` and `SFMASK`; enter ring 3 with `sysretq` and return with `syscall`. Compare cost with `int 0x80`.
+8. **UEFI file read.** Use `SimpleFileSystem` to open a file from the boot volume and print it before `ExitBootServices`.
+9. **UEFI loads the kernel.** Read the 64-bit kernel from the ESP, build page tables, exit boot services and jump. That is a complete UEFI bootloader.
+10. **Memory map table.** Print each descriptor (type, physical start, pages) and add them up by type. Compare with E820 from stage 17.
+:: ref
+### mode switch checklist
+cpuid 0x80000001 edx[29] | long mode supported
+cr4 |= 1<<5 | PAE
+cr3 = pml4 | page tables
+efer (msr 0xC0000080) |= 1<<8 | LME; also 1<<11 NXE (no-execute enable); read bit 10 = LMA
+cr0 |= 1<<31 | PG: activates long mode
+far jmp to descriptor with L=1 | enter 64-bit code
+### paging
+virtual address | [47:39] PML4  [38:30] PDPT  [29:21] PD  [20:12] PT  [11:0] offset
+entry flags | bit0 P, 1 RW, 2 US, 5 A, 6 D, 7 PS (huge), 63 NX
+huge pages | PS at PD = 2 MiB, at PDPT = 1 GiB (CPUID 0x80000001 edx[26])
+invlpg addr | flush one TLB entry; reloading cr3 flushes all non-global
+canonical | bits 63:48 equal bit 47, else #GP
+### abi and flags
+System V AMD64 | args rdi rsi rdx rcx r8 r9; return rax; callee-saved rbx rbp r12-r15; red zone 128 B below rsp
+Microsoft x64 (UEFI) | args rcx rdx r8 r9; shadow space 32 B on the stack
+kernel cflags | -mno-red-zone -mgeneral-regs-only -ffreestanding -fno-pic -fno-pie -fno-stack-protector -nostdlib
+interrupt frame | cpu pushes ss rsp rflags cs rip (+ error code for 8 10-14 17 21 30); return with iretq
+### page fault error code
+bit0 present, bit1 write, bit2 user, bit3 reserved bit, bit4 instruction fetch | cr2 holds the address
+### commands
+make run-nox | 64-bit kernel in qemu-system-x86_64
+objcopy -O elf32-i386 k64.elf k.elf | wrap a 64-bit kernel for Multiboot 1
+x86_64-w64-mingw32-gcc -Wl,--subsystem,10 -Wl,-e,efi_main | build a UEFI application
+qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE.fd ... -drive format=raw,file=fat:rw:esp | boot it under OVMF

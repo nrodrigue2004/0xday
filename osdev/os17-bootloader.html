@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>17: your own bootloader :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 17: your own bootloader: Two-stage BIOS loader: INT 13h, E820, A20, protected mode, jump to the kernel.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os17-bootloader</p>
+<h1>~/osdev/os17-bootloader</h1>
+<p>Stage 17. Replace Multiboot with your own two-stage BIOS bootloader: load the kernel from disk, ask the BIOS for the memory map, enable A20, switch to protected mode and jump in.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os17-bootloader">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> boot the stage 6 kernel from a raw disk image with no QEMU <code>-kernel</code> flag and no GRUB. Your 512-byte sector loads a second stage, the second stage loads the kernel and enters it.</p>
+<h4>Why two stages</h4>
+<p>The BIOS loads exactly <strong>one sector (512 bytes)</strong> from the disk to <code>0x7C00</code> and jumps there, in 16-bit real mode. That is far too small for a loader that reads a big kernel, parses a memory map and switches modes. So the sector does one job: <strong>load the rest of the loader</strong>, then jump to it.</p>
+<div class="tbl"><table><thead><tr><th>Stage</th><th>Where</th><th>Size</th><th>Job</th></tr></thead><tbody><tr><td>boot1</td><td>0x7C00</td><td>512 B (ends with 0x55 0xAA)</td><td>read 4 more sectors into 0x7E00, jump</td></tr><tr><td>boot2</td><td>0x7E00</td><td>4 sectors</td><td>memory map, A20, load kernel, protected mode, jump to the kernel</td></tr><tr><td>kernel</td><td>file, loaded at 1 MiB</td><td>any</td><td>stage 6, unchanged</td></tr></tbody></table></div>
+<h4>Disk layout</h4>
+<pre class="ex ex--code"><code>LBA 0      boot1
+LBA 1-4    boot2
+LBA 5...   kernel (flat binary)</code></pre>
+<p>The kernel is the <strong>same ELF</strong> as before turned into a flat binary with <code>objcopy -O binary</code>. A build script writes its size and entry point into <code>sizes.inc</code> so the loader needs no ELF parser (a real loader parses ELF; that is an exercise).</p>
+<h4>What the kernel expects</h4>
+<p>Multiboot said: <code>eax = 0x2BADB002</code>, <code>ebx</code> = pointer to an info struct, protected mode, paging off, A20 on. Your loader provides <strong>exactly that</strong> so the kernel does not change at all. A kernel does not care who loaded it as long as the contract holds.</p>
+<h4>Do it</h4>
+<p>Copy <code>os-src/s17-bootloader</code> (or write it from the mid tier), then:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>The serial output is the stage 6 banner and memory map, now produced from entries your loader collected. <code>make debug</code> runs with <code>-S -s -d int,cpu_reset</code> so you can single-step the loader with gdb in 16-bit mode (see stage 1).</p>
+<p>Checkpoint: nothing on screen means a triple fault. Run with <code>-d int,cpu_reset -no-reboot</code> and read the last exception: it names the instruction that went wrong.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>boot1: reading the disk with INT 13h extensions</h4>
+<p>Old CHS reads (<code>AH=02h</code>) need cylinder/head/sector arithmetic. The extended read (<code>AH=42h</code>) takes an LBA through a <strong>disk address packet</strong> in memory:</p>
+<pre class="ex ex--code"><code>dap: db 0x10, 0        ; size, reserved
+     dw 4              ; sectors
+     dw 0x7E00, 0      ; offset, segment of the buffer
+     dq 1              ; starting LBA
+; mov ah,0x42 / mov dl,[boot_drive] / mov si,dap / int 0x13   ; carry set on error</code></pre>
+<p>The BIOS passes the boot drive number in <code>dl</code>; save it immediately. Set <code>ss:sp</code> to something safe (<code>0x7C00</code> and downward) and <code>cld</code> before anything else. If the carry flag comes back set, print a letter and halt: a loader that fails silently costs hours.</p>
+<h4>boot2: the memory map from E820</h4>
+<p><code>INT 15h, EAX=0xE820</code> returns one range per call (20 bytes: base, length, type), continuing until the continuation value in <code>ebx</code> is zero. Type 1 is usable RAM. Boot2 stores the entries at <code>0x9100</code> and builds a Multiboot-style info struct at <code>0x9000</code> whose <code>mmap_addr</code> points there. Multiboot entries start with a 4-byte <code>size</code> field, so each stored entry is <code>size=20</code> plus 20 bytes of data, 24-byte steps. This is how the stage 6 allocator, written against Multiboot, works unmodified.</p>
+<h4>Enabling A20</h4>
+<p>The 8086 wrapped addresses above 1 MiB around to zero; the AT hardware kept that behaviour with a gate on address line 20. Until you enable it, every odd megabyte aliases the one below, and the kernel at 1 MiB would overwrite the loader. The simple method is <strong>fast A20</strong>: read port <code>0x92</code>, set bit 1, write it back (never touch bit 0, it resets the machine). Real firmware offers several methods (BIOS <code>INT 15h AX=2401h</code>, the keyboard controller); robust loaders test and fall back. Test it by writing at <code>0x000000</code> and reading <code>0x100000</code>.</p>
+<h4>Loading above 1 MiB from real mode</h4>
+<p>Real mode cannot address above 1 MiB, and a BIOS read is limited in size per call. Boot2 reads the kernel in chunks of 64 sectors (32 KiB), advancing the destination segment each time, into a **staging area at <code>0x10000</code>** (room for about 450 KiB below the stack and the loader). Only after the last read does it switch to protected mode, where all of RAM is reachable, copy the image to its linked address at 1 MiB, and zero <code>.bss</code> (<code>KEND - KSIZE</code> bytes after the image: a flat binary has no <code>.bss</code>, and C expects zeroed globals). The order matters: <strong>disk reads first, while the BIOS still works; copy after the switch.</strong> A bigger kernel needs unreal mode or a loop that switches modes per chunk (exercise 4).</p>
+<h4>The switch to protected mode</h4>
+<pre class="ex ex--code"><code>lgdt [gdtr]            ; null, 32-bit code (0x08), 32-bit data (0x10), flat 0..4 GiB
+mov eax, cr0
+or  eax, 1             ; PE
+mov cr0, eax
+jmp 0x08:pm32          ; far jump flushes the pipeline and loads CS
+bits 32
+pm32: mov ax, 0x10 / mov ds,ax / es / fs / gs / ss
+      mov esp, 0x90000
+      mov eax, 0x2BADB002
+      mov ebx, 0x9000
+      jmp KENTRY</code></pre>
+<p>Interrupts stay off from before the switch until the kernel installs its own IDT. The BIOS is unusable from here on: <strong>all BIOS services (disk, screen, memory map) must be finished first.</strong> That is why the memory map is read in real mode.</p>
+<h4>Debugging recipe</h4>
+<ul><li><code>-d int,cpu_reset -no-reboot</code>: the last exception before the reset is the culprit; <code>v=0d</code> is a general protection fault, <code>v=0e</code> a page fault.</li><li>gdb with <code>set architecture i8086</code> and <code>target remote :1234</code>; <code>x/10i $cs*16+$eip</code> shows real-mode code.</li><li>Print a character after each step (<code>mov ax, 0x0E41 / int 0x10</code> in real mode, a write to <code>0xB8000</code> or COM1 after the switch) so you know how far it got.</li></ul><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>What real loaders do beyond this</h4>
+<div class="tbl"><table><thead><tr><th>Piece</th><th>This loader</th><th>A real one (GRUB, syslinux, Windows Boot Manager)</th></tr></thead><tbody><tr><td>Finding the kernel</td><td>fixed LBA</td><td>filesystem driver (ext4, FAT, NTFS), config file</td></tr><tr><td>Kernel format</td><td>flat binary</td><td>ELF or PE parsing, relocation</td></tr><tr><td>Disk partitioning</td><td>none, raw image</td><td>MBR and GPT; chain loading</td></tr><tr><td>Memory map</td><td>E820 once</td><td>E820 plus <code>INT 15h E801/88h</code> fallbacks, UEFI memory map</td></tr><tr><td>Extras</td><td>none</td><td>initrd, command line, framebuffer mode setting (VESA), module loading</td></tr><tr><td>Verification</td><td>none</td><td>signature checks (Secure Boot), measured boot with a TPM</td></tr></tbody></table></div>
+<h4>Security notes</h4>
+<ul><li><strong>The boot chain is the root of trust.</strong> Anything that runs before the OS can lie to the OS, so bootkits (code placed in the MBR or in firmware) are among the hardest malware to detect and remove. Secure Boot signs each stage; measured boot records hashes in a TPM so a later stage can prove what ran.</li><li><strong>The MBR is writable by any code that has raw disk access.</strong> This is how boot-sector malware spreads. Windows' protection against it is a large part of what Secure Boot replaced.</li><li><strong>A20 and the 1 MiB window</strong> are historical. The reason to know them is that the loader's job really is to build a *clean execution state* from a chaotic one.</li><li><strong>Your loader trusts the disk.</strong> It does no bounds checks on the sector count it reads from <code>sizes.inc</code>; an image whose kernel is larger than the buffer area would overwrite the loader. Try it, and see which assumption broke.</li></ul>
+<h4>Exercises</h4>
+<ol><li><strong>Error messages.</strong> The loader prints <code>disk error</code> or <code>no memory map</code> and halts. Add a message for A20 and trigger each failure on purpose (corrupt the image, shorten it).</li><li><strong>Test A20.</strong> Implement the write-and-compare test; add the keyboard-controller method as a fallback.</li><li><strong>Read ELF.</strong> Parse the program headers in boot2 and load each <code>PT_LOAD</code> segment to its <code>p_paddr</code> instead of using <code>objcopy -O binary</code>.</li><li><strong>A bigger kernel.</strong> Load the stage 16 kernel with this loader. What breaks, and which buffer is too small?</li><li><strong>Boot menu.</strong> Read a key in real mode (<code>INT 16h</code>) and load one of two kernels.</li><li><strong>FAT.</strong> Put the kernel in a FAT12 file on the disk and find it by name.</li><li><strong>Video mode.</strong> Ask VESA (<code>INT 10h AX=4F01h/4F02h</code>) for a 1024x768 linear framebuffer and hand its address to the kernel.</li><li><strong>Shrink.</strong> Fit boot1 plus a real error path in under 440 bytes (the partition table lives at 446). Count what each instruction costs.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>boot flow</h3><dl class="man"><dt><code>BIOS</code></dt><dd>loads sector 0 to 0x7C00, checks signature 0x55 0xAA at bytes 510-511, jumps with dl = boot drive</dd><dt><code>boot1</code></dt><dd>real mode, loads boot2 (LBA 1-4) to 0x7E00</dd><dt><code>boot2</code></dt><dd>E820 map, A20, load kernel in chunks, protected mode, copy to 1 MiB, zero bss, jump</dd><dt><code>handoff</code></dt><dd>eax = 0x2BADB002, ebx = Multiboot info (mmap_addr and mmap_length set), paging off, interrupts off</dd></dl><h3>bios calls (real mode only)</h3><dl class="man"><dt><code>int 13h ah=42h</code></dt><dd>extended read: ds:si = disk address packet (size 16, count, offset, segment, 64-bit LBA)</dd><dt><code>int 15h eax=E820</code></dt><dd>edx = 'SMAP', ecx = 24, es:di = buffer; returns base, length, type; ebx = continuation, 0 = done</dd><dt><code>int 10h ah=0Eh</code></dt><dd>teletype print a character (debug)</dd><dt><code>a20</code></dt><dd>in al,0x92 / or al,2 / and al,0xFE / out 0x92,al</dd></dl><h3>protected mode switch</h3><dl class="man"><dt><code>lgdt / cr0 |= 1 / far jmp</code></dt><dd>the three steps; reload data segment registers after the jump</dd><dt><code>gdt entry</code></dt><dd>0x00CF9A000000FFFF code, 0x00CF92000000FFFF data (base 0, limit 4 GiB, 4 KiB granularity, 32-bit)</dd></dl><h3>commands</h3><dl class="man"><dt><code>make run-nox</code></dt><dd>boot.img in qemu-system-i386, serial on the terminal</dd><dt><code>make debug</code></dt><dd>-S -s -d int,cpu_reset: gdb on :1234, interrupt log in qemu.log</dd><dt><code>objcopy -O binary kernel.elf kernel.bin</code></dt><dd>flatten the loadable sections</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>*Intel SDM Vol. 3A* ch. 9 (processor initialization and mode switching); <a href="https://wiki.osdev.org/Bootloader">OSDev Wiki: Bootloader, A20 Line, Memory Map (x86), Disk access using the BIOS (INT 13h)</a>; Multiboot specification 0.6.96</p></section><nav class="pager"><a href="os16-network.html">&lt; 16: networking</a><a href="os18-x86_64-uefi.html">18: 64-bit and UEFI &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
