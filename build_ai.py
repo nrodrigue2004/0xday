@@ -41,6 +41,10 @@ CHAPTERS = [
     ("llm-side-channels", "LLM side channels", "How packet sizes and timing of streamed replies leak, the published research, and the defenses. Lab: read token lengths off a capture"),
     ("ai-jobs", "AI and tech jobs", "What the studies say about which tasks automate and which roles shift, and a strategy that survives most scenarios. Lab: audit a week of tasks"),
     ("ai-security-work", "AI across the security job", "Detection engineering, threat intel, malware, vuln research, incident response, real attacker cases. Lab: find what an AI-written rule misses"),
+    ("ai-pentest-ops", "AI as a pentest operator", "Scope and data handling, recon and scan triage, scripts, public CVEs, reverse engineering, reports, verification. Lab: check an AI scan summary against the scan"),
+    ("ai-pentest-agents", "AI pentest agents", "PentestGPT, CAI, hackingBuddyGPT, XBOW, Cybench, EnIGMA, Big Sleep: what is real and how to run one safely. Lab: find the finding the agent made up"),
+    ("ai-wireless-network", "AI for wireless and network", "Pi sensor and own-lab wireless and traffic work with attacker and defender paired. Lab: find the rogue access point"),
+    ("ai-blue-grc", "AI for blue team and GRC", "SOC triage, phishing analysis, IR, policy drafting, secure code review. Lab: catch the AI's false positives in a code review"),
     ("ai-it-dev", "AI in IT and dev workflows", "Help desk, scripts, runbooks, tests, review, docs, incidents, and the supply-chain traps. Lab: catch the package an AI invented"),
     ("ai-gamedev", "AI in game dev", "Engine scripting in Unity, Unreal and Godot, shaders, NPC behavior, LLM NPCs, playtest bots, local tools, policy and jobs. Lab: catch the API written for the wrong engine version"),
     ("ai-3d-pipeline", "AI in the 3D pipeline", "Textures, text-to-3D and image-to-3D, cleanup and retopology, rigging, Blender Python, licensing. Lab: find the mesh that fits the budget and still breaks"),
@@ -132,6 +136,8 @@ def build(page):
 <a class="tile" href="ai/mlsec-path.html"><span class="tile__k">./ml-security</span><span class="tile__v">the ML security engineer path</span><span class="tile__n">3 chapters, 2 labs</span></a>
 <a class="tile" href="ai/ai-jobs.html"><span class="tile__k">./jobs</span><span class="tile__v">AI and tech jobs, with the studies</span><span class="tile__n">evidence + task audit</span></a>
 <a class="tile" href="ai/ai-security-work.html"><span class="tile__k">./sec-work</span><span class="tile__v">AI across the security job</span><span class="tile__n">rule-testing lab</span></a>
+<a class="tile" href="ai/ai-pentest-ops.html"><span class="tile__k">./pentest-ai</span><span class="tile__v">AI for authorized hacking: operator, agents, wireless</span><span class="tile__n">4 chapters, 4 labs</span></a>
+<a class="tile" href="ai/ai-blue-grc.html"><span class="tile__k">./blue-ai</span><span class="tile__v">AI for the defender: SOC, IR, GRC, code review</span><span class="tile__n">code-review lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
 <a class="tile" href="ai/ai-gamedev.html"><span class="tile__k">./gamedev</span><span class="tile__v">AI in game dev: code, NPCs, playtest bots</span><span class="tile__n">API-version lab</span></a>
 <a class="tile" href="ai/ai-3d-pipeline.html"><span class="tile__k">./3d</span><span class="tile__v">AI in the 3D pipeline, with Blender Python</span><span class="tile__n">mesh-check lab</span></a>

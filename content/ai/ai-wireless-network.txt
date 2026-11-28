@@ -1,0 +1,124 @@
+tagline: AI-assisted wireless and network work on a Raspberry Pi or lab box, attacker and defender side by side: recon, packet analysis, rogue access points, deauth floods, encrypted-traffic hygiene, IDS alerting. Own network only. Lab: find the rogue access point in a scan.
+:: simple
+This chapter covers wireless and network security with AI as the assistant, and **every attacker technique is paired with the defender's view of the same thing**. That pairing is the point: you learn an attack to understand what it leaves behind, and you learn the defense by knowing what the attack needs.
+
+### Authorized use only
+Test **your own** network and devices, or a lab you built, or a network you have written permission for. Capturing other people's traffic or disrupting their Wi-Fi is illegal in most places (in the US, the Wiretap Act, the CFAA and FCC rules on interference). A neighbor's Wi-Fi is not a practice target. Your own router, a spare access point and a Raspberry Pi make a complete lab.
+
+### The lab
+- A **Raspberry Pi** (or a Kali VM with a USB Wi-Fi adapter that supports monitor mode) as the sensor and attacker box.
+- A **spare router or access point** as the target, with a strong WPA2/WPA3 passphrase, separate from your home network.
+- Optional: a second Pi running **Zeek or Suricata** as a defender's sensor.
+
+### Where AI fits
+- **Explaining** a capture: "what is this handshake, what do these 802.11 frames do".
+- **Summarizing** a long capture or scan into a table of devices and anything unusual.
+- **Writing parsers and filters:** a Wireshark display filter, a Zeek script, a Suricata rule draft.
+- **Drafting** the report and the hardening checklist.
+It does not know your network. It guesses from what you paste, and it gets protocol details wrong, so you check against the capture, the standard and the tool's `--help`.
+
+### The pairing table
+| What an attacker does | What it leaves behind | The defense |
+|---|---|---|
+| Passive monitoring of Wi-Fi to list networks and clients | Nothing: passive listening is invisible | Treat the air as public. Encrypt everything above it (WPA3, TLS, VPN) |
+| Forcing clients off a network (deauthentication) to capture a handshake | A burst of deauth frames | **Protected Management Frames** (802.11w, required in WPA3); wireless IDS alerts on deauth floods |
+| Capturing a WPA2 handshake and guessing the passphrase offline | A capture on their machine, nothing on yours | A long random passphrase; WPA3-SAE; WPA2/3 Enterprise with per-user credentials |
+| Fake access point with your network's name (evil twin) | A second BSSID advertising your SSID | Inventory of your real APs, rogue AP detection, certificate-validating clients, WPA3, 802.1X |
+| Sniffing traffic on the network | Nothing, if passive | TLS everywhere, encrypted DNS, no cleartext protocols, switch port security |
+| ARP spoofing on a LAN | Duplicate IP-to-MAC mappings, ARP storms | Dynamic ARP Inspection, static entries for gateways, ARP monitoring (arpwatch) |
+:: mid
+### Attacker side: understanding it in your own lab
+**Recon.** Put the adapter in monitor mode and list networks and associated clients in your own lab. Tools like Kismet, airodump-ng and the Pi's `iw` give you SSIDs, BSSIDs (the AP's MAC), channels, encryption type and signal. AI help: paste the CSV and ask for a table, the odd ones out and anything using weak encryption (open, WEP, WPA-TKIP). Check by reading the CSV.
+
+**Handshake and passphrase strength.** WPA2-Personal's four-way handshake can be captured when a device joins, and a weak passphrase can then be guessed **offline**. In your lab, the lesson to learn is the defender's: how long does a long random passphrase hold up versus a dictionary word, and why does WPA3 stop the offline guessing. Test only your own access point. The hands-on skill is measuring, not breaking into anything.
+
+**Traffic analysis.** On your own network, capture with `tcpdump` or Wireshark and look at what is visible: DNS names, TLS server names, cleartext protocols. AI help: "explain this capture", "write a Wireshark filter for X", "which of these conversations are not encrypted". Check the claims in Wireshark: follow the stream yourself.
+
+**Man-in-the-middle ideas on a LAN.** ARP spoofing and rogue DHCP are lab topics in your isolated network, mainly so you can see **what the tools and the switch log** when they happen.
+
+### Defender side, one for one
+- **Rogue AP detection.** Keep an inventory of your BSSIDs. Any other BSSID advertising your SSID, or an open network next to yours, is an alert. Controllers do this, and Kismet can do it on a Pi sensor.
+- **Deauth flood detection.** Count deauthentication and disassociation frames per source per minute. A burst, especially with spoofed AP addresses, is the signature. Fix: enable 802.11w (PMF), required on WPA3.
+- **Encrypted-traffic hygiene.** Use TLS for everything, HSTS on sites you run, DoH or DoT for DNS where policy allows, SSH instead of Telnet, SFTP instead of FTP. Anything in cleartext on the LAN is readable by anyone who joins it.
+- **Segmentation.** Guests, IoT and servers on separate VLANs with firewall rules between them.
+- **IDS alerting.** Suricata or Zeek on a mirror port or tap. Run the free rule sets, and tune: a sensor that fires all day is ignored. See [detection rules](../detect.html) and [Security Onion](../learn/siem-security-onion.html).
+- **Logging.** Send AP, DHCP, DNS and firewall logs to one place and keep them long enough to answer "what joined at 02:00".
+- **Hardening.** Disable WPS, change default admin logins, update firmware, turn off remote management from the internet.
+
+### Using AI on both sides
+**Attacker-side questions:** "explain this Wi-Fi capture", "what encryption does each network use", "write a filter that shows only DNS queries from one host". **Defender-side questions:** "draft a Suricata rule for this behavior and list what it would miss", "summarize these AP logs and flag changes", "write a hardening checklist for my router model", "turn this alert into an incident note".
+Rules that hold: paste only your own captures (they contain device names and sometimes credentials, so redact, or use a local model); verify every claim in Wireshark or the log; never run a model's rule on a production sensor without testing it on a day of normal traffic first.
+:: complex
+### A sensor project: Pi as a wireless watchdog
+Goal: a Raspberry Pi that watches your own Wi-Fi and tells you when something changes.
+1. Adapter in monitor mode on your home channel(s).
+2. Kismet or a small script logging BSSID, SSID, channel, encryption and signal.
+3. Your inventory file lists **your** BSSIDs. The script alerts on: a new BSSID using your SSID, your SSID on an open network, a sudden count of deauth frames from one source.
+4. Alert by a message to yourself. Keep a weekly summary.
+5. Test it with your **own** spare AP set to your SSID, so you know the alert fires. A detection never tested is a guess.
+Where AI helps: writing the parser, explaining Kismet's output format, drafting the alert logic. You test the alert with your own devices.
+
+### Detecting a deauth flood: the logic
+- Group frames by (source, destination) in a sliding minute.
+- A normal network sees a handful of deauths when devices leave. A flood is tens or hundreds per minute at the same clients.
+- A spoofed source means the "AP" address is forged, so also check signal strength and sequence numbers: forged frames often differ from the real AP's.
+- Response: confirm PMF is on, find the source by signal triangulation or by your wireless controller, and log it. Never retaliate: jamming back is illegal.
+
+### Encrypted traffic is still analyzable
+TLS hides content, not metadata: who you talk to (server name, IP), how much and when. That is why defenders use **JA3/JA4 fingerprints**, certificate checks and flow records, and why privacy research looks at side channels (see [LLM side channels](llm-side-channels.html)). Learn both halves: what the attacker can infer, and what the defender can detect without decrypting.
+
+### Pitfalls with AI here
+- **Wrong frame and field names.** Wireshark filters are exact: test on a capture that has the thing you filter for.
+- **Hardware assumptions.** Monitor-mode and injection support vary by adapter and driver. Check the chipset documentation instead of the chat.
+- **Legal advice.** Radio rules vary by country. Ask a person who knows, not a chatbot.
+- **Overconfident rule drafts.** A Suricata rule that fires on one test packet may miss every real variant. Test against a normal-day capture for false positives.
+
+### Cert and job angle
+This chapter lines up with Security+ (wireless and network attacks, secure protocols), Network+ and the blue-team tracks in [CompTIA CySA+](../comptia.html). In interviews, "I built a Pi sensor that detects rogue APs and deauth floods on my own network and tested it with a spare AP" beats "I know airodump".
+:: ref
+### your own network only
+iw dev | list wireless interfaces and their modes
+ip link show | interface state
+tcpdump -i eth0 -w lab.pcap | capture on your lab LAN to a file
+tcpdump -nr lab.pcap 'port 53' | read DNS queries from a saved capture
+tshark -r lab.pcap -Y dns -T fields -e dns.qry.name | list queried names
+tshark -r lab.pcap -Y 'http.request' | cleartext web requests in a capture
+### detection helpers
+arpwatch -i eth0 | log changes in IP-to-MAC pairs
+sort file.csv | uniq -c | sort -nr | rank any column by frequency
+suricata -T -c /etc/suricata/suricata.yaml | test a config before loading rules
+### wireshark display filters
+wlan.fc.type_subtype == 0x0c | deauthentication frames
+wlan.fc.type_subtype == 0x08 | beacon frames (access points advertising)
+tls.handshake.type == 1 | TLS client hello (shows server name)
+:: lab
+style: shell
+host: pi-sensor
+user: pi
+cwd: /home/pi
+:: brief
+Your Pi sensor logged the Wi-Fi networks it heard around your lab, in `~/wifi/scan.csv`. Your inventory of **your own** access points is `~/wifi/inventory.txt`. An assistant summarized the scan as "everything looks normal".
+
+Find the rogue: a BSSID advertising your SSID that is **not** in your inventory. **Submit its BSSID** (the MAC address).
+:: answer
+02:11:22:33:44:55
+:: hint
+`cat ~/wifi/inventory.txt` shows your known BSSIDs. `cat ~/wifi/scan.csv` shows what was heard.
+:: hint
+Filter the scan to your SSID: `grep HomeNet ~/wifi/scan.csv`.
+:: hint
+Two rows have your SSID. One matches the inventory. Look at the encryption column of the other.
+:: solution
+HomeNet appears twice. 3C:84:6A:00:10:01 is in the inventory (WPA3, channel 6). The other, **02:11:22:33:44:55**, is not in the inventory, advertises the same name as an open network on channel 6 with a strong signal. That is the classic evil-twin shape. A "looks normal" summary missed it because each row is individually plausible. The defender's habits that catch it: a BSSID inventory, an alert on any unknown BSSID with your SSID, and PMF and WPA3 on your own clients. Other SSIDs are neighbors and not your concern, and probing them any further is out of bounds.
+:: verify
+grep HomeNet ~/wifi/scan.csv
+:: file /home/pi/wifi/inventory.txt
+3C:84:6A:00:10:01 HomeNet WPA3 ch6
+3C:84:6A:00:10:02 HomeNet-Guest WPA2 ch11
+:: file /home/pi/wifi/scan.csv
+bssid,ssid,channel,encryption,signal
+3C:84:6A:00:10:01,HomeNet,6,WPA3,-48
+3C:84:6A:00:10:02,HomeNet-Guest,11,WPA2,-52
+02:11:22:33:44:55,HomeNet,6,OPEN,-35
+A4:11:93:20:AA:10,NeighborWifi,1,WPA2,-71
+7C:10:C9:5E:21:90,CoffeeShop-Guest,11,OPEN,-80
