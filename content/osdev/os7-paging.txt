@@ -1,0 +1,128 @@
+tagline: Stage 7. Turn on paging: build a page directory and page tables, map and unmap virtual addresses, and read the page-fault error code.
+sheet: osdev
+sources: Intel SDM vol. 3 chapter 4 (paging); [OSDev Wiki: Paging](https://wiki.osdev.org/Paging), [Setting Up Paging](https://wiki.osdev.org/Setting_Up_Paging); *Operating Systems: Three Easy Pieces* chapters on paging and TLBs
+:: simple
+> **Goal:** the CPU translates every address through tables you wrote. You can map any virtual address to any frame, remove it, and get a clean page fault when code touches something unmapped.
+
+### What paging gives you
+Without paging every address your code uses is a physical address. With paging the CPU treats addresses as **virtual** and looks them up in tables. That gives you:
+- **Isolation.** Each process gets its own table, so it cannot see anyone else's memory.
+- **Protection.** A page can be marked read-only, supervisor-only, or (with newer CPUs) non-executable.
+- **Flexibility.** The same frame can appear at two addresses. A virtual region can be bigger than RAM. A page can be missing until it is first used.
+
+### The shape, on 32-bit x86
+A 32-bit virtual address splits into three fields: **10 bits** pick an entry in the page **directory**, the next **10 bits** pick an entry in a page **table**, the last **12 bits** are the offset inside the 4 KiB page. A directory is 1024 entries; each points at a table of 1024 entries; each of those points at a frame.
+
+### Do it
+Copy stage 6, add `vmm.c`, `vmm.h` and the page-fault decoder from the mid tier (or use `os-src/s7-paging`). Run:
+```code
+make run-nox
+```
+Expected: `paging on. cr3=...`, a virtual address mapped to a fresh frame with the written value readable through the physical address, an alias mapping, and finally a **page fault** report ending in `kernel read while page not present` with the faulting address.
+
+Checkpoint: if the machine resets as soon as you set the PG bit, your identity map does not cover the code that is running or the stack. The next instruction after turning paging on is fetched through the new tables, so the kernel's own addresses must map to themselves.
+:: mid
+### Entries
+A page directory entry and a page table entry share a layout: the top 20 bits are a frame address, the low 12 are flags.
+| Bit | Name | Meaning |
+| --- | --- | --- |
+| 0 | P | present |
+| 1 | RW | writable (otherwise read-only) |
+| 2 | US | user mode may access |
+| 5 | A | accessed (CPU sets it) |
+| 6 | D | dirty (CPU sets it on write, page table entries only) |
+| 7 | PS | in a directory entry: 4 MiB page instead of a table |
+
+If **P** is clear the other 31 bits are free for you to use, for example to remember where a swapped-out page lives.
+
+### Identity mapping
+`vmm_init` maps virtual address `A` to physical address `A` for all usable RAM and the first MiB. Three reasons it is the simplest correct choice: the instruction after `mov cr0` still works, VGA at `0xB8000` still works, and the kernel can read and write any frame it gets from the PMM, including the page tables it is building, without a second mapping mechanism.
+
+Page tables themselves come from the PMM: `new_table()` allocates a frame and zeroes it.
+
+### Turning it on
+```code
+mov cr3, directory_physical_address
+mov eax, cr0
+or  eax, 0x80000000        ; PG: paging on
+or  eax, 0x00010000        ; WP: ring 0 also obeys read-only pages
+mov cr0, eax
+```
+`cr3` holds the **physical** address of the active directory. Writing it also flushes the TLB.
+
+### Map and unmap
+```code
+int vmm_map(u32 virt, u32 phys, u32 flags)
+{
+    u32 di = virt >> 22, ti = (virt >> 12) & 0x3FF;
+    if (!(kdir[di] & PTE_P)) { /* allocate and zero a table, link it in */ }
+    u32 *t = (u32 *)(kdir[di] & ~0xFFFu);
+    t[ti] = (phys & ~0xFFFu) | flags | PTE_P;
+    invlpg(virt);
+    return 0;
+}
+```
+**`invlpg`** tells the CPU to drop its cached translation for one page. The **TLB** caches recent translations; change a mapping without invalidating and the CPU may keep using the old one. This is a classic source of bugs that appear only sometimes.
+
+### Page faults
+Vector 14. Two inputs: `cr2` holds the address that was accessed, and the error code says why.
+| Error bit | Set means |
+| --- | --- |
+| 0 | page was present (a protection violation); clear means not present |
+| 1 | the access was a write |
+| 2 | the access came from user mode |
+| 4 | caused by an instruction fetch (needs NX support) |
+
+The stage-7 handler decodes these and panics. In a finished OS the same handler is where demand paging, copy-on-write and stack growth happen: look at cr2, decide whether the access is legitimate, map a frame, and return so the instruction retries.
+
+### What the demo proves
+1. Map `0xD0000000` to a frame: write 0xCAFEBABE through the virtual address, read it back through the physical one. Same memory, two names.
+2. Map `0xD0001000` to the same frame: aliasing works.
+3. Unmap and touch: a clean fault with the right `cr2`.
+:: complex
+### Higher-half kernel
+Real kernels live in the top of the address space (for example `0xC0000000` and up) so that the lower part is free for user programs and the kernel is mapped into every address space at the same place. To do it:
+1. Link the kernel at `0xC0100000` but load it at physical `0x100000` (`AT()` in the linker script).
+2. The entry stub runs at physical addresses, builds a tiny temporary page table that maps both the physical identity and the higher half, turns paging on, jumps to the higher-half address, then drops the identity mapping.
+3. Everything after assumes virtual addresses. The PMM returns physical addresses and you need `phys_to_virt`.
+
+This is an exercise below. It is the point where you decide to give up the easy identity map that stage 7 uses.
+
+### 4 MiB pages and PSE
+Setting PS in a directory entry (with `cr4.PSE`) maps 4 MiB directly without a table. It makes identity-mapping RAM cheap and uses fewer TLB entries. We use 4 KiB pages so the same code path works for everything.
+
+### Per-process directories
+Each process gets its own directory. The kernel half is shared by copying the kernel's directory entries into every new directory. Switching process means writing `cr3`. Stage 9 does exactly this.
+
+### Recursive mapping
+A trick: point the last directory entry back at the directory itself. Then the directory appears at `0xFFFFF000` and every page table at `0xFFC00000 + 4096 * dir_index`, reachable by plain virtual addresses with no identity mapping needed. Worth knowing; it is how many hobby kernels leave the identity map behind.
+
+### Security
+- **Write protect kernel text.** Map `.text` and `.rodata` read-only, and with `cr0.WP` set the kernel cannot be overwritten by its own bugs.
+- **Guard pages.** Leave one unmapped page below every kernel stack. A stack overflow then becomes a page fault instead of silent corruption.
+- **NX.** 32-bit paging has no execute-disable bit unless PAE is on. The 64-bit port in stage 18 gets it.
+- **SMEP and SMAP** (cr4 bits) stop the kernel executing or reading user pages by accident. Stage 20.
+
+### Exercises
+1. **Read-only text.** Map the kernel's `.text` and `.rodata` read-only. Write to a function from C and read the fault.
+2. **Guard page.** Put the boot stack at a mapped address with the page below it unmapped. Recurse until the fault. Print the cr2 and compare it with `esp`.
+3. **Demand paging.** In the page fault handler, if the address is in `0xD0000000-0xD1000000`, allocate a frame, map it, and return. Then touch memory in that range: it appears on first use.
+4. **Higher half.** Move the kernel to `0xC0100000` as described above.
+5. **vmm_dump.** Print all mapped ranges, coalescing contiguous pages: `0xD0000000-0xD0003000 rw- -> 0x13a000`.
+6. **TLB experiment.** Remap a page without `invlpg` and see whether the old translation survives. Use the QEMU monitor `info tlb`.
+:: ref
+### paging
+virt address | [dir:10][table:10][offset:12]
+cr3 | physical address of the active page directory (write flushes the TLB)
+cr0 bit 31 (PG) | paging on
+cr0 bit 16 (WP) | ring 0 obeys read-only pages
+cr4 bit 4 (PSE) | allow 4 MiB pages
+cr2 | address that caused the last page fault
+invlpg addr | invalidate one TLB entry
+PTE bits | 0 P, 1 RW, 2 US, 5 A, 6 D, 7 PS (directory entries)
+PF error code | bit0 present, bit1 write, bit2 user, bit3 reserved bit set, bit4 instruction fetch
+### qemu paging
+info tlb | print the TLB (virtual to physical)
+info mem | print mapped virtual memory with permissions
+xp /4wx 0x1000 | read physical memory (skips paging)
+x /4wx 0xD0000000 | read virtual memory (goes through paging)

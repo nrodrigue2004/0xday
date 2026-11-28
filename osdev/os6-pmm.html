@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>6: physical memory :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 6: physical memory: Multiboot memory map, frame bitmap, alloc and free.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os6-pmm</p>
+<h1>~/osdev/os6-pmm</h1>
+<p>Stage 6. Ask the loader for the memory map, then build the physical memory manager: a bitmap that tracks every 4 KiB frame of RAM and hands them out.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os6-pmm">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> know how much RAM exists, which parts are usable, and be able to say "give me a free 4 KiB frame" and "take it back".</p>
+<h4>Why you cannot just use all of RAM</h4>
+<p>RAM on a PC is not one clean block. The first megabyte holds the BIOS data, video memory and ROMs. There are holes. The top of the 4 GiB space holds device memory and firmware. Your kernel sits at 1 MiB. Hand out the wrong address and you overwrite your own code or crash into a device.</p>
+<p>The firmware knows the real layout and tells the loader. Multiboot passes that to you as a <strong>memory map</strong>: a list of ranges, each marked usable or reserved.</p>
+<h4>Frames</h4>
+<p>Hardware paging works in 4 KiB units. Physical memory divided into 4 KiB pieces is a set of <strong>frames</strong>. Frame number N starts at physical address <code>N * 4096</code>. The <strong>physical memory manager (PMM)</strong> tracks which frames are free. It is the lowest allocator: paging, the heap and process memory all get their frames from here.</p>
+<h4>Do it</h4>
+<p>Copy stage 5, make the header ask for the map (<code>MB_FLAGS equ 2</code> in <code>boot.asm</code>), add <code>multiboot.h</code>, <code>pmm.c</code>, <code>pmm.h</code> (mid tier or <code>os-src/s6-pmm</code>). Run:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>Run it with different <code>-m</code> values (<code>-m 32M</code>, <code>-m 256M</code>). The usable frame count should track it.</p>
+<p>Expected: the map printed, <code>usable frames: ...</code>, three allocations, a free followed by an alloc returning the same address, then draining all frames to zero.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The memory map</h4>
+<p>With flag bit 1 set in your Multiboot header, the loader fills <code>mmap_addr</code> and <code>mmap_length</code> in the info struct. It is a sequence of variable-size entries: <code>size</code>, 64-bit <code>addr</code>, 64-bit <code>len</code>, and <code>type</code> (1 = usable). Note the quirk: **<code>size</code> does not include itself**, so the next entry is at <code>p + size + 4</code>.</p>
+<p>Typical QEMU map with <code>-m 64M</code>:</p>
+<pre class="ex ex--code"><code>00000000-0009fc00  usable      conventional memory
+0009fc00-000a0000  reserved    BIOS data area
+000f0000-00100000  reserved    BIOS ROM
+00100000-03fe0000  usable      the big block (kernel is in here)
+03fe0000-04000000  reserved    ACPI tables
+fffc0000-00000000  reserved    firmware (above 4 GiB when truncated)</code></pre>
+<p>Entries use 64-bit fields because a PC can have more than 4 GiB. We only manage the first 4 GiB for now and clamp.</p>
+<h4>The bitmap</h4>
+<p>One bit per frame: 1 = used, 0 = free. For 4 GiB that is 2^20 bits = 128 KiB, which we place in <code>.bss</code>.</p>
+<pre class="ex ex--code"><code>static u32 bitmap[(1u &lt;&lt; 20) / 32];
+static inline void set_used(u32 f) { bitmap[f &gt;&gt; 5] |=  (1u &lt;&lt; (f &amp; 31)); }
+static inline void set_free(u32 f) { bitmap[f &gt;&gt; 5] &amp;= ~(1u &lt;&lt; (f &amp; 31)); }
+static inline int  is_used(u32 f)  { return bitmap[f &gt;&gt; 5] &amp; (1u &lt;&lt; (f &amp; 31)); }</code></pre>
+<h4>Init, in the right order</h4>
+<ol><li>Mark <strong>everything used</strong> (<code>memset(bitmap, 0xFF, ...)</code>). Safe default: anything not proven usable stays off limits.</li><li>For each usable map entry, round the start <strong>up</strong> and the end <strong>down</strong> to frame boundaries and mark those frames free. Rounding the wrong way hands out a frame that is only partly RAM.</li><li>Take back what is not available even though the map says usable: the <strong>first MiB</strong> (legacy stuff, and your own real-mode needs later) and the <strong>kernel image</strong> from 1 MiB to <code>kernel_end</code>. The bitmap is in <code>.bss</code>, so it is inside the kernel image and protected automatically.</li></ol>
+<h4>Allocating</h4>
+<p>Scan the bitmap for a clear bit, set it, return <code>frame * 4096</code>. Starting each scan where the last one stopped (<strong>next-fit</strong>) avoids rescanning the full used prefix every time. Freeing clears the bit, with a panic on a double free or a misaligned address. Returning address 0 for out of memory works because frame 0 is never usable.</p>
+<h4>Everything is physical for now</h4>
+<p>Paging is still off, so these addresses are the same as the pointers your code uses. You can write to an allocated frame right away. In stage 7 that stays true only because we identity-map RAM.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Complexity and alternatives</h4>
+<p>Bitmap alloc is O(n) worst case, fine up to a few GiB. Alternatives:</p>
+<ul><li><strong>Free-list stack</strong>: each free frame stores a pointer to the next free frame inside itself. O(1) alloc and free, no bitmap, but you cannot find contiguous frames or check "is this frame free" cheaply, and a free list stored in free pages needs them to be mapped.</li><li><strong>Buddy allocator</strong>: power-of-two blocks, splits and merges. Linux uses it for physical pages because DMA and huge pages need contiguous runs.</li><li><strong>Multiple zones</strong>: DMA below 16 MiB for old ISA devices, normal, high.</li></ul>
+<h4>Reference counts</h4>
+<p>A single used bit cannot represent a frame shared by two processes (copy-on-write fork, shared libraries). Real kernels keep a per-frame struct with a reference count, flags and owner. Retrofit that after stage 9 if you want fork with copy-on-write.</p>
+<h4>Why the first MiB is reserved</h4>
+<p>It contains the BIOS data area, the EBDA, the VGA window at <code>0xA0000</code> to <code>0xBFFFF</code> and option ROMs. The memory map says some of it is usable, and tooling like the VGA buffer is not in the map at all. Treating it as off limits is the standard shortcut. A later optimisation is to reuse the conventional memory below 640 KiB for 16-bit trampolines, such as booting other CPUs (stage 19).</p>
+<h4>Do not trust the map blindly</h4>
+<p>Some firmware reports overlapping or unsorted entries, and some marks modules or the kernel itself as usable. Multiboot <strong>modules</strong> (an initrd, for example) are listed separately in <code>mods_addr</code>; if you use them, reserve them. Reserved ACPI regions of type 3 and 4 are memory you may want later.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Map walker.</strong> Print a table in MiB and flag the total usable RAM. Compare with <code>-m</code> for 32M, 128M, 1G, 3G and 4G. What changes near 3 GiB?</li><li><strong>Contiguous allocation.</strong> Write <code>pmm_alloc_frames(n)</code> that finds n adjacent free frames. Then write a test that fragments memory and shows it fail.</li><li><strong>Stack allocator.</strong> Replace the bitmap with a free-list stack for single frames and benchmark both with <code>rdtsc</code> over 100,000 alloc/free pairs.</li><li><strong>Poison on free.</strong> Fill freed frames with <code>0xDEADBEEF</code> and allocated ones with <code>0xA5A5A5A5</code>. Use-after-free bugs become obvious.</li><li><strong>Reserve modules.</strong> Load a file with QEMU <code>-initrd</code> (Multiboot module), find it in the info struct, reserve its frames and print its first bytes.</li><li><strong>Memory stats on the console.</strong> A <code>meminfo</code> function printing total, free, used and the kernel size, for use by the shell later.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>multiboot memory map</h3><dl class="man"><dt><code>header flags bit 1</code></dt><dd>ask the loader for a memory map</dd><dt><code>info flags bit 6</code></dt><dd>mmap_addr and mmap_length are valid</dd><dt><code>entry</code></dt><dd>u32 size, u64 addr, u64 len, u32 type; next = p + size + 4</dd><dt><code>type 1</code></dt><dd>usable RAM</dd><dt><code>type 2</code></dt><dd>reserved</dd><dt><code>type 3 / 4</code></dt><dd>ACPI reclaimable / ACPI NVS</dd></dl><h3>physical memory</h3><dl class="man"><dt><code>frame</code></dt><dd>4 KiB; frame N starts at physical N*4096</dd><dt><code>bitmap</code></dt><dd>1 bit per frame; 4 GiB needs 128 KiB</dd><dt><code>first MiB</code></dt><dd>BIOS, VGA (0xA0000-0xBFFFF), ROMs: never hand out</dd><dt><code>kernel_end</code></dt><dd>linker symbol: first address after the kernel image</dd><dt><code>-m 64M</code></dt><dd>QEMU RAM size to test with</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://www.gnu.org/software/grub/manual/multiboot/multiboot.html">Multiboot spec: memory map</a>, <a href="https://wiki.osdev.org/Memory_Map_(x86">OSDev Wiki: Memory Map (x86)</a>), <a href="https://wiki.osdev.org/Page_Frame_Allocation">Page Frame Allocation</a>, Intel SDM vol. 3 chapter 4</p></section><nav class="pager"><a href="os5-irq-timer-keyboard.html">&lt; 5: IRQs, timer, keyboard</a><a href="os7-paging.html">7: paging &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
