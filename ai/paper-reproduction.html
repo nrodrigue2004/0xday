@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>reproducing papers :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, reproducing papers: Reading critically, reproducing a result, seeds, ablations, bootstrap intervals, write-ups. Lab: judge a claim against five runs.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter paper-reproduction</p>
+<h1>~/ai/paper-reproduction</h1>
+<p>How to read a paper critically, reproduce its result, run honest experiments with variance and ablations, and write it up. The skill that turns a self-taught learner into a researcher.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="paper-reproduction">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>A paper is a <strong>claim plus evidence</strong>. Reproducing it means rerunning the evidence yourself and seeing whether the claim holds. It is the best training there is: you learn the method, you learn what papers leave out, and you end up with a result of your own to write about.</p>
+<p>The loop:</p>
+<ol><li><strong>Pick a small paper.</strong> A result you can run on a laptop in hours, with clear data and a number to hit. Giant-compute papers are the wrong first target.</li><li><strong>Read it three times</strong> (the three-pass method in the <a href="ai-path.html">research path</a>): skim, read, reconstruct.</li><li><strong>Write down the claim as a number.</strong> "Accuracy of about 90 percent on this dataset", not "it works well".</li><li><strong>Implement and run.</strong> From the paper first, then compare with the authors' code if they published it.</li><li><strong>Compare honestly.</strong> Same setup, several runs, your numbers beside theirs.</li><li><strong>Change one thing at a time</strong> (ablation) to see what really mattered.</li><li><strong>Write it up</strong>, including what did not match.</li></ol>
+<p>Three words to keep: <strong>baseline</strong> (the simple thing the method must beat), <strong>ablation</strong> (remove a part and measure), <strong>variance</strong> (the same experiment gives different numbers each run because of random seeds).</p>
+<p class="callout">One number from one run is an anecdote. Five runs with a spread is a result.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Choosing a first paper</h4>
+<p>Good first targets: a classic technique on a standard dataset (dropout, batch norm, a simple CNN or MLP, a small language model), a security paper with released data, or a paper that has an official repo you can compare against. Check three things first: can you get the data, does the paper state hyperparameters, and does it report a number you can aim at?</p>
+<h4>An experiment is a table, not a script</h4>
+<p>Decide before you run: dataset and split, metric, baseline(s), the variants you will test, and how many seeds. Then record every run in one CSV, with columns for the config, the seed, the code version (git commit), and the metrics.</p>
+<pre class="ex ex--code"><code>runs.csv
+seed,model,lr,epochs,val_acc
+0,baseline,1e-3,20,0.884
+1,baseline,1e-3,20,0.901
+2,baseline,1e-3,20,0.879
+...</code></pre>
+<p>Keep the config in a file, not scattered through the code. Set every random seed (<code>random</code>, <code>numpy</code>, <code>torch</code>), pin library versions (<code>pip freeze &gt; requirements.txt</code>), and commit before each batch of runs so each result maps to code.</p>
+<h4>Variance and what to report</h4>
+<p>Run at least 3 to 5 seeds. Report the <strong>mean and the spread</strong> (standard deviation, or min to max). If the paper's single number is outside the range you measure, say so and consider why: a lucky seed, a different preprocessing step, a different metric definition, or an undocumented trick.</p>
+<pre class="ex ex--code"><code>import numpy as np
+acc = np.array([0.885, 0.905, 0.875, 0.895, 0.890])
+print(acc.mean(), acc.std(ddof=1))        # report both</code></pre>
+<h4>Ablations</h4>
+<p>Remove one component at a time and measure: no data augmentation, no learning-rate warmup, no pretraining, smaller model. An ablation table answers "which part is doing the work?", and it is the part of papers that is most often missing or weak.</p>
+<h4>Where reproductions fail</h4>
+<ul><li><strong>Undocumented details:</strong> learning-rate schedule, initialization, data cleaning, tokenizer, evaluation script.</li><li><strong>Different splits</strong> or overlap between train and test.</li><li><strong>Metric mismatch:</strong> accuracy vs macro-F1, per-token vs per-character loss.</li><li><strong>Compute:</strong> the paper used 100 times your budget. Scale down and say what you scaled.</li><li><strong>Seeds:</strong> the headline result is the best of many runs.</li></ul>
+<p>Each of these is a finding. Write it down.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Statistics for experiments</h4>
+<ul><li><strong>Confidence intervals by bootstrap:</strong> resample your test examples with replacement 1,000 times, recompute the metric each time, and take the 2.5th to 97.5th percentiles.</li><li><strong>Compare models on the same examples</strong> (paired comparison), not two separate pools. Two models 0.5 points apart on 1,000 test examples are usually indistinguishable.</li><li><strong>Multiple comparisons:</strong> try 20 variants and one will beat the baseline by chance. Pre-register the comparisons you care about, or correct for the number you tried (a Bonferroni correction is the simplest).</li><li><strong>Do not tune on the test set.</strong> Choose hyperparameters on validation data, then score the test set once.</li><li><strong>Benchmark contamination:</strong> if test items appeared in the training data (common for web-scale models), scores are inflated. Prefer fresh or private test sets.</li></ul>
+<h4>Reading critically: a checklist</h4>
+<ol><li>What exactly is the claim, and is the evidence for that claim or a weaker one?</li><li>What are the baselines, and are they tuned as hard as the proposed method?</li><li>How many runs, and is variance reported?</li><li>Are the data splits sound (by time, by user, by family)? Could there be leakage?</li><li>Does the compute budget match what a reader could repeat?</li><li>What would change my mind? What experiment would falsify this?</li><li>For security papers: what is the <strong>threat model</strong>, and is the defender's best response tested? See <a href="llm-side-channels.html">LLM side channels</a> for an example of reading a threat model.</li></ol>
+<h4>Writing it up</h4>
+<p>A reproduction report fits on two to four pages: the claim, your setup (versions, data, hardware, seeds), a results table with spread, an ablation table, a short list of discrepancies with your best explanation, and the code. Publish the repo and the report. A careful reproduction, especially one that finds a discrepancy, is a real contribution, and it is the way many people get noticed.</p>
+<h4>Publishing path</h4>
+<ul><li><strong>arXiv</strong> for preprints (you do not need an affiliation to read; posting often needs an endorsement, ask a researcher or use a workshop first).</li><li><strong>Workshops</strong> at ML and security conferences accept small, focused work and negative results, and are the usual first venue.</li><li><strong>Reproducibility tracks and challenges</strong> exist at several ML conferences and reward exactly this skill.</li><li><strong>Open source:</strong> fixing a bug or adding a missing evaluation in a widely used library is both useful and visible.</li><li><strong>Responsible disclosure</strong> applies to security research: tell the affected vendor, give them time to fix it, and keep the data you collected private and minimal.</li></ul>
+<h4>A concrete project</h4>
+<p>Reproduce a small published security-ML result on your own data. Example plan: pick one traffic-analysis or malware-classification paper, rebuild its features from the description, train the baseline and its method with 5 seeds each, bootstrap the confidence intervals, run two ablations, and write four pages. Use the <a href="ml-sklearn.html">scikit-learn workflow</a> for the pipeline and the <a href="ml-evaluation.html">evaluation chapter</a> for honest metrics.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>A paper claims <strong>91.0 percent</strong> accuracy for its method. You reproduced it with five seeds. The accuracies are in <code>~/repro/runs.csv</code> (columns <code>seed,val_acc_percent</code>).</p>
+<p>What is the <strong>mean</strong> accuracy across the five seeds, as a whole-number percent? Answer with the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="rag-agents.html">&lt; RAG and agents</a><a href="ai-math-deep.html">the math, deeper &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "paper-reproduction", "title": "reproducing papers", "user": "analyst", "host": "repro-box", "brief": "A paper claims <strong>91.0 percent<\/strong> accuracy for its method. You reproduced it with five seeds. The accuracies are in <code>~/repro/runs.csv<\/code> (columns <code>seed,val_acc_percent<\/code>).\n\nWhat is the <strong>mean<\/strong> accuracy across the five seeds, as a whole-number percent? Answer with the number.", "hints": ["Add the column: <code>awk -F, &#x27;NR&gt;1 {s += $2} END {print s}&#x27; ~/repro/runs.csv<\/code>. Then divide by 5.", "The sum should be 445. The highest single seed is 90.5, which is below the paper's headline number."], "answers": ["cd70bea023f752a0564abb6ed08d42c1440f2e33e29914e55e0be1595e24f45a"], "solution": "VGhlIGZpdmUgcnVucyBzdW0gdG8gNDQ1LCBzbyB0aGUgbWVhbiBpcyA8c3Ryb25nPjg5LjAgcGVyY2VudDwvc3Ryb25nPiwgYW5kIHRoZSBiZXN0IHNlZWQgKDkwLjUpIGlzIHN0aWxsIGJlbG93IHRoZSBjbGFpbWVkIDkxLjAuIFRoYXQgZG9lcyBub3QgcHJvdmUgdGhlIHBhcGVyIHdyb25nLCBidXQgaXQgaXMgYSBkaXNjcmVwYW5jeSB0byByZXBvcnQgd2l0aCB0aGUgc2V0dXAgeW91IHVzZWQuIFBvc3NpYmxlIGNhdXNlczogYSBsdWNreSBzZWVkIGluIHRoZSBwYXBlciwgcHJlcHJvY2Vzc2luZyBvciBzY2hlZHVsZSBkZXRhaWxzIGxlZnQgb3V0LCBhIGRpZmZlcmVudCBtZXRyaWMuIFN0YXRlIHRoZSBtZWFuIHdpdGggdGhlIHNwcmVhZCAoODcuNSB0byA5MC41KSBpbnN0ZWFkIG9mIHBpY2tpbmcgeW91ciBiZXN0IHJ1bi4K", "fs": {"/home/analyst/repro/runs.csv": "seed,val_acc_percent\n0,88.5\n1,90.5\n2,87.5\n3,89.5\n4,89.0\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/analyst", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -25,6 +25,8 @@ CHAPTERS = [
     ("ml-sklearn", "scikit-learn workflow", "Features, pipelines, cross-validation, clustering, anomalies, leakage. Lab: find the feature that leaks the answer"),
     ("gpt-from-scratch", "build a small GPT", "A character-level GPT in PyTorch, the sanity checks and experiments. Lab: pick the checkpoint from a training log"),
     ("rag-agents", "RAG and agents", "Chunking, embeddings, hybrid search, reranking, tool loops and evaluation. Lab: compute recall at k"),
+    ("paper-reproduction", "reproducing papers", "Reading critically, reproducing a result, seeds, ablations, bootstrap intervals, write-ups. Lab: judge a claim against five runs"),
+    ("ai-math-deep", "the math, deeper", "Matrix calculus, backprop, SVD, maximum likelihood, entropy, KL, perplexity, optimizers. Lab: compute a perplexity"),
     ("ai-chatbot", "the chatbot", "How ~/ai/chat works: search over this site, optional local model, and why it can still be wrong"),
     ("pe-basics", "prompts: basics", "What a prompt is, the five parts of a good one, and why vague ones fail. Lab: grade three versions"),
     ("pe-patterns", "prompts: patterns", "Few-shot examples, roles and structured output. Lab: find the answer that breaks the schema"),
