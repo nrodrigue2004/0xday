@@ -1,0 +1,117 @@
+tagline: AI in game development: engine scripting in Unity, Unreal and Godot, gameplay code, shaders, NPC behavior, playtest bots, local tools, and the policy and jobs picture. Lab: catch the engine API an AI wrote for the wrong version.
+:: simple
+[Coding with AI](ai-coding.html) covers the agent in general. Games add three things: **engines with their own APIs**, **real-time performance**, and **content that players see**, which is where the rules and the arguments are.
+
+### Where AI helps in the code
+- **Boilerplate:** movement controllers, inventory, save and load, UI wiring, state machines.
+- **Engine glue:** "how do I raycast from the camera in Godot?" and "what is the Unity equivalent of this Unreal node?"
+- **Debugging:** paste the error and the script, get ranked causes.
+- **Shaders:** small effects like dissolve, outline, scrolling water, if you can look at the result and judge it.
+- **Tools:** editor scripts that rename 400 assets or lay out a level grid.
+
+### Where it trips
+- **Wrong engine version.** Unity, Godot and Unreal rename things between releases, and a model's memory mixes old and new.
+- **It cannot see your project.** Scenes, prefabs, Blueprints and node trees are not text it reads well. Describe them, or paste the exported text form (Godot `.tscn` is text, Unity YAML scenes are text but huge).
+- **It cannot feel the game.** Jump height, camera lag and enemy timing are judgment. The model gives a first guess, you play it.
+
+> Rule for every item here: **run it, play it, then trust it.** A script that compiles can still feel wrong or cost 4 ms a frame.
+:: mid
+### Engine scripting, by engine
+- **Unity (C#).** Large amount of public C# means models are strong here. Common faults: `GameObject.Find` or `GetComponent` inside `Update()`, allocations every frame (garbage collection hitches), obsolete APIs. Unity 6 renamed `Rigidbody.velocity` to `linearVelocity`, a typical version trap. Unity 6.2 added Unity's own AI tools (an Assistant and Generators, succeeding Muse). Check what your editor version and licence include.
+- **Unreal (C++ and Blueprints).** Models write passable C++ but get macros (`UCLASS`, `UPROPERTY`, `UFUNCTION`) and module setup wrong more often, and Blueprints are a visual graph, not text. Ask for the C++, or have it describe the node chain step by step.
+- **Godot (GDScript).** Small community, less training data, and a big version break: Godot 3 to 4 renamed classes and changed syntax (`KinematicBody2D` became `CharacterBody2D`, `export var` became `@export var`, `onready` became `@onready`). Always tell the model "Godot 4.x" and the exact minor version.
+
+### A prompt that works for engine code
+State the **engine and version**, the **goal as game behavior**, the **node or component layout**, and the **constraint** (no per-frame allocations, runs on mobile). Ask for the smallest script, and ask it to list every engine API it used so you can check each in the docs.
+
+### Shaders
+Models write GLSL, HLSL and Godot's shading language, but mix them: Godot's language is GLSL-like, not GLSL. Watch for **color space** (linear vs sRGB), **coordinate conventions** (Unity, Unreal and Blender differ on up axis and handedness), and the render pipeline (Unity URP vs built-in vs HDRP). Test on the real target device; the effect that is free on a desktop GPU can wreck a phone.
+
+### Debugging and profiling
+Give it the profiler capture or the frame breakdown, not "it's slow." Ask for hypotheses, then measure each one. A model that rewrites your whole loop before you profile is guessing.
+
+### Local tools
+- **Ollama** serves a local coding model, which matters when a studio forbids sending source to a cloud service. Quality is lower than the cloud flagships on multi-file work.
+- **ComfyUI** is a node graph for Stable Diffusion and similar image models, the usual tool for texture and concept work (next chapter, [AI in the 3D pipeline](ai-3d-pipeline.html)).
+:: complex
+### NPC behavior: classical first
+- **Pathfinding is solved without ML.** A\* over a navigation mesh. Engines ship it: Unity's AI Navigation package, Unreal's NavMesh, Godot's `NavigationAgent`. AI helps you *configure and debug* it (agent radius, bake settings, off-mesh links), not replace it.
+- **Decision logic:** finite state machines for simple enemies, **behavior trees** for readable, designer-editable logic (Unreal has them built in, Unity and Godot use packages or add-ons such as LimboAI and Beehave for Godot), **utility AI** for "pick the best-scoring action," **GOAP** for planned goals. A model drafts the tree and the node code well. The *design* of what feels fair is yours.
+- **ML agents** (Unity ML-Agents Toolkit, which trains with PyTorch using reinforcement learning, and Unreal's Learning Agents plugin) are for cases where hand-written rules are hard: racing lines, physics-based control, bots that must discover strategies. They are slow to train, hard to tune, and hard to **debug or guarantee**. Rule of thumb: if a behavior tree can do it, use the tree.
+
+### LLM-driven NPCs
+- **What it buys:** open dialogue, reactions to what the player typed.
+- **What it costs:** latency, per-token cost (or a local model that eats VRAM and CPU), non-determinism, and a character who can be talked out of the story.
+- **The safe pattern:** the model writes the *words*; the **game owns the state**. Have it return JSON with a line plus one action from a whitelist (`give_quest`, `refuse`, `sell_item`), validate it, and ignore anything else. Never let model output change inventory or flags directly.
+- **Guardrails:** a system prompt that can be injected by the player is a prompt-injection surface, same as in [attacking AI](attacking-ai.html). Filter output, cap length, keep a canned fallback line when the call fails.
+- **Policy:** Steam's disclosure form separates **pre-generated** AI content (reviewed like any other content) from **live-generated** content created while the game runs, which also asks what guardrails stop illegal content. It is aimed at what ships to players, not at behind-the-scenes tools like coding helpers. The form was updated in January 2026, so read Valve's current text before you ship.
+
+### Playtest bots and QA
+- **Scripted bots** that walk the level, open every door and try every ability catch soft-locks and missing colliders cheaply. Engines have test frameworks (Unity Test Framework, Godot's GUT add-on, Unreal's Automation system).
+- **Fuzzing inputs** at menus and inventories finds crashes. AI is good at writing the harness and the edge-case list.
+- **RL playtesting** has been used in research and at large studios (EA's SEED group published work on it) to probe balance and find exploits. Treat it as a way to find *where to look*, not to certify fun.
+- **Logs:** have a model cluster crash reports and player telemetry into themes. Verify the clusters by reading a sample.
+
+### The jobs and industry picture, honestly
+- GDC's 2026 State of the Game Industry survey (more than 2,300 professionals) found **36%** use generative AI as part of their job, and **52%** think it is having a negative impact on the industry, up from 30% the year before and 18% the year before that. Negative views were highest in visual and technical art (64%), game design and narrative (63%) and programming (59%).
+- So: usage is real and so is the resentment. Many studios disclose, restrict or ban it, and some players punish its use.
+- The skill that holds value is **engine and pipeline fluency plus judgment**: someone who can tell why the AI's script drops frames, or why the generated mesh will not animate. See [AI and tech jobs](ai-jobs.html) for the general case.
+- Voice actors pushed back hardest: SAG-AFTRA's video-game strike over AI voice replicas ran from 2024 to 2025 and ended with consent and disclosure terms. Check your own contracts and any studio policy before using generated voices or likenesses.
+
+### Make it a portfolio
+Ship a small game and write down which parts AI did, what it got wrong, and what you fixed. A repo with a dev log that says "model suggested `GameObject.Find` in Update, profiler showed 0.8 ms, replaced with a cached reference" is stronger than a claim of "AI-assisted workflow."
+:: ref
+### engine checks
+grep -rn "FindObjectOfType\|GameObject.Find" Assets/ | find per-frame lookups in a Unity project
+grep -rn "KinematicBody\|onready\|export var" . | Godot 3 leftovers in a Godot 4 project
+godot --headless --check-only --script res://player.gd | Godot 4: parse a script without running the game
+godot --headless --import | Godot 4: import the project from the command line
+### local models
+ollama pull NAME | download an open model
+ollama run NAME | chat with it in the terminal
+nvidia-smi | how much VRAM is free before you load a model
+### version control for generated assets
+git lfs track "*.glb" "*.png" | keep large binaries out of normal history
+git log --stat -- path | see what a generated file changed
+:: lab
+style: shell
+host: devbox
+user: nate
+cwd: /home/nate/game
+:: brief
+You asked an assistant for a 2D player controller. The project is **Godot 4.3**. You saved its script as `~/game/player.gd` and pulled the class names Godot 4.3 actually has from the docs into `~/game/godot4_classes.txt`.
+
+The script will not parse. One class name in `player.gd` was renamed in Godot 4 and **no longer exists**. Submit that class name.
+:: answer
+KinematicBody2D
+:: hint
+`cat ~/game/player.gd` and look at the `extends` line and anything else that names a class.
+:: hint
+Check each class against the list: `grep -c '^CharacterBody2D$' ~/game/godot4_classes.txt`, or `grep -x 'KinematicBody2D' ~/game/godot4_classes.txt` (no output means it does not exist).
+:: solution
+`KinematicBody2D` is the Godot 3 name. Godot 4 renamed it `CharacterBody2D`, and `move_and_slide()` now takes no argument and uses the built-in `velocity` property. The script also uses `export var` and `onready`, which became `@export var` and `@onready`. Fixing only the class name leaves those errors. The real lesson is the prompt: "Godot 4.3" in the first line would have avoided most of it, and listing the APIs the model used lets you check each one against the docs.
+:: verify
+grep -o 'KinematicBody2D' ~/game/player.gd | head -1
+:: file /home/nate/game/player.gd
+extends KinematicBody2D
+
+export var speed = 220.0
+onready var sprite = $Sprite2D
+
+func _physics_process(delta):
+	var dir = Input.get_vector("left", "right", "up", "down")
+	velocity = dir * speed
+	move_and_slide()
+	if dir.x != 0:
+		sprite.flip_h = dir.x < 0
+:: file /home/nate/game/godot4_classes.txt
+Node
+Node2D
+CharacterBody2D
+RigidBody2D
+StaticBody2D
+Area2D
+Sprite2D
+AnimatedSprite2D
+CollisionShape2D
+Camera2D
