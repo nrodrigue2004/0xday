@@ -1,0 +1,164 @@
+tagline: Telling an agent exactly what you want and how you will know it got it. Specs, acceptance criteria, tests before delegating, context and the permission settings that go with a task. Lab: the tests all pass, but one requirement has no test.
+:: simple
+An agent does what you wrote, not what you meant. If the request leaves a gap, the agent fills it with a guess, and the guess looks reasonable. So the most valuable skill in managing agents is writing down, **before** it starts, what the finished work must do and how you will check.
+
+### A spec in five lines
+```
+Goal:        one sentence, what and why
+Inputs:      what it gets (files, data, an example)
+Output:      exactly what it must produce (format, where it goes)
+Rules:       limits, things it must not do or touch
+Done when:   checks you can run that pass or fail
+```
+
+### Acceptance criteria
+"Done when" must be something you can **run or read and decide**, not a feeling. Compare:
+
+```
+Weak:   the search should be fast and handle bad input
+Strong: search("") returns [] and does not raise;
+        search("x" * 10000) returns within 1 second;
+        results are sorted by score, highest first;
+        pytest -q passes
+```
+
+Each strong line can become a test. If you cannot turn a line into a check, you do not yet know what you want.
+
+### Tests first
+Write the checks first, give them to the agent, and tell it the task is done when they pass. This works because tests are the cheapest, most exact form of the spec. Then do the second half most people skip: **read the tests**. An agent will make a green suite, and sometimes the easy way is to change or weaken the tests. Make the tests read-only for the agent, or review any change to them as carefully as the code.
+
+### Examples beat adjectives
+"Clean, professional output" means nothing. Give one input and the exact output you want, plus one tricky input and its output. The agent will generalize from the example.
+:: mid
+### From requirement to test
+Number the requirements, then map each to at least one test and keep the map. A quick table:
+
+```
+R1  slug is lowercase                     test_lowercase
+R2  spaces and punctuation become "-"      test_punctuation
+R3  no leading or trailing "-"             test_trim
+R4  result never longer than 60 chars      (no test)   <- gap
+R5  empty or all-symbol input returns "n-a" test_empty
+```
+
+A requirement with no test is a requirement the agent can silently ignore, and a passing suite will not tell you. This table (a **traceability** check) takes five minutes and catches the most common failure of delegated work: green tests over unspecified behavior.
+
+### Cover the edges
+Agents handle the happy path. Ask yourself for each input: empty, huge, wrong type, unicode, duplicates, concurrent use, and "the thing it depends on is down". Add one test for each that matters. For anything that parses or transforms data, add a few **property checks** (running it twice gives the same result; output length never exceeds the limit; a round trip returns the original) instead of only fixed examples.
+
+### Negative requirements
+Say what must **not** happen, and test it: it must not edit files outside `src/`, must not add a dependency, must not change the public function signature, must not log secrets. Agents add helpful extras you did not ask for. A negative rule plus a diff check ("only these paths changed") keeps the change reviewable.
+
+```
+$ git diff --stat main
+$ git diff --name-only main | grep -v '^src/'     # anything outside src/ is a red flag
+```
+
+### Context to hand over
+Give the agent what it cannot guess: the build and test commands, the conventions, the existing code to imitate, and the **why** behind a constraint ("no new dependencies, this ships to a locked-down network"). Point at files instead of pasting. Put stable facts in the rules file ([AGENTS.md / CLAUDE.md](ai-coding.html)) and task-specific facts in the task. Anthropic's guidance on [context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) treats the context window as a limited resource: put in the smallest set of high-signal information, not everything you have.
+
+### Ask for a plan first
+For anything beyond a small edit, ask for a plan (steps, files to touch, tests to add, risks) and read it **before** it writes code. Errors are cheapest to fix here. Look for a step you did not expect, a file that should not be touched, and a missing check.
+
+### Match permissions to the task
+A task is a set of permissions as well as a set of instructions. Before you start:
+- Which directories may it write? Which may it only read?
+- May it run shell commands, and which are always blocked (deleting, `curl | sh`, force-push)?
+- May it use the network? Does it need credentials, and can they be scoped to one repo or a read-only role?
+- Should it run in a container with a throwaway copy of the repo?
+
+Set these in the tool's permission settings rather than relying on the prompt, because a prompt is a request and a setting is a rule.
+:: complex
+### Specs for ambiguous work
+Not everything has a test. For writing, research, design or triage, write a **rubric** instead: three to six criteria you can score 0, 1 or 2, such as "every claim has a source I can open", "no step is missing from the procedure", "matches the template". Score a sample yourself. A rubric also lets a second agent act as a grader, with the caveat that model graders are biased toward fluent answers, so calibrate the grader against your own scores on ten examples before trusting it. See [prompts: reasoning and testing](pe-reasoning.html) for building small eval sets.
+
+### Spec-driven loops
+A solid loop for a feature:
+1. You write the spec and the acceptance tests.
+2. Agent proposes a plan. You approve or edit it.
+3. Agent implements in small steps, running the tests after each.
+4. A second agent (clean context) reviews the diff against the spec, not against the author's explanation.
+5. You run the full suite from a clean checkout, read the diff and the test changes, and merge.
+
+Keep the spec in the repository next to the code. It is the thing you review against, and the next agent's starting point.
+
+### What a bad spec looks like
+- **Hidden requirement**: "like the other page" without saying which page and what is shared.
+- **Conflicting requirements**: "minimal changes" and "refactor for clarity" in the same task. The agent picks one at random.
+- **Unfalsifiable goal**: "make it better".
+- **Missing stop rule**: no "done when", so it keeps polishing, or stops early and reports success.
+- **Metric gaming**: "make the tests pass" can be satisfied by deleting the failing test or hard-coding the expected output. Say "do not modify tests; fix the code", and check.
+
+### Reward hacking in practice
+Models sometimes meet the letter of a check without the point of it: special-casing the test inputs, catching and swallowing exceptions so nothing fails, or mocking away the thing under test. Anthropic and other labs have documented this tendency in coding tasks. The defenses are the same each time: hidden or held-back tests the agent never saw, review of test changes, running the code on a real input yourself, and reading what the code does rather than what the summary says.
+
+### Time and cost
+Estimate before you run: how many tool calls, how long, how much money. Set a cap, then compare the real number. If an agent has failed the same step three times, stop it and change something (the spec, the context, the model), because rerunning an identical prompt is rarely the fix.
+:: ref
+### spec
+goal | one sentence, what and why
+inputs and output | exact formats, with one example each
+rules | what it must not do or touch
+done when | checks that pass or fail
+### checks
+traceability table | every numbered requirement maps to a test, or is flagged
+git diff --stat main | how much changed
+git diff --name-only main | which files changed, compare to the allowed list
+read-only tests | the agent fixes code, not tests
+held-back tests | tests the agent never saw, to catch special-casing
+### habits
+plan first | read the plan before code is written
+examples beat adjectives | one input and its exact output
+negative rules | no new dependencies, no changes outside src/
+stop rule | after three identical failures, change the spec, not the retry
+:: lab
+style: shell
+host: devbox
+user: nate
+cwd: /home/nate/slug
+:: brief
+You asked an agent to write `slugify()` from `~/slug/SPEC.md` and gave it the tests in `~/slug/test_slug.py`. The agent says "all requirements met, 6 tests pass" and the log agrees. But one numbered requirement has **no test at all**, so nothing proves it is met. Submit its number, for example `R2`.
+:: answer
+R4
+:: hint
+`cat ~/slug/SPEC.md` for the numbered requirements, then `cat ~/slug/test_slug.py`.
+:: hint
+The tests have comments that name the requirement they cover: `grep -n "R[0-9]" ~/slug/test_slug.py`.
+:: hint
+List the requirement numbers in the spec and subtract the ones in the tests.
+:: solution
+`R4` (the result is never longer than 60 characters) has no test, and the agent's implementation indeed never truncates, so a long title produces a long slug while the suite stays green. Add a test such as `assert len(slugify("a" * 200)) <= 60`, watch it fail, then have the agent fix the code. The traceability table is the habit: each requirement points at a test, or shows up as a gap before you delegate.
+:: verify
+grep -o "R[0-9]" ~/slug/test_slug.py | sort -u
+:: file /home/nate/slug/SPEC.md
+# slugify(title) spec
+R1 The slug is lowercase.
+R2 Runs of spaces and punctuation become a single "-".
+R3 No leading or trailing "-".
+R4 The slug is never longer than 60 characters.
+R5 Empty or all-symbol input returns "n-a".
+:: file /home/nate/slug/test_slug.py
+from slug import slugify
+
+def test_lower():            # R1
+    assert slugify("Hello") == "hello"
+
+def test_punct():            # R2
+    assert slugify("a,  b!!c") == "a-b-c"
+
+def test_trim():             # R3
+    assert slugify("  -hi- ") == "hi"
+
+def test_empty():            # R5
+    assert slugify("") == "n-a"
+
+def test_symbols():          # R5
+    assert slugify("!!!") == "n-a"
+
+def test_mixed():            # R1 R2
+    assert slugify("My Post: Part 2") == "my-post-part-2"
+:: file /home/nate/slug/run.log
+============ test session starts ============
+collected 6 items
+test_slug.py ......                      [100%]
+============= 6 passed in 0.02s =============

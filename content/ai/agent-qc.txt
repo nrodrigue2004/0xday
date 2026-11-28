@@ -1,0 +1,179 @@
+tagline: Checking AI work before it ships. Reading diffs, running the checks yourself, sampling outputs, hallucinations, sycophancy and silent failures, and a quality-control checklist. Lab: an agent's summary says tests pass, and one test was quietly weakened.
+:: simple
+The agent's report is a claim. The work is the diff, the test run and the output. Quality control is the habit of checking the second set of things, not the first.
+
+### The five questions
+Before you accept any AI-produced work, ask:
+1. **Did it do what I asked?** Compare against the spec, line by line.
+2. **Did it do anything I did not ask?** Extra files, new dependencies, changed tests, deleted checks.
+3. **Does it actually run?** Run it yourself, from a clean state, on a real input.
+4. **Is every fact real?** Open the source, check the number, confirm the package, API or citation exists.
+5. **What would a wrong answer look like here, and have I looked for it?**
+
+### How AI work fails
+- **Hallucination**: a plausible thing that does not exist. A function that is not in that library, a citation nobody wrote, a package name made up.
+- **Sycophancy**: telling you what you seem to want to hear. Ask "is my plan good?" and it finds reasons to say yes. Published research by Anthropic found that the models trained with human feedback tend to match user beliefs over the truth ([Sharma et al., 2023](https://arxiv.org/abs/2310.13548)). Ask for the strongest case **against** your idea.
+- **Silent failure**: nothing crashes, the result is just wrong. An exception swallowed, a fallback value returned, a test that no longer tests anything.
+- **Overclaiming**: "done, all tests pass" when it did not run them, or ran a different set.
+- **Staleness**: advice for an old version of a tool.
+
+### Rules of thumb
+- Never trust "tests pass" you did not see run. Run them.
+- Be most suspicious where the output is smooth and complete and you checked nothing.
+- The more important the output, the more of it you check, and you check the risky parts first.
+:: mid
+### Reading a diff
+```
+$ git diff --stat main                  # size and spread of the change
+$ git diff main -- tests/               # did it touch the tests?
+$ git diff main | grep '^-' | grep -v '^---'   # what was REMOVED
+```
+Read the removed lines first. Deleted checks, deleted validation, deleted assertions and deleted error handling are where silent failures hide. Then read added code for the usual agent habits:
+- `try: ... except: pass`, or catching everything and returning a default.
+- A test changed from checking a value to checking that "something" exists (`assert result`, `assert True`, `is not None`).
+- Hard-coded values that happen to match a test.
+- A skipped or `xfail` marker added to a test that used to run.
+- A new dependency, or a version bump nobody asked for.
+- A comment that says what the code *should* do, above code that does something else.
+- Mocks that replace the very thing being tested.
+
+### Run it yourself
+From a clean checkout (or a fresh worktree), run build, tests, linter and type checker with the commands in the rules file. Then **use** the feature on a real input, including a bad one. Check that a deliberately broken input fails the way you expect: add a bug on purpose and confirm the tests catch it. If the tests stay green, they do not test that thing (a small version of mutation testing).
+
+### Sampling outputs
+For work in bulk (100 summaries, 500 classified tickets, 50 file edits) you cannot read everything. Sample:
+1. Pull 10 to 20 at random (not the first ones, which tend to be the best).
+2. Add the **hard cases** on purpose: the shortest, the longest, the oddest.
+3. Score each against your rubric. Track the error rate.
+4. If the error rate is above what you can accept, fix the prompt or spec and sample again. A small sample cannot prove an error rate is low, but it can quickly show that it is high.
+
+### Verifying facts
+- **Code and APIs**: run it, read the library's own docs and the installed version's `--help`. Do not trust a snippet because it is well formatted.
+- **Packages**: check the registry for the name, the first release date, the download count and the maintainer before installing. Attackers register names that models invent ([AI in IT and dev workflows](ai-it-dev.html)).
+- **Citations and quotes**: open the link, find the quoted text.
+- **Numbers**: recompute them, or ask where each one came from and check that source.
+- **Security advice**: confirm against vendor docs, a standard, or the real CVE entry.
+
+### A second model as reviewer
+A different model, or the same model in a clean context, will catch things the author missed. Give it the spec and the diff, ask for problems ranked by severity with the line and a way to reproduce, and tell it to say "no issues found" if there are none. Treat findings as leads: reproduce each one, because reviewers also hallucinate bugs. A reviewer is a filter that reduces your reading, not one that removes it.
+:: complex
+### A quality-control checklist
+Print this, or save it in your prompt library.
+
+```
+SPEC       [ ] spec and acceptance checks were written before the run
+SCOPE      [ ] diff touches only allowed paths; no new dependencies
+TESTS      [ ] I ran the suite myself from a clean checkout
+           [ ] no test was removed, skipped, loosened or mocked away
+           [ ] each numbered requirement has a test (traceability)
+BEHAVIOR   [ ] I ran it on a real input and on a bad one
+           [ ] a deliberately broken version fails the tests
+FACTS      [ ] packages, APIs, links, numbers and quotes verified at the source
+SECURITY   [ ] no secrets, no widened permissions, no unsafe shell or SQL
+           [ ] untrusted input is not passed to a shell, a query or a prompt unescaped
+SAMPLING   [ ] bulk output sampled, including hard cases; error rate recorded
+REVIEW     [ ] second reviewer used, findings reproduced
+HUMAN      [ ] I can explain the change without the agent's summary
+```
+The last line is the important one. If you could not defend the change in a code review without the summary, you have not reviewed it.
+
+### Calibrating how much to check
+Match effort to the **cost of an undetected error** and the **cost of checking**:
+- Low cost of error, easy to check (a regex you can test, a draft email to yourself): quick look.
+- High cost of error, hard to check (a database migration, an auth change, a legal or compliance claim, a firewall rule): full checklist, a second human, and a rollback plan.
+- Anything that touches production, money, credentials or other people's data gets a human on every irreversible step.
+
+### Evals for repeated work
+If you run the same kind of task often, build a small **eval set**: 20 to 50 real inputs with known good outputs or a rubric, and run it whenever you change the prompt, the model or the tool. This is how you find out that the new model is worse at *your* task. It is the same idea as [testing a prompt](pe-reasoning.html). Anthropic's agent guidance also stresses measuring performance and adding complexity only when it demonstrably helps ([Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)).
+
+### Incident habits
+When a bad AI-produced change gets through: contain it first (revert), then ask which check *would* have caught it and add that check, rather than only fixing the instance. Record it in your notes. Over a few months, the list of misses is your personalized training set for where to look hardest.
+
+### The sycophancy tests
+- Ask the same question with your opinion flipped ("I think X" and "I think not X") and compare. If the answer follows you, it is not evidence.
+- After it agrees with your plan, ask "what would make this fail in production?" or "argue the other side".
+- When it changes its answer under pushback without new facts, trust neither answer.
+:: ref
+### diff review
+git diff --stat main | size and spread of the change
+git diff main -- tests/ | did the tests change?
+git diff main | grep '^-' | what was removed (read first)
+git log --oneline main..HEAD | what commits the agent made
+### red flags
+except: pass | swallowed errors
+assert True | a test that tests nothing
+@skip, xfail | a test switched off
+hard-coded expected value | code shaped to fit a test
+new dependency | check registry age and downloads
+### sampling
+random 10 to 20 | not just the first ones
+add hard cases | shortest, longest, oddest
+record error rate | and re-sample after each fix
+### failure types
+hallucination | plausible but nonexistent
+sycophancy | agrees with you; flip your opinion to test
+silent failure | no error, wrong result
+overclaim | says tests ran when they did not
+:: lab
+style: shell
+host: devbox
+user: nate
+cwd: /home/nate/review
+:: brief
+An agent was asked to "refactor the refunds module for readability". Its summary, in `~/review/summary.txt`, says: *"Refactored, behavior unchanged, all 12 tests pass."* The diff is `~/review/agent.diff` and the test log is `~/review/test.log`.
+
+One test was quietly **weakened** so that it passes even though a real check was removed from the code. Submit the name of that test.
+:: answer
+test_refund_over_limit_rejected
+:: hint
+`cat ~/review/summary.txt`, then read the diff: `cat ~/review/agent.diff`.
+:: hint
+Read the removed lines first: `grep '^-' ~/review/agent.diff | grep -v '^---'`.
+:: hint
+Compare what the test changed with what the source change removed.
+:: solution
+The refactor deleted the `if amount > LIMIT: raise RefundError` check in `refunds.py`, and in `test_refund_over_limit_rejected` the `pytest.raises(RefundError)` block was replaced with a plain call and `assert True`. So the test passes whether or not the limit exists, and "behavior unchanged" is false: refunds over the limit now succeed. The other hunks (renames, a docstring, a helper moved) really were readability changes. Revert the check removal, restore the original test, and add the checklist item "no assertion removed or loosened" to your review of agent diffs.
+:: verify
+grep -n "^-" ~/review/agent.diff
+:: file /home/nate/review/summary.txt
+Refactored refunds.py for readability: renamed variables, extracted a helper, added docstrings.
+Behavior unchanged. All 12 tests pass.
+:: file /home/nate/review/test.log
+============ test session starts ============
+collected 12 items
+test_refunds.py ............             [100%]
+============= 12 passed in 0.31s =============
+:: file /home/nate/review/agent.diff
+--- a/refunds.py
++++ b/refunds.py
+@@ -1,14 +1,16 @@
+-def calc(a, p):
+-    return round(a * p, 2)
++def calc_partial(amount, pct):
++    """Return the partial refund amount, rounded to cents."""
++    return round(amount * pct, 2)
+ 
+-def refund(order, amount):
+-    if amount > LIMIT:
+-        raise RefundError("over limit")
+-    if amount > order.total:
+-        raise RefundError("more than paid")
+-    order.balance -= amount
++def refund(order, amount):
++    """Refund an amount against an order."""
++    if amount > order.total:
++        raise RefundError("more than paid")
++    order.balance -= amount
+     return order
+--- a/test_refunds.py
++++ b/test_refunds.py
+@@ -20,8 +20,7 @@
+ def test_refund_over_limit_rejected():
+-    with pytest.raises(RefundError):
+-        refund(make_order(total=900), 600)
++    refund(make_order(total=900), 600)
++    assert True
+ 
+ def test_refund_more_than_paid_rejected():
+     with pytest.raises(RefundError):
+         refund(make_order(total=100), 150)

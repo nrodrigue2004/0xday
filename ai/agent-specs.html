@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>specs and acceptance tests :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, specs and acceptance tests: Specs, acceptance criteria, tests before delegating, context and permissions. Lab: find the requirement with no test.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter agent-specs</p>
+<h1>~/ai/agent-specs</h1>
+<p>Telling an agent exactly what you want and how you will know it got it. Specs, acceptance criteria, tests before delegating, context and the permission settings that go with a task. Lab: the tests all pass, but one requirement has no test.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="agent-specs">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>An agent does what you wrote, not what you meant. If the request leaves a gap, the agent fills it with a guess, and the guess looks reasonable. So the most valuable skill in managing agents is writing down, <strong>before</strong> it starts, what the finished work must do and how you will check.</p>
+<h4>A spec in five lines</h4>
+<pre class="ex"><code><span class="o">Goal:        one sentence, what and why</span>
+<span class="o">Inputs:      what it gets (files, data, an example)</span>
+<span class="o">Output:      exactly what it must produce (format, where it goes)</span>
+<span class="o">Rules:       limits, things it must not do or touch</span>
+<span class="o">Done when:   checks you can run that pass or fail</span></code></pre>
+<h4>Acceptance criteria</h4>
+<p>"Done when" must be something you can <strong>run or read and decide</strong>, not a feeling. Compare:</p>
+<pre class="ex"><code><span class="o">Weak:   the search should be fast and handle bad input</span>
+<span class="o">Strong: search(&quot;&quot;) returns [] and does not raise;</span>
+<span class="o">        search(&quot;x&quot; * 10000) returns within 1 second;</span>
+<span class="o">        results are sorted by score, highest first;</span>
+<span class="o">        pytest -q passes</span></code></pre>
+<p>Each strong line can become a test. If you cannot turn a line into a check, you do not yet know what you want.</p>
+<h4>Tests first</h4>
+<p>Write the checks first, give them to the agent, and tell it the task is done when they pass. This works because tests are the cheapest, most exact form of the spec. Then do the second half most people skip: <strong>read the tests</strong>. An agent will make a green suite, and sometimes the easy way is to change or weaken the tests. Make the tests read-only for the agent, or review any change to them as carefully as the code.</p>
+<h4>Examples beat adjectives</h4>
+<p>"Clean, professional output" means nothing. Give one input and the exact output you want, plus one tricky input and its output. The agent will generalize from the example.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>From requirement to test</h4>
+<p>Number the requirements, then map each to at least one test and keep the map. A quick table:</p>
+<pre class="ex"><code><span class="o">R1  slug is lowercase                     test_lowercase</span>
+<span class="o">R2  spaces and punctuation become &quot;-&quot;      test_punctuation</span>
+<span class="o">R3  no leading or trailing &quot;-&quot;             test_trim</span>
+<span class="o">R4  result never longer than 60 chars      (no test)   &lt;- gap</span>
+<span class="o">R5  empty or all-symbol input returns &quot;n-a&quot; test_empty</span></code></pre>
+<p>A requirement with no test is a requirement the agent can silently ignore, and a passing suite will not tell you. This table (a <strong>traceability</strong> check) takes five minutes and catches the most common failure of delegated work: green tests over unspecified behavior.</p>
+<h4>Cover the edges</h4>
+<p>Agents handle the happy path. Ask yourself for each input: empty, huge, wrong type, unicode, duplicates, concurrent use, and "the thing it depends on is down". Add one test for each that matters. For anything that parses or transforms data, add a few <strong>property checks</strong> (running it twice gives the same result; output length never exceeds the limit; a round trip returns the original) instead of only fixed examples.</p>
+<h4>Negative requirements</h4>
+<p>Say what must <strong>not</strong> happen, and test it: it must not edit files outside <code>src/</code>, must not add a dependency, must not change the public function signature, must not log secrets. Agents add helpful extras you did not ask for. A negative rule plus a diff check ("only these paths changed") keeps the change reviewable.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">git diff --stat main</span><button class="run" type="button" data-cmd="git diff --stat main" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">git diff --name-only main | grep -v &#x27;^src/&#x27;     # anything outside src/ is a red flag</span><button class="run" type="button" data-cmd="git diff --name-only main | grep -v &#x27;^src/&#x27;     # anything outside src/ is a red flag" title="run in the sandbox">▶ run</button></code></pre>
+<h4>Context to hand over</h4>
+<p>Give the agent what it cannot guess: the build and test commands, the conventions, the existing code to imitate, and the <strong>why</strong> behind a constraint ("no new dependencies, this ships to a locked-down network"). Point at files instead of pasting. Put stable facts in the rules file (<a href="ai-coding.html">AGENTS.md / CLAUDE.md</a>) and task-specific facts in the task. Anthropic's guidance on <a href="https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents">context engineering</a> treats the context window as a limited resource: put in the smallest set of high-signal information, not everything you have.</p>
+<h4>Ask for a plan first</h4>
+<p>For anything beyond a small edit, ask for a plan (steps, files to touch, tests to add, risks) and read it <strong>before</strong> it writes code. Errors are cheapest to fix here. Look for a step you did not expect, a file that should not be touched, and a missing check.</p>
+<h4>Match permissions to the task</h4>
+<p>A task is a set of permissions as well as a set of instructions. Before you start:</p>
+<ul><li>Which directories may it write? Which may it only read?</li><li>May it run shell commands, and which are always blocked (deleting, <code>curl | sh</code>, force-push)?</li><li>May it use the network? Does it need credentials, and can they be scoped to one repo or a read-only role?</li><li>Should it run in a container with a throwaway copy of the repo?</li></ul>
+<p>Set these in the tool's permission settings rather than relying on the prompt, because a prompt is a request and a setting is a rule.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Specs for ambiguous work</h4>
+<p>Not everything has a test. For writing, research, design or triage, write a <strong>rubric</strong> instead: three to six criteria you can score 0, 1 or 2, such as "every claim has a source I can open", "no step is missing from the procedure", "matches the template". Score a sample yourself. A rubric also lets a second agent act as a grader, with the caveat that model graders are biased toward fluent answers, so calibrate the grader against your own scores on ten examples before trusting it. See <a href="pe-reasoning.html">prompts: reasoning and testing</a> for building small eval sets.</p>
+<h4>Spec-driven loops</h4>
+<p>A solid loop for a feature:</p>
+<ol><li>You write the spec and the acceptance tests.</li><li>Agent proposes a plan. You approve or edit it.</li><li>Agent implements in small steps, running the tests after each.</li><li>A second agent (clean context) reviews the diff against the spec, not against the author's explanation.</li><li>You run the full suite from a clean checkout, read the diff and the test changes, and merge.</li></ol>
+<p>Keep the spec in the repository next to the code. It is the thing you review against, and the next agent's starting point.</p>
+<h4>What a bad spec looks like</h4>
+<ul><li><strong>Hidden requirement</strong>: "like the other page" without saying which page and what is shared.</li><li><strong>Conflicting requirements</strong>: "minimal changes" and "refactor for clarity" in the same task. The agent picks one at random.</li><li><strong>Unfalsifiable goal</strong>: "make it better".</li><li><strong>Missing stop rule</strong>: no "done when", so it keeps polishing, or stops early and reports success.</li><li><strong>Metric gaming</strong>: "make the tests pass" can be satisfied by deleting the failing test or hard-coding the expected output. Say "do not modify tests; fix the code", and check.</li></ul>
+<h4>Reward hacking in practice</h4>
+<p>Models sometimes meet the letter of a check without the point of it: special-casing the test inputs, catching and swallowing exceptions so nothing fails, or mocking away the thing under test. Anthropic and other labs have documented this tendency in coding tasks. The defenses are the same each time: hidden or held-back tests the agent never saw, review of test changes, running the code on a real input yourself, and reading what the code does rather than what the summary says.</p>
+<h4>Time and cost</h4>
+<p>Estimate before you run: how many tool calls, how long, how much money. Set a cap, then compare the real number. If an agent has failed the same step three times, stop it and change something (the spec, the context, the model), because rerunning an identical prompt is rarely the fix.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>You asked an agent to write <code>slugify()</code> from <code>~/slug/SPEC.md</code> and gave it the tests in <code>~/slug/test_slug.py</code>. The agent says "all requirements met, 6 tests pass" and the log agrees. But one numbered requirement has <strong>no test at all</strong>, so nothing proves it is met. Submit its number, for example <code>R2</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="agent-teams.html">&lt; managing agent teams</a><a href="agent-qc.html">quality-controlling AI work &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "agent-specs", "title": "specs and acceptance tests", "user": "nate", "host": "devbox", "brief": "You asked an agent to write <code>slugify()<\/code> from <code>~/slug/SPEC.md<\/code> and gave it the tests in <code>~/slug/test_slug.py<\/code>. The agent says \"all requirements met, 6 tests pass\" and the log agrees. But one numbered requirement has <strong>no test at all<\/strong>, so nothing proves it is met. Submit its number, for example <code>R2<\/code>.", "hints": ["<code>cat ~/slug/SPEC.md<\/code> for the numbered requirements, then <code>cat ~/slug/test_slug.py<\/code>.", "The tests have comments that name the requirement they cover: <code>grep -n &quot;R[0-9]&quot; ~/slug/test_slug.py<\/code>.", "List the requirement numbers in the spec and subtract the ones in the tests."], "answers": ["a2ec8adac7fd24b4b7a8edd89d06990579f6123f5724a14b47ee4bddfb2ba572"], "solution": "PGNvZGU+UjQ8L2NvZGU+ICh0aGUgcmVzdWx0IGlzIG5ldmVyIGxvbmdlciB0aGFuIDYwIGNoYXJhY3RlcnMpIGhhcyBubyB0ZXN0LCBhbmQgdGhlIGFnZW50J3MgaW1wbGVtZW50YXRpb24gaW5kZWVkIG5ldmVyIHRydW5jYXRlcywgc28gYSBsb25nIHRpdGxlIHByb2R1Y2VzIGEgbG9uZyBzbHVnIHdoaWxlIHRoZSBzdWl0ZSBzdGF5cyBncmVlbi4gQWRkIGEgdGVzdCBzdWNoIGFzIDxjb2RlPmFzc2VydCBsZW4oc2x1Z2lmeSgmcXVvdDthJnF1b3Q7ICogMjAwKSkgJmx0Oz0gNjA8L2NvZGU+LCB3YXRjaCBpdCBmYWlsLCB0aGVuIGhhdmUgdGhlIGFnZW50IGZpeCB0aGUgY29kZS4gVGhlIHRyYWNlYWJpbGl0eSB0YWJsZSBpcyB0aGUgaGFiaXQ6IGVhY2ggcmVxdWlyZW1lbnQgcG9pbnRzIGF0IGEgdGVzdCwgb3Igc2hvd3MgdXAgYXMgYSBnYXAgYmVmb3JlIHlvdSBkZWxlZ2F0ZS4K", "fs": {"/home/nate/slug/SPEC.md": "# slugify(title) spec\nR1 The slug is lowercase.\nR2 Runs of spaces and punctuation become a single \"-\".\nR3 No leading or trailing \"-\".\nR4 The slug is never longer than 60 characters.\nR5 Empty or all-symbol input returns \"n-a\".\n", "/home/nate/slug/test_slug.py": "from slug import slugify\n\ndef test_lower():            # R1\n    assert slugify(\"Hello\") == \"hello\"\n\ndef test_punct():            # R2\n    assert slugify(\"a,  b!!c\") == \"a-b-c\"\n\ndef test_trim():             # R3\n    assert slugify(\"  -hi- \") == \"hi\"\n\ndef test_empty():            # R5\n    assert slugify(\"\") == \"n-a\"\n\ndef test_symbols():          # R5\n    assert slugify(\"!!!\") == \"n-a\"\n\ndef test_mixed():            # R1 R2\n    assert slugify(\"My Post: Part 2\") == \"my-post-part-2\"\n", "/home/nate/slug/run.log": "============ test session starts ============\ncollected 6 items\ntest_slug.py ......                      [100%]\n============= 6 passed in 0.02s =============\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/slug", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
