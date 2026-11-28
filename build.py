@@ -268,6 +268,8 @@ import build_ai
 AI = build_ai.build(page)
 import build_ml, build_dist
 build_ml.build(page, esc)
+import build_llmlab
+build_llmlab.build(page, esc)
 DIST = build_dist.build(page, esc)
 import build_chat
 build_chat.build(page)

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>man llm-internals :: 0xDay</title>
+<meta name="description" content="llm-internals cheatsheet: How LLMs and image models work: tokens, attention, sampling, training, diffusion">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">man llm-internals</p>
+<div class="manhead"><span>LLM-INTERNALS(7)</span><span>0xDay Field Manual</span><span>LLM-INTERNALS(7)</span></div>
+<h1>llm-internals <span class="muted">- How LLMs and image models work: tokens, attention, sampling, training, diffusion</span></h1>
+<p class="man-toc"><span class="muted">SECTIONS</span> <a href="#g-pipeline">pipeline</a> <a href="#g-sampling">sampling</a> <a href="#g-training">training</a> <a href="#g-images-and-multimodal">images and multimodal</a> <a href="#g-agents">agents</a></p><h2 id="g-pipeline">pipeline</h2><dl class="man"><dt><code>text -&gt; tokens</code></dt><dd>BPE cuts text into pieces with ID numbers; cost and limits count tokens</dd><dt><code>token -&gt; embedding</code></dt><dd>ID looked up in a (vocab x d) matrix; similar meaning, nearby vectors</dd><dt><code>attention</code></dt><dd>softmax(Q K^T / sqrt(d_k) + mask) V; each token pulls info from earlier tokens</dd><dt><code>transformer block</code></dt><dd>attention + MLP, each with residual connection and layer norm</dd><dt><code>logits -&gt; softmax</code></dt><dd>one score per vocabulary token, turned into probabilities</dd><dt><code>sample, append, repeat</code></dt><dd>one token per step; KV cache reuses earlier keys and values</dd></dl><h2 id="g-sampling">sampling</h2><dl class="man"><dt><code>temperature T</code></dt><dd>divide logits by T; low is steady, high is varied</dd><dt><code>top-k</code></dt><dd>keep the k most likely tokens</dd><dt><code>top-p (nucleus)</code></dt><dd>keep the smallest set with cumulative probability &gt;= p</dd><dt><code>greedy</code></dt><dd>always take the top token; repeatable but dull</dd><dt><code>context window</code></dt><dd>max tokens of prompt plus reply the model can see</dd></dl><h2 id="g-training">training</h2><dl class="man"><dt><code>pretraining</code></dt><dd>predict the next token over huge text; loss = cross-entropy</dd><dt><code>perplexity</code></dt><dd>exp(loss); how many equally likely choices it is torn between</dd><dt><code>instruction tuning</code></dt><dd>train on (request, good answer) pairs</dd><dt><code>RLHF / DPO</code></dt><dd>preference pairs train a reward or optimize directly</dd><dt><code>inference</code></dt><dd>weights frozen; chat is just text in context</dd></dl><h2 id="g-images-and-multimodal">images and multimodal</h2><dl class="man"><dt><code>x_t = sqrt(ab)*x0 + sqrt(1-ab)*noise</code></dt><dd>diffusion forward process in one step</dd><dt><code>loss = ||noise - model(x_t, t, prompt)||^2</code></dt><dd>what the denoiser is trained on</dd><dt><code>classifier-free guidance</code></dt><dd>uncond + w * (cond - uncond); w about 5 to 8</dd><dt><code>latent diffusion</code></dt><dd>diffuse in a compressed autoencoder space</dd><dt><code>ViT patches -&gt; tokens</code></dt><dd>images enter an LLM as embedded patch tokens</dd></dl><h2 id="g-agents">agents</h2><dl class="man"><dt><code>plan, act, observe, repeat</code></dt><dd>the loop that turns text prediction into a built app</dd><dt><code>tool call = text the harness executes</code></dt><dd>the model never runs anything itself</dd><dt><code>run the tests</code></dt><dd>the observation is what fixes a wrong first draft</dd></dl>
+<p><a href="../man.html">cd ..</a></p>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

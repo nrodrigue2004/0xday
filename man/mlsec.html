@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>man mlsec :: 0xDay</title>
+<meta name="description" content="mlsec cheatsheet: ML security: adversarial examples, poisoning, extraction, LLM red-teaming tools. Own systems only">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">man mlsec</p>
+<div class="manhead"><span>MLSEC(7)</span><span>0xDay Field Manual</span><span>MLSEC(7)</span></div>
+<h1>mlsec <span class="muted">- ML security: adversarial examples, poisoning, extraction, LLM red-teaming tools. Own systems only</span></h1>
+<p class="man-toc"><span class="muted">SECTIONS</span> <a href="#g-install">install</a> <a href="#g-run">run</a> <a href="#g-formulas">formulas</a> <a href="#g-frameworks">frameworks</a> <a href="#g-rules">rules</a></p><h2 id="g-install">install</h2><dl class="man"><dt><code>pip install adversarial-robustness-toolbox</code></dt><dd>ART: evasion, poisoning, extraction, inference</dd><dt><code>pip install foolbox</code></dt><dd>adversarial attacks for PyTorch, TensorFlow, JAX</dd><dt><code>pip install textattack</code></dt><dd>NLP adversarial attacks, recipes like textfooler</dd><dt><code>python -m pip install -U garak</code></dt><dd>NVIDIA LLM vulnerability scanner</dd><dt><code>pip install pyrit</code></dt><dd>Microsoft PyRIT, scripted red-team campaigns</dd><dt><code>npx promptfoo@latest redteam setup</code></dt><dd>Promptfoo red-team config wizard</dd></dl><h2 id="g-run">run</h2><dl class="man"><dt><code>python3 -m garak --target_type huggingface --target_name gpt2 --spec probes.dan.Dan_11_0</code></dt><dd>Garak: one probe against a local HF model</dd><dt><code>python3 -m garak --help</code></dt><dd>list targets, probes and options</dd><dt><code>npx promptfoo@latest redteam run</code></dt><dd>run the generated attacks</dd><dt><code>npx promptfoo@latest redteam report</code></dt><dd>open the findings report</dd><dt><code>textattack attack --recipe textfooler --model bert-base-uncased-sst2 --num-examples 20</code></dt><dd>attack a text classifier</dd></dl><h2 id="g-formulas">formulas</h2><dl class="man"><dt><code>FGSM: x&#x27; = x + eps * sign(grad_x loss)</code></dt><dd>one-step L-inf attack</dd><dt><code>linear flip point: eps = score(x) / sum(|w|)</code></dt><dd>exact L-inf distance to the boundary</dd><dt><code>PGD: repeat FGSM steps, project to the eps ball</code></dt><dd>standard strong attack</dd></dl><h2 id="g-frameworks">frameworks</h2><dl class="man"><dt><code>MITRE ATLAS</code></dt><dd>tactics and techniques against AI systems</dd><dt><code>OWASP Top 10 for LLM Applications</code></dt><dd>cite the year, 2025 and 2026 differ</dd><dt><code>OWASP Top 10 for Agentic Applications</code></dt><dd>agent-specific risks</dd><dt><code>NIST AI 100-2e2025</code></dt><dd>adversarial ML taxonomy</dd></dl><h2 id="g-rules">rules</h2><dl class="man"><dt><code>own models and accounts only</code></dt><dd>or written permission and scope</dd><dt><code>report rates, not screenshots</code></dt><dd>run attacks many times, state the threat model</dd><dt><code>fix, then re-run</code></dt><dd>keep the attack as a regression test</dd></dl>
+<p><a href="../man.html">cd ..</a></p>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

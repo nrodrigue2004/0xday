@@ -1,0 +1,201 @@
+tagline: How a neural network learns, from one artificial neuron up to backpropagation. Plain English first, then the math, then a working NumPy network you can run.
+:: simple
+### The one-sentence version
+A neural network is a big pile of small adjustable formulas wired together. You show it examples, it checks how wrong it was, and it nudges every adjustable number a tiny bit in the direction that makes it less wrong. Repeat a few million times. That is all of it.
+
+Nothing in there understands anything. It is arithmetic, and the arithmetic gets tuned. The surprising part is how much a tuned pile of arithmetic can do.
+
+### A neuron is a vote counter
+One **neuron** does three things:
+1. It takes some numbers in (say, the features of a login: failed attempts, hour, new country).
+2. It multiplies each by a **weight** (how much that input matters), adds them up, and adds a **bias** (a built-in lean, like a starting opinion).
+3. It squashes the total through an **activation function** so the output is a clean number, like 0 to 1.
+
+Think of a bouncer with a checklist. Each item on the list has a weight: "fake ID" counts +5, "on the guest list" counts -4, "wearing a hoodie" counts +1. The bouncer adds it up and lets you in if the total stays under a threshold. The weights and the threshold are the neuron. Training is the process of finding good weights.
+
+> The "squash" step matters. Without it, stacking neurons is pointless, because a stack of plain weighted sums collapses into one big weighted sum. The squash is what lets a network bend.
+
+### A layer is many neurons side by side
+A **layer** is a group of neurons that all look at the same inputs, each with its own weights, so each one can learn to notice a different thing. A **network** feeds one layer's outputs into the next layer as inputs. "Deep" learning just means many layers.
+
+An analogy: the first layer notices simple clues ("lots of failed logins", "3 a.m."), the second layer combines clues into patterns ("failed logins at 3 a.m. from a new country"), and the last layer turns patterns into an answer ("probably an attack"). Nobody tells the network which clues to look for. It finds useful ones because they reduce its mistakes.
+
+### How it learns: guess, measure, nudge
+1. **Guess.** Push an example through the network (the **forward pass**) and get a prediction.
+2. **Measure.** The **loss** is one number saying how wrong the guess was. Zero is perfect. Bigger is worse.
+3. **Nudge.** Work out, for every weight, whether turning it up or down would lower the loss, and by how much. Move each weight a small step in the helpful direction.
+
+Picture standing on a foggy hillside, trying to reach the valley floor. You cannot see far, but you can feel which way the ground slopes under your feet. So you take a small step downhill, feel again, step again. The hillside is the loss, your position is the set of weights, and the downhill step is **gradient descent**. The size of each step is the **learning rate**: too big and you overshoot the valley, too small and you are there all week.
+
+### Backpropagation is just bookkeeping
+A network can have billions of weights. To nudge each one correctly you need to know how much each contributed to the mistake. **Backpropagation** is an efficient way to work that out. It starts at the output, where the blame is obvious, and passes blame backward layer by layer, splitting it up in proportion to how much each weight mattered. Think of a team project that failed: the grade lands on the whole team, and then someone works backward to see who did what.
+
+You never do this by hand. Libraries do it for you. But knowing it is bookkeeping, not magic, is the useful part.
+
+### What to remember
+- Training adjusts numbers (weights) to shrink a loss. It is not "teaching" in the human sense.
+- More layers and neurons means more capacity: it can fit more complicated patterns, and also memorize more easily (see [overfitting](ml-intro.html)).
+- Everything in ChatGPT-style models is this same loop, just enormous. Next stop: [inside an LLM](llm-inside.html).
+:: mid
+### The neuron as a formula
+For input vector `x`, weights `w`, bias `b`: `z = w . x + b`, then `a = f(z)`. If you read the [math refresher](ml-math.html) the dot product will look familiar. Common choices for `f`:
+
+| activation | formula | where it is used |
+|---|---|---|
+| sigmoid | `1 / (1 + e^-z)`, output 0 to 1 | final layer for yes/no |
+| tanh | squashes to -1 to 1 | older hidden layers |
+| ReLU | `max(0, z)` | the default hidden activation |
+| softmax | exponentiate all, divide by the sum | final layer for "pick one of N" |
+
+A layer is the same thing for many neurons at once, as a matrix multiply: `A = f(X @ W + b)` where `X` is a batch of examples (rows) and `W` has one column per neuron. GPUs exist because this is the operation they are best at.
+
+### Loss functions
+- **Mean squared error**: average of `(prediction - truth)^2`. For predicting numbers.
+- **Cross-entropy** (log loss): `-log(probability the model gave to the right answer)`. Give the right answer probability 0.9 and the loss is 0.105. Give it 0.01 and the loss is 4.6. It punishes confident wrong answers hard, and it is the loss used for classification and for language models.
+
+### Worked example: one gradient descent step
+A single neuron with no squash: prediction `p = w * x`. One example: `x = 2`, true answer `y = 10`. Start with `w = 1`. Loss `L = (p - y)^2`.
+- Forward: `p = 1 * 2 = 2`, `L = (2 - 10)^2 = 64`.
+- Slope of the loss with respect to `w` (chain rule): `dL/dw = 2 * (p - y) * x = 2 * (-8) * 2 = -32`. Negative means "raising `w` lowers the loss."
+- Step with learning rate 0.05: `w = 1 - 0.05 * (-32) = 2.6`.
+- Forward again: `p = 5.2`, `L = 23.04`. Loss fell from 64 to 23. Repeat and `w` heads to 5, where `p = 10`.
+
+Try it with learning rate 0.3: `w = 1 + 9.6 = 10.6`, `p = 21.2`, loss 125. It overshot and got worse. That is a learning rate that is too big.
+
+### Backprop is the chain rule
+With two stages, `h = f(w1 * x)` then `p = g(w2 * h)`, the slope for `w1` is the product of local slopes along the path: `dL/dw1 = dL/dp * dp/dh * dh/dw1`. Backprop computes each local slope once while walking backward from the loss and reuses it, so the cost is about the same as one forward pass instead of one pass per weight.
+
+### Training in practice
+- **Epoch**: one full pass over the training data. **Batch**: the slice used for one step. Using small random batches (**stochastic** gradient descent) is noisier but much cheaper per step, and the noise even helps.
+- **Optimizers**: plain gradient descent, or **Adam**, which keeps a running average of past slopes and adapts the step per weight. Adam is the common default.
+- **Initialization** matters: all-zero weights make every neuron identical, so random small values are used to break the symmetry.
+- **Overfitting** shows up as training loss falling while loss on held-out data rises. Defenses: more data, a smaller network, **dropout** (randomly switch off neurons while training), and **early stopping**.
+- **Vanishing gradients**: in deep stacks of squashing functions the slope shrinks toward zero as it travels backward, so early layers stop learning. ReLU, careful initialization and residual connections (see [inside an LLM](llm-inside.html)) are the fixes.
+
+Play with all of this live in the [ML playground](ml-lab.html), then come back for the code.
+:: complex
+### The network, in matrices
+For a two-layer network on a batch `X` of shape `(n, d)`: `H = tanh(X W1 + b1)`, `P = sigmoid(H W2 + b2)`. With cross-entropy loss `L = -(1/n) sum[ y log P + (1 - y) log(1 - P) ]`. A useful fact: for a sigmoid output with cross-entropy, the gradient of the loss with respect to the output pre-activation `Z2` collapses to `(P - y) / n`. That is why the pairing is standard.
+
+### Deriving backprop for it
+Define `Z2 = H W2 + b2` and `Z1 = X W1 + b1`.
+- `dZ2 = (P - y) / n`
+- `dW2 = H^T dZ2`, `db2 = column sums of dZ2`
+- `dH = dZ2 W2^T`
+- `dZ1 = dH * (1 - H^2)` (elementwise; tanh' = 1 - tanh^2)
+- `dW1 = X^T dZ1`, `db1 = column sums of dZ1`
+
+Each line is the multivariable chain rule written as a matrix product. The shapes are the check: `dW` always has the same shape as `W`. If your shapes do not line up, your derivation is wrong.
+
+### A working network, from scratch
+This is the file the lab below uses. It learns XOR, the function a single straight-line classifier provably cannot learn, which is why hidden layers matter.
+
+```code
+import numpy as np
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+y = np.array([[0], [1], [1], [0]], dtype=float)
+
+rng = np.random.default_rng(1)
+W1 = rng.normal(0, 1, (2, 4)); b1 = np.zeros((1, 4))
+W2 = rng.normal(0, 1, (4, 1)); b2 = np.zeros((1, 1))
+lr = 0.1
+
+def sigmoid(z): return 1 / (1 + np.exp(-z))
+
+for epoch in range(1, 1501):
+    h = np.tanh(X @ W1 + b1)
+    p = sigmoid(h @ W2 + b2)
+    loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+    dz2 = (p - y) / len(X)
+    dW2 = h.T @ dz2;  db2 = dz2.sum(0, keepdims=True)
+    dh  = dz2 @ W2.T
+    dz1 = dh * (1 - h ** 2)
+    dW1 = X.T @ dz1;  db1 = dz1.sum(0, keepdims=True)
+
+    W1 -= lr * dW1;  b1 -= lr * db1
+    W2 -= lr * dW2;  b2 -= lr * db2
+
+    if epoch % 100 == 0:
+        print(f"epoch {epoch:4d}  loss {loss:.4f}")
+```
+
+It runs as written and ends with predictions near `[0, 1, 1, 0]`. Parameter count: `2*4 + 4 + 4*1 + 1 = 17`. A frontier language model has hundreds of billions, but each one is updated by the same rule.
+
+### Check your gradients numerically
+The standard sanity test for hand-written backprop is a **finite-difference check**: nudge one weight by `eps = 1e-5`, recompute the loss, and compare `(L(w + eps) - L(w - eps)) / (2 eps)` against your analytic gradient. They should agree to around 6 digits. If they do not, you have a bug, and this catches it before you spend a day wondering why training stalls.
+
+### Things worth knowing next
+- **Universal approximation**: a single wide enough hidden layer can approximate any continuous function on a bounded region. It says nothing about how to find the weights or how much data you need.
+- **Why depth**: deep nets reuse features compositionally, which is far more parameter-efficient than one huge layer for structured data like images and language.
+- **Automatic differentiation**: PyTorch and JAX record the operations of the forward pass and replay them in reverse. You write the forward pass only. Try rewriting the lab with `torch.tensor(..., requires_grad=True)` and `loss.backward()` and confirm the gradients match your hand-derived ones.
+- **Exploding gradients**: the opposite failure; fix with gradient clipping.
+- Optimizer update for Adam: `m = b1*m + (1-b1)*g`, `v = b2*v + (1-b2)*g^2`, `w -= lr * m_hat / (sqrt(v_hat) + eps)`. Implement it as an exercise.
+:: lab
+style: shell
+host: ml-box
+user: nate
+cwd: /home/nate
+:: brief
+`~/nn/train.py` is the from-scratch NumPy network from the complex tier, and `~/nn/log.txt` is its real output (one line per 100 epochs). Read the log like a training run.
+
+At which **epoch** (the first logged one) does the loss first drop **below 0.1**? Answer with the epoch number. While you are in there, notice that the loss falls slowly at first and then quickly: that bend is the network discovering that XOR needs its hidden layer.
+:: answer
+600
+:: hint
+`cat ~/nn/log.txt` prints the whole run. Look down the loss column.
+:: hint
+The sandbox awk can filter on a column: `awk '$4 < 0.1' ~/nn/log.txt` prints every line below 0.1, and the first one is your answer.
+:: solution
+Epoch 500 is at 0.1228 and epoch 600 is at 0.0876, so **600** is the first logged epoch under 0.1. The loss never reaches exactly zero: cross-entropy keeps shrinking as the predictions get more confident. Try changing `lr` to 0.5 in `train.py` and re-running it on a real machine: the same loss arrives below 0.1 within about 100 epochs, and near 0.04 by epoch 200.
+:: verify
+awk '$4 < 0.1' ~/nn/log.txt
+:: file /home/nate/nn/log.txt
+epoch  100  loss 0.5987
+epoch  200  loss 0.4740
+epoch  300  loss 0.3120
+epoch  400  loss 0.1888
+epoch  500  loss 0.1228
+epoch  600  loss 0.0876
+epoch  700  loss 0.0669
+epoch  800  loss 0.0536
+epoch  900  loss 0.0446
+epoch 1000  loss 0.0380
+epoch 1100  loss 0.0330
+epoch 1200  loss 0.0292
+epoch 1300  loss 0.0261
+epoch 1400  loss 0.0236
+epoch 1500  loss 0.0216
+predictions: [0.005 0.977 0.976 0.033]
+:: file /home/nate/nn/train.py
+import numpy as np
+
+# XOR: the classic "a straight line cannot do this" problem
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+y = np.array([[0], [1], [1], [0]], dtype=float)
+
+rng = np.random.default_rng(1)
+W1 = rng.normal(0, 1, (2, 4)); b1 = np.zeros((1, 4))   # layer 1: 2 inputs -> 4 neurons
+W2 = rng.normal(0, 1, (4, 1)); b2 = np.zeros((1, 1))   # layer 2: 4 neurons -> 1 output
+lr = 0.1
+
+def sigmoid(z): return 1 / (1 + np.exp(-z))
+
+for epoch in range(1, 1501):
+    h = np.tanh(X @ W1 + b1)          # forward pass
+    p = sigmoid(h @ W2 + b2)
+    loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+    dz2 = (p - y) / len(X)            # backward pass
+    dW2 = h.T @ dz2;  db2 = dz2.sum(0, keepdims=True)
+    dh  = dz2 @ W2.T
+    dz1 = dh * (1 - h ** 2)
+    dW1 = X.T @ dz1;  db1 = dz1.sum(0, keepdims=True)
+
+    W1 -= lr * dW1;  b1 -= lr * db1   # gradient descent
+    W2 -= lr * dW2;  b2 -= lr * db2
+
+    if epoch % 100 == 0:
+        print(f"epoch {epoch:4d}  loss {loss:.4f}")
+print("predictions:", np.round(p.ravel(), 3))

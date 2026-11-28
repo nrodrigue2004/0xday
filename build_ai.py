@@ -13,6 +13,10 @@ CHAPTERS = [
     ("ai-history", "history", "From the 1956 Dartmouth workshop to LLMs, and the security timeline alongside it"),
     ("ai-path", "research path", "The long road to research-engineer level: math, from-scratch builds, reading papers, a foundational reading list, write-ups"),
     ("how-ai-works", "how it works", "Tokens, training, RAG and agents, plus classical ML, at three depths"),
+    ("nn-basics", "neural nets", "How a network learns: neurons, layers, loss, gradient descent and backprop, with a from-scratch NumPy network. Lab: read a training log"),
+    ("llm-inside", "inside an LLM", "Tokens, embeddings, attention, the transformer block, next-token prediction, training vs inference, sampling, context windows, RLHF. Lab: top-p by hand"),
+    ("gen-images", "images and multimodal", "How diffusion draws from static, how prompts steer it, and how models read pictures and audio. Lab: read a noise schedule"),
+    ("prompt-to-app", "app from one prompt", "How a model plus an agent loop builds apps and sites, and where it fails. Lab: read an agent's log"),
     ("ml-intro", "what is ML", "Start here: what machine learning is, in plain English, with a spam filter, overfitting and the confusion matrix. Lab: count words"),
     ("ml-math", "ML math refresher", "Vectors, dot products, matrices and gradients in one short chapter, with Python"),
     ("ml-regression", "regression", "Fit a line, gradient descent, train and test splits, overfitting"),
@@ -27,10 +31,15 @@ CHAPTERS = [
     ("ai-for-defense", "AI for defense", "Where AI helps a SOC, how to run it safely. Lab: audit an AI triage summary"),
     ("ai-for-attackers", "AI for attackers", "Phishing, deepfakes, recon, and what to change in your defenses"),
     ("attacking-ai", "attacking AI", "Prompt injection, poisoning, leaks, agents. Lab: trace a hijacked assistant"),
+    ("mlsec-path", "ML security path", "The four-step path to ML security engineer: foundations, ML attacks, attacking LLMs, staying current. Tools, frameworks, the job, and how a web security background fits"),
+    ("mlsec-attacks", "attacking ML models", "Poisoning and backdoors, adversarial examples, extraction. ART, Foolbox, TextAttack. Lab: craft an adversarial example against a toy model"),
+    ("llm-red-team", "red-teaming LLMs", "Prompt injection, RAG poisoning, image scaling, interception, jailbreaks; Garak, PyRIT, Promptfoo, HackAPrompt. Lab: find the poisoned document in a scan"),
     ("llm-side-channels", "LLM side channels", "How packet sizes and timing of streamed replies leak, the published research, and the defenses. Lab: read token lengths off a capture"),
     ("ai-jobs", "AI and tech jobs", "What the studies say about which tasks automate and which roles shift, and a strategy that survives most scenarios. Lab: audit a week of tasks"),
     ("ai-security-work", "AI across the security job", "Detection engineering, threat intel, malware, vuln research, incident response, real attacker cases. Lab: find what an AI-written rule misses"),
     ("ai-it-dev", "AI in IT and dev workflows", "Help desk, scripts, runbooks, tests, review, docs, incidents, and the supply-chain traps. Lab: catch the package an AI invented"),
+    ("ai-gamedev", "AI in game dev", "Engine scripting in Unity, Unreal and Godot, shaders, NPC behavior, LLM NPCs, playtest bots, local tools, policy and jobs. Lab: catch the API written for the wrong engine version"),
+    ("ai-3d-pipeline", "AI in the 3D pipeline", "Textures, text-to-3D and image-to-3D, cleanup and retopology, rigging, Blender Python, licensing. Lab: find the mesh that fits the budget and still breaks"),
     ("ai-future", "the future", "Trends, scenarios and signposts, labeled as opinion"),
     ("ai-coding", "coding with AI", "Terminal agents, rules files, skills, harnesses, MCP and local models. Lab: fix a stale rules file"),
     ("ai-use-it-well", "using it well", "As a learner and on the job: prompts, verification, data handling"),
@@ -106,13 +115,18 @@ def build(page):
 <p>Artificial intelligence and AI in cybersecurity: where it came from, how it works, how defenders and attackers use it, how it gets attacked, where it is going, and how to use it well. Each chapter goes <strong>simple → mid → complex</strong>, and several end in a hands-on lab. The six machine-learning chapters are course <a href="courses/CS330.html">CS330</a>, and the four prompt engineering chapters are <a href="courses/AI310.html">AI310</a>.</p>
 <p class="muted small">Written by me, in my own words, and dated {esc(news["updated"])}. Forecasts are labeled as opinion. Anything time-sensitive lives on the <a href="ai/news.html">reading list</a>, which is hand-curated, not a live feed.</p>
 <div class="hub"><a class="tile" href="ai/chat.html"><span class="tile__k">./chat</span><span class="tile__v">ask the site, with sources</span><span class="tile__n">browser-only assistant</span></a>
+<a class="tile" href="ai/llm-lab.html"><span class="tile__k">./llm-lab</span><span class="tile__v">tokens, next-word odds, attention</span><span class="tile__n">browser lab</span></a>
+<a class="tile" href="ai/nn-basics.html"><span class="tile__k">./how-it-works</span><span class="tile__v">neural nets to LLMs to images</span><span class="tile__n">start here if curious</span></a>
 <a class="tile" href="ai/ml-lab.html"><span class="tile__k">./ml-lab</span><span class="tile__v">train a model in your browser</span><span class="tile__n">playground</span></a>
 <a class="tile" href="ai/pe-basics.html"><span class="tile__k">./prompts</span><span class="tile__v">prompt engineering, simple to advanced</span><span class="tile__n">4 chapters, 4 labs</span></a>
 <a class="tile" href="ai/ai-path.html"><span class="tile__k">./path</span><span class="tile__v">the road to research-engineer level</span><span class="tile__n">roadmap + reading list</span></a>
 <a class="tile" href="ai/llm-side-channels.html"><span class="tile__k">./side-channel</span><span class="tile__v">what packets leak about a chat</span><span class="tile__n">capture lab</span></a>
+<a class="tile" href="ai/mlsec-path.html"><span class="tile__k">./ml-security</span><span class="tile__v">the ML security engineer path</span><span class="tile__n">3 chapters, 2 labs</span></a>
 <a class="tile" href="ai/ai-jobs.html"><span class="tile__k">./jobs</span><span class="tile__v">AI and tech jobs, with the studies</span><span class="tile__n">evidence + task audit</span></a>
 <a class="tile" href="ai/ai-security-work.html"><span class="tile__k">./sec-work</span><span class="tile__v">AI across the security job</span><span class="tile__n">rule-testing lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
+<a class="tile" href="ai/ai-gamedev.html"><span class="tile__k">./gamedev</span><span class="tile__v">AI in game dev: code, NPCs, playtest bots</span><span class="tile__n">API-version lab</span></a>
+<a class="tile" href="ai/ai-3d-pipeline.html"><span class="tile__k">./3d</span><span class="tile__v">AI in the 3D pipeline, with Blender Python</span><span class="tile__n">mesh-check lab</span></a>
 <a class="tile" href="ai/news.html"><span class="tile__k">./news</span><span class="tile__v">dated reading list</span><span class="tile__n">curated by hand</span></a>
 <a class="tile" href="ai/ai-for-defense.html"><span class="tile__k">./triage-lab</span><span class="tile__v">catch what the AI summary left out</span><span class="tile__n">ticket lab</span></a>
 <a class="tile" href="ai/attacking-ai.html"><span class="tile__k">./injection-lab</span><span class="tile__v">trace a hijacked assistant</span><span class="tile__n">shell lab</span></a></div>
