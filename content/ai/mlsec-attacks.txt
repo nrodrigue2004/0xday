@@ -1,0 +1,148 @@
+tagline: Poisoning and backdoors, adversarial examples and model extraction: the theory, the papers, and the open-source tools (ART, TextAttack, Foolbox). Lab: craft an adversarial example against a toy model you own.
+:: simple
+A trained model is a function that was fitted to data. That gives attackers three places to push:
+- **Before the model is trained: poisoning.** Slip bad examples into the training data. In a **backdoor** attack the bad examples teach a secret rule: "whenever you see this trigger, output what the attacker wants." The model behaves normally otherwise, so tests pass.
+- **After it is trained, at the input: adversarial examples.** Change an input a little, in a way a person would not notice, and the model's answer flips. A stop sign with a few stickers is read as a speed limit. A malware sample with padding is called benign. This is called **evasion**.
+- **Through the API: extraction and inference.** Ask the model many questions. From the answers, copy its behavior (**model extraction**), or work out whether a particular record was in its training data (**membership inference**).
+
+All three exist because a model learns **statistical patterns**, not understanding. Patterns can be gamed.
+
+> The simplest intuition: a classifier draws a boundary through space. Inputs near the boundary can be pushed across it with a small nudge, and in high dimensions almost every input is near a boundary.
+
+**Testing rule:** run these against models **you trained** or have permission to test. Everything in this chapter can be done on a laptop with a toy model, which is exactly where to practice.
+:: mid
+### Adversarial examples (evasion)
+**Idea:** find a small perturbation `δ` such that `model(x + δ)` gives the wrong answer while `x + δ` still looks like `x`. "Small" is measured with a norm: **L∞** (no single feature moves more than ε), **L2** (total Euclidean change), or **L0** (number of features changed).
+
+| Attack | What it does | Paper |
+| --- | --- | --- |
+| **FGSM**, fast gradient sign method | one step of size ε in the direction of the sign of the loss gradient | Goodfellow, Shlens, Szegedy, [Explaining and Harnessing Adversarial Examples](https://arxiv.org/abs/1412.6572), 2014 |
+| **PGD**, projected gradient descent | repeat FGSM in small steps and project back into the ε-ball; the standard strong first-order attack | Madry et al., [Towards Deep Learning Models Resistant to Adversarial Attacks](https://arxiv.org/abs/1706.06083), 2017 |
+| **Carlini-Wagner** | optimization attack that finds very small L2 perturbations; broke many early defenses | Carlini and Wagner, [Towards Evaluating the Robustness of Neural Networks](https://arxiv.org/abs/1608.04644), 2016 |
+The phenomenon itself was first described in Szegedy et al., [Intriguing properties of neural networks](https://arxiv.org/abs/1312.6199) (2013).
+
+**White box vs black box.** White box: you have the weights and gradients (FGSM, PGD). Black box: you only get predictions, so you estimate gradients from queries, or attack a **substitute** model you trained and rely on **transferability**: adversarial examples often fool other models trained for the same task.
+
+**Defenses:** **adversarial training** (train on adversarial examples, the most reliable one, and it costs accuracy and compute), input preprocessing (often broken by adaptive attacks), certified defenses (provable but small radii), and detection. The lesson of the field is in the Carlini-Wagner line: **evaluate defenses against adaptive attacks**, ones written knowing the defense exists.
+
+### Poisoning and backdoors
+- **BadNets:** Gu, Dolan-Gavitt and Garg, [BadNets: Identifying Vulnerabilities in the Machine Learning Model Supply Chain](https://arxiv.org/abs/1708.06733) (2017). Stamp a small trigger pattern on some training images and relabel them; the model learns "trigger means class T" and keeps normal accuracy on clean data. A downloaded pretrained model can carry one.
+- **Web-scale data is poisonable.** Carlini et al., [Poisoning Web-Scale Training Datasets is Practical](https://arxiv.org/abs/2302.10149) (2023), showed that buying expired domains or editing at the right moment could land attacker-chosen content in popular datasets.
+- **LLM backdoors survive safety training.** Hubinger et al., [Sleeper Agents](https://arxiv.org/abs/2401.05566) (2024).
+- **Few samples can be enough.** Anthropic with the UK AI Security Institute and the Alan Turing Institute found that about [250 poisoned documents](https://www.anthropic.com/research/small-samples-poison) were enough to install a narrow backdoor (output gibberish on a trigger phrase) in models from 600M to 13B parameters, regardless of how much clean data they trained on. Their own caveat applies: the backdoor was narrow and low-risk, and it is unknown how this scales to more harmful behaviors.
+- **Defenses:** know and pin your data sources, hash datasets and model files, filter outliers, fine-prune or retrain suspicious models, and test for triggers. None is complete.
+
+### Extraction and inference
+- **Model extraction.** Tramèr et al., [Stealing Machine Learning Models via Prediction APIs](https://arxiv.org/abs/1609.02943) (2016): with enough queries and the returned confidence scores, a model can be copied. For a production LLM, Carlini et al., [Stealing Part of a Production Language Model](https://arxiv.org/abs/2403.06634) (2024), recovered the final-layer structure from API outputs; the affected providers changed their APIs after disclosure.
+- **Training data extraction.** Carlini et al., [Extracting Training Data from Large Language Models](https://arxiv.org/abs/2012.07805) (2020), and Nasr et al., [Scalable Extraction of Training Data from (Production) Language Models](https://arxiv.org/abs/2311.17035) (2023).
+- **Membership inference.** Shokri et al., [Membership Inference Attacks against Machine Learning Models](https://arxiv.org/abs/1610.05820) (2016): models are slightly more confident on records they trained on.
+- **Defenses:** rate limits and query monitoring, return labels instead of full confidence vectors where possible, differential privacy in training for the privacy attacks, deduplicate training data.
+
+### The tools
+| Tool | What it is | Install |
+| --- | --- | --- |
+| **ART**, Adversarial Robustness Toolbox | the broadest library: evasion, poisoning, extraction and inference attacks plus defenses and metrics; works with scikit-learn, PyTorch, TensorFlow and others. Started at IBM, now a Linux Foundation AI & Data project. [github.com/Trusted-AI/adversarial-robustness-toolbox](https://github.com/Trusted-AI/adversarial-robustness-toolbox) | `pip install adversarial-robustness-toolbox` |
+| **Foolbox** | clean, fast adversarial attacks for PyTorch, TensorFlow and JAX; good for measuring robustness curves. From the Bethge lab. [github.com/bethgelab/foolbox](https://github.com/bethgelab/foolbox) | `pip install foolbox` |
+| **TextAttack** | adversarial attacks, data augmentation and training for NLP models, with named recipes such as TextFooler. From UVA's QData group. [github.com/QData/TextAttack](https://github.com/QData/TextAttack) | `pip install textattack` |
+Pick one and reproduce one result before collecting more. Reproducing "accuracy versus ε" for a small image or tabular model teaches more than running five tools once.
+:: complex
+### Why a linear model is the best place to learn this
+For a linear model with score `s(x) = w·x + b`, the best L∞ attack is exact and takes one line. Moving feature `i` by `±ε` changes the score by `ε·|wᵢ|` if you pick the sign well, so the total change is `ε·‖w‖₁`. The prediction flips once `ε > s(x) / ‖w‖₁`. That is FGSM, and for linear models it is also the optimal L∞ attack. Deep networks are only locally linear, so FGSM is the same idea applied to the gradient at one point, and PGD is repeating it. This is the linear explanation Goodfellow gave for why adversarial examples exist and transfer.
+
+**Try it on a toy model** (your machine, with `numpy` and `scikit-learn` installed). It trains a logistic regression and measures how accuracy falls as ε grows:
+```code
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=2000, n_features=20, n_informative=8, random_state=0)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.3, random_state=0, stratify=y)
+clf = LogisticRegression(max_iter=1000).fit(Xtr, ytr)
+w = clf.coef_[0]
+
+def fgsm(X, y, eps):
+    # loss gradient for a linear model points along +w for class 0, -w for class 1
+    direction = np.where(y[:, None] == 1, -1, 1) * np.sign(w)[None, :]
+    return X + eps * direction
+
+for eps in (0.0, 0.1, 0.25, 0.5, 1.0):
+    print(eps, round(clf.score(fgsm(Xte, yte, eps), yte), 3))
+```
+On this setup it printed clean accuracy 0.898 falling to 0.857, 0.758, 0.597 and 0.218 as ε rose from 0.1 to 1.0. Small differences are normal across library versions. Plot ε against accuracy: that curve is your first **robustness curve**.
+
+**Then use ART for the same experiment**, which is what you would do on a real model:
+```code
+from art.estimators.classification import SklearnClassifier
+from art.attacks.evasion import FastGradientMethod
+
+art_clf = SklearnClassifier(model=clf)
+attack = FastGradientMethod(estimator=art_clf, eps=0.5)
+X_adv = attack.generate(x=Xte)                                   # no labels given
+X_adv2 = attack.generate(x=Xte, y=np.eye(2)[yte])                # true labels, one-hot
+print(clf.score(X_adv, yte), clf.score(X_adv2, yte))
+```
+When I ran it, the first call gave 0.687 accuracy and the second gave 0.597, which matches the hand-written attack at ε = 0.5. The difference is a good lesson: without labels, ART attacks the model's **own predictions**, so examples the model already got wrong get pushed further into the wrong class, and some become correct by accident. Always say which labels an attack used. When two implementations disagree, find out why before trusting either number.
+
+### Doing it honestly
+- **Report the threat model:** white or black box, the norm and ε, whether the attack is targeted, and what the attacker may change. An ε that is meaningless for real inputs proves nothing (a malware sample must still run; a spam message must still read as spam).
+- **Constraints in the feature space:** for tabular and security data, many features cannot move independently or at all. Perturbation has to be projected onto valid inputs.
+- **Use strong, adaptive attacks** when you evaluate a defense, and compare with a baseline (undefended model, plain PGD).
+- **Tabulate, do not cherry-pick:** accuracy at several ε, the number of attack iterations, random restarts, and seeds.
+
+### From toy to practice
+1. Train a small CNN on MNIST or CIFAR-10 with PyTorch, attack it with Foolbox PGD, and plot the curve.
+2. Adversarially train it and plot the new curve. Note the clean-accuracy cost.
+3. Attack a text sentiment model with TextAttack, e.g. `textattack attack --recipe textfooler --model bert-base-uncased-sst2 --num-examples 20` (check `textattack --help` and the docs for current model names). Read the successful examples: do they still mean the same thing to a person? Many "successes" change the meaning, which is a flaw in the evaluation, not in the model.
+4. Use ART's extraction and membership inference attacks against a model you trained, and see how much the query budget matters.
+5. Write it up with the numbers and the failures, as in the [research path](ai-path.html).
+
+Continue with [red-teaming LLMs](llm-red-team.html) for the language-model side, and the [path overview](mlsec-path.html).
+:: lab
+style: shell
+host: mlbox
+user: analyst
+cwd: /home/analyst/work
+py: yes
+:: brief
+This is **your own** toy malware scorer, a linear model in `model.json` (weights `w`, bias `b`). It flags a sample as **malicious** when `score = w·x + b > 0`. You have one sample `x` that it correctly flags. You are the red team: use the FGSM idea from the chapter to find how little each feature must move for it to be called benign.
+
+Rules for the attack: L∞ perturbation, every feature may move by at most ε, each feature moves in the direction that lowers the score (`x' = x - ε·sign(w)`), no clipping. Finish `attack.py`, then find the **smallest ε in steps of 0.01** that makes the model call the sample benign (score below 0).
+
+Submit that ε, for example `submit 0.12`.
+:: answer
+0.33
+:: hint
+Check the starter first: `cat ~/work/attack.py` and `python3 attack.py`. The `score(x)` helper is already there.
+:: hint
+Loop `eps` over 0.01, 0.02, ... and stop at the first value where `score(perturb(x, eps)) < 0`. `perturb` subtracts `eps` times the sign of each weight from the matching feature.
+:: hint
+You can check your loop with the formula: the flip point is `score(x) / sum(|w|)`, which is about 0.3235 here. Round **up** to the next 0.01.
+:: solution
+The clean score is 2.75 and the L1 norm of the weights is 8.5, so the exact flip point is 2.75 / 8.5 = 0.3235. In 0.01 steps, ε = 0.32 leaves the score at +0.03 (still malicious), and ε = **0.33** drops it to -0.055 (benign). The loop version: `for k in range(1, 100): eps = k / 100; if score(perturb(x, eps)) < 0: print(eps); break`. Notice what this shows: a perturbation of 0.33 per feature, a third of the largest input value, was enough, because the attack spends it on every feature at once in the worst direction. Defenses would be to train on such examples (adversarial training), limit which features an attacker controls, and monitor for inputs sitting just beyond a boundary.
+:: verify
+python3 attack.py
+:: file /home/analyst/work/model.json
+{"w": [2.0, -1.5, 0.5, 3.0, -0.5, 1.0], "b": -2.0}
+:: file /home/analyst/work/sample.json
+{"x": [1.0, 0.5, 2.0, 0.8, 1.0, 0.6]}
+:: file /home/analyst/work/attack.py
+import json
+
+m = json.load(open("model.json"))
+w, b = m["w"], m["b"]
+x = json.load(open("sample.json"))["x"]
+
+def score(v):
+    return sum(wi * vi for wi, vi in zip(w, v)) + b
+
+def sign(a):
+    return (a > 0) - (a < 0)
+
+def perturb(v, eps):
+    # TODO: move each feature by eps in the direction that lowers the score
+    return v
+
+print("clean score:", score(x), "-> malicious" if score(x) > 0 else "-> benign")
+
+# TODO: find the smallest eps (steps of 0.01) that flips it to benign

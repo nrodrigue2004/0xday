@@ -141,3 +141,39 @@ Q: How should you test your own app for injection?
 - Test only on production customers
 - Read the chat text and ignore the tools
 ? Judge actions, not the model's words, and only test systems you own or are authorized to test.
+
+## 4
+Q: A team's RAG assistant starts telling users to send their password to an unknown address. No user typed anything unusual. What is the most likely cause?
+* A poisoned document in the retrieval store carries an instruction that the model follows when it is retrieved
+- The model's weights were stolen
+- The users' browsers are infected
+- The model has run out of memory
+? This is RAG poisoning with an embedded instruction. Fix the source and the write access to the store, not only the system prompt.
+
+Q: An FGSM attack on a linear model with weights w flips the prediction once epsilon exceeds which value?
+* score(x) divided by the sum of the absolute values of the weights
+- The largest weight
+- The number of features
+- Zero, any perturbation flips it
+? The attack changes the score by epsilon times the L1 norm of w, so the flip point is score divided by that norm.
+
+Q: Which statement about the ML attack tools is correct?
+* ART, Foolbox and TextAttack come from different groups; ART started at IBM, Foolbox at the Bethge lab, TextAttack at UVA's QData group
+- All three are IBM products
+- They only work against hosted chat services
+- They require the weights to be secret
+? Use them only on models you own or have permission to test.
+
+Q: An image looks harmless at full size but the model obeys hidden text after the app resizes it. What is the best defense?
+* Show the user the exact downscaled image the model receives, and require approval for tool calls after image input
+- Ask the model to ignore hidden text
+- Use only bicubic scaling
+- Compress the image more
+? The attack exploits the gap between what the person sees and what the model sees.
+
+Q: A scanner such as Garak or Promptfoo reports many failures. What should you do before calling them vulnerabilities?
+* Reproduce each one, state the boundary crossed and the preconditions, and rate the impact
+- Count them and report the total
+- Disable the detectors
+- Assume all are real because a tool found them
+? A finding needs reproduction, a threat model and impact, and model output is random so report rates.
