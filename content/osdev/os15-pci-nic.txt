@@ -1,0 +1,118 @@
+tagline: Stage 15. Find hardware on the PCI bus, set up DMA, and write a network card driver: send and receive raw Ethernet frames on an emulated RTL8139.
+sheet: osdev
+sources: [OSDev Wiki: PCI](https://wiki.osdev.org/PCI), [RTL8139](https://wiki.osdev.org/RTL8139); the RTL8139 programming guide (Realtek); PCI Local Bus Specification
+:: simple
+> **Goal:** the kernel lists every PCI device, brings up a network card, sends a frame onto the (virtual) wire, and you capture it on the host to prove it.
+
+### PCI in one paragraph
+Almost every device in a PC (disk controller, network card, graphics) sits on the **PCI bus**. Each device has a small block of **configuration space** that says who it is (a vendor ID and device ID), what it is (a class code), and where its registers live (the **BARs**, base address registers). The OS finds devices by scanning: for every bus, slot and function, ask for the ID; an ID of `0xFFFF` means nothing is there. This is how every driver starts.
+
+### Drivers talk to hardware two ways
+1. **Registers** (I/O ports or memory-mapped): read and write numbers to configure the card, read status.
+2. **DMA** (direct memory access): the card reads and writes **main memory itself**, using physical addresses. For a NIC, the card writes incoming frames into a buffer you gave it and reads outgoing frames from buffers you filled. The CPU is not involved in copying.
+
+DMA is why this stage adds a physical allocator call for **contiguous frames**: the card has no page tables, it sees raw physical memory and needs one unbroken block.
+
+### Do it
+Copy stage 14. Add `pci.c`, `rtl8139.c`, `nic.h`, `outl/inl` in `io.h` and `pmm_alloc_contig` (mid tier or `os-src/s15-pci-nic`).
+```code
+make run-nox
+```
+Run QEMU with an emulated card: `-netdev user,id=n0 -device rtl8139,netdev=n0` (already in the Makefile as `$(NET)`). To prove the frame left the machine, capture it:
+```code
+qemu-system-i386 ... -object filter-dump,id=f0,netdev=n0,file=dump.pcap
+tcpdump -nXr dump.pcap       # or open it in Wireshark
+```
+Expected output: the PCI list (`10ec:8139 network` among the QEMU devices), the card's MAC (`52:54:00:12:34:56`), and `sent test frame: ok`. The pcap holds one Ethernet frame with the payload `hello from 0xday os`.
+:: mid
+### Configuration space access
+Two ports: write an address to `0xCF8`, read or write data at `0xCFC`.
+```code
+address = 0x80000000 | (bus << 16) | (device << 11) | (function << 8) | (register & 0xFC)
+```
+Register `0x00` holds vendor (low 16 bits) and device ID (high). `0x08` holds the class code. `0x0C` holds the header type; bit 7 of it means the device has more than one function. `0x10` to `0x24` are the six BARs. `0x3C` is the interrupt line. `pci_scan` loops over buses 0 to 7, 32 devices each, 1 or 8 functions, prints what it finds and remembers it.
+
+**A BAR with bit 0 set is an I/O port range** (the base is the value with the low two bits cleared); otherwise it is a memory range. The RTL8139 puts its registers in I/O space at BAR0.
+
+### Bus mastering
+For a device to DMA you must set **bit 2 of the PCI command register** (offset `0x04`). Forget it and the card seems to work, transmits nothing, and receives nothing. Bit 0 enables I/O space access.
+
+### RTL8139 programming
+1. Power on (`CONFIG1 = 0`), software reset (command register bit 4), wait for it to clear.
+2. Allocate the **receive ring** (8 KiB plus 16 bytes plus 1500 bytes of slack so the last frame can run past the end without wrapping) and four **transmit buffers**, from contiguous physical memory. Tell the card the ring's address in `RBSTART`.
+3. Receive configuration: accept all frames (`0x8F`).
+4. Enable receiver and transmitter (command register `0x0C`).
+5. Read the MAC address from the first six registers.
+
+### Sending
+Four transmit slots used round-robin. For slot *i*: copy the frame into its buffer, write the buffer's physical address to `TSAD[i]`, then write the length to `TSD[i]`. Writing the length is the "go". Poll `TSD[i]` for the **TOK** bit (`0x8000`). Frames shorter than 60 bytes must be padded (the wire needs 64 including CRC, which the card adds).
+
+### Receiving
+The card writes each frame into the ring preceded by a 4-byte header: 16 bits of status and 16 bits of length (including the CRC). To read: check that the buffer is not empty (command register bit 0), read the header at the current offset, copy `length - 4` bytes, advance the offset to the next dword boundary, and write the new offset (minus 16, a quirk of the chip) into `CAPR`. That tells the card the space is free again.
+
+### Polling for now
+We do not use the card's interrupts. `nic_recv` is called in a loop by a kernel thread in stage 16. It is simple and robust; the cost is up to 10 ms of latency and a wakeup per tick.
+
+### `pmm_alloc_contig`
+Scans the frame bitmap for *n* adjacent free frames and marks them used. Because RAM is identity-mapped, the address it returns is both the physical address you hand the card and a pointer the kernel can read and write.
+:: complex
+### Real drivers use interrupts
+The card raises an interrupt when a frame arrives or a transmit completes. A proper driver:
+1. Enables IMR bits (receive OK, transmit OK, errors).
+2. In the IRQ handler, reads and acknowledges ISR (write 1s back), does as little work as possible (maybe schedule a "bottom half"), and returns.
+3. Moves frame processing out of interrupt context into a thread or softirq.
+Exercise 2 below does this.
+
+### DMA hazards
+- **Alignment and contiguity** are required by the hardware; failures are silent.
+- **Cache coherence.** On x86 DMA is cache-coherent, so it just works. On ARM you must flush and invalidate caches around DMA. Drivers are written with explicit "sync" calls for portability.
+- **IOMMU.** On modern machines an IOMMU limits which memory a device may touch. Without it, a malicious or buggy device can read or write any RAM: this is the reason Thunderbolt DMA attacks exist.
+- **Descriptor ownership**: a device and the CPU share structures. The CPU must not touch a buffer the device owns.
+
+### Why QEMU emulates the RTL8139 and e1000
+Both are simple, and every OS has drivers for them. The Intel e1000 is the other common one: memory-mapped registers and descriptor rings in main memory, the design nearly all later NICs (virtio-net, ixgbe) follow. The RTL8139's scheme of a single receive ring is easier to start on but unlike modern hardware.
+
+### virtio
+For real work in virtual machines, **virtio** devices are paravirtual: the guest knows it is virtual and uses shared rings with the hypervisor, avoiding emulation costs. Writing a virtio-net or virtio-blk driver after this stage is the usual next step.
+
+### PCI details to know
+- **MSI/MSI-X**: message-signalled interrupts replace the IRQ lines.
+- **PCIe** has an extended configuration space, memory-mapped through ACPI's MCFG table.
+- **Capabilities list** at offset `0x34` chains optional features.
+- **Hot-plug and bridges**: a real scan follows PCI-to-PCI bridges to their secondary buses.
+
+### Security
+Drivers parse data from hardware that you must treat as untrusted when the hardware can be an attacker (a USB device, a network card firmware, a VM guest talking to your virtual device). A length field larger than the buffer is the recurring bug. The receive routine here checks `length - 4 <= max`, and skips frames that fail.
+
+### Exercises
+1. **Dump everything.** Print the BARs, interrupt line, and for the NIC the register values after init. Compare with `info pci` in the QEMU monitor.
+2. **Interrupts.** Unmask the NIC's IRQ (from the PCI interrupt line field), acknowledge ISR, and wake the receive thread instead of polling.
+3. **Loopback.** Put the card in loopback mode (TCR bits) and check a frame you send arrives in the receive ring.
+4. **Receive stress.** Send frames at the guest quickly from the host (`hping3` or a Python raw socket through a `-netdev socket`) and count drops.
+5. **e1000.** Write a second driver for `-device e1000` with descriptor rings. Make the choice at runtime using the PCI IDs and a common `struct nic_ops`.
+6. **MSI.** Read the capability list of the NIC and print what it supports.
+7. **lspci.** Make `/bin/lspci` print the device list by adding a syscall.
+:: ref
+### pci configuration space
+0xCF8 / 0xCFC | address port / data port
+address | 0x80000000 | bus<<16 | dev<<11 | func<<8 | register
+reg 0x00 | vendor (low 16) and device (high 16); 0xFFFF = empty slot
+reg 0x04 | command: bit 0 I/O space, bit 1 memory space, bit 2 bus master
+reg 0x08 | class, subclass, programming interface, revision
+reg 0x0C | header type; bit 7 = multi-function
+reg 0x10-0x24 | BARs; bit 0 set = I/O port base
+reg 0x3C | interrupt line / pin
+### rtl8139
+vendor 10EC device 8139 | the PCI IDs
+0x00-0x05 | MAC address
+0x10 + 4i / 0x20 + 4i | transmit status (length) / buffer address, i = 0 to 3
+0x30 | receive buffer physical address
+0x37 | command: 0x10 reset, 0x0C enable rx and tx, bit 0 = rx buffer empty
+0x38 | CAPR: read pointer (offset - 16)
+0x3C / 0x3E | interrupt mask / status
+0x44 | receive config (0x8F: accept all)
+frame header | status u16, length u16 (including 4-byte CRC), then data
+### qemu networking
+-netdev user,id=n0 -device rtl8139,netdev=n0 | user-mode NAT; guest 10.0.2.15, gateway 10.0.2.2
+-object filter-dump,id=f0,netdev=n0,file=x.pcap | capture traffic to a pcap
+info pci | list the guest's PCI devices from the monitor

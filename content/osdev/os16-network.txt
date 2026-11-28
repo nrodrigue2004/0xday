@@ -1,0 +1,136 @@
+tagline: Stage 16. A network stack from scratch: Ethernet, ARP, IPv4, ICMP ping, UDP and a client-side TCP, sockets as file descriptors, and programs that ping and fetch web pages from the host.
+sheet: osdev
+sources: RFC 826 (ARP), 791 (IP), 792 (ICMP), 768 (UDP), 793 (TCP), 1071 (the Internet checksum); *Computer Networking: A Top-Down Approach* (Kurose, Ross); [OSDev Wiki: Network Stack](https://wiki.osdev.org/Network_Stack); the lwIP and xv6-net sources
+:: simple
+> **Goal:** your OS answers `ping`, echoes UDP packets, and runs `http 10.0.2.2 8000 /index.html` to download a web page from a server on your host, through TCP code you wrote.
+
+### What a stack is
+A stack is layers, each wrapping the one above in its own header (encapsulation):
+| Layer | Protocol | Job |
+| --- | --- | --- |
+| Link | Ethernet | move a frame to a neighbour, by MAC address |
+| Link/network glue | ARP | find the MAC address that goes with an IP address |
+| Network | IPv4 | address hosts, one packet at a time, best effort |
+| Network | ICMP | errors and `ping` |
+| Transport | UDP | send a datagram to a port: no guarantees |
+| Transport | TCP | a reliable ordered byte stream on top of unreliable packets |
+
+You already know these from [~/basics](../basics.html) and network packets in [~/drills](../drills.html). Here you write the code that builds and parses every header.
+
+### The virtual network
+QEMU's user-mode networking behaves like a small home router: your OS is **10.0.2.15**, the gateway and host-side services are **10.0.2.2**. Connecting to `10.0.2.2:8000` reaches a server on **your host's localhost port 8000**. No root and no setup needed.
+
+### Do it
+Copy stage 15. Add `net.c`, `tcp.c`, `net.h`, socket support in `file.c` and the syscalls, plus `ping.c` and `http.c` in `user/` (mid tier or `os-src/s16-network`). On the host, start a web server in any folder:
+```code
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+Then in the OS (`make run-nox`):
+```code
+0xday:/# ping 10.0.2.2
+0xday:/# http 10.0.2.2 8000 /index.html
+0xday:/# http 10.0.2.2 8000 /big.txt | wc
+```
+UDP echo: QEMU forwards host UDP port 5555 to the guest's 7777. From the host: `echo hi | nc -u -w1 127.0.0.1 5555` and the OS echoes it back.
+
+Checkpoint: if `ping` times out, the ARP step is not working: capture with `filter-dump` and look for an ARP request and a reply.
+:: mid
+### The receive path
+A kernel thread polls the NIC. Each frame is handled in one atomic step (interrupts off) so syscalls never see half-processed state:
+```code
+frame -> Ethernet type
+   0x0806 ARP  -> learn the sender; if it asks for our IP, answer
+   0x0800 IPv4 -> check version, header length, total length, checksum, destination
+        proto 1  ICMP -> echo request: reply   |  echo reply: wake the ping
+        proto 17 UDP  -> find the handler bound to the destination port
+        proto  6 TCP  -> tcp_input
+```
+**Validate before trusting.** Every length field in a packet is attacker controlled. `ip_input` checks that the header length is sane and that the claimed total length fits inside the frame before using any of it.
+
+### ARP
+To send an IP packet to a neighbour you need its MAC address. Broadcast "who has 10.0.2.2?"; the owner replies with its MAC. Answers go into a small cache. Anything off the local subnet is sent to the gateway's MAC, which is how routing starts. The receive thread itself must never wait for an ARP reply, because it is the thread that would process it: `arp_resolve` returns failure immediately from that thread. Replies to incoming packets use the sender MAC taken from the frame (`ip_send_mac`), so they never need ARP.
+
+### The Internet checksum
+Add all 16-bit words of the header with end-around carry, then invert. A correct packet sums to zero, so the same function both creates and verifies. IP covers its header; ICMP its whole message; UDP and TCP cover the segment **plus a pseudo header** of source address, destination address, protocol and length (so a segment delivered to the wrong host fails). **Byte order is the bug here.** The words are the big-endian words of the headers; the addresses in the pseudo header must be summed as `ip >> 16` and `ip & 0xFFFF` of the *host-order* value. Summing byte-swapped addresses gives a checksum every real stack rejects, silently. (This was exactly the bug in the first version of this stage.)
+
+### ICMP and UDP
+- **Echo request (type 8)** gets a reply (type 0) with the same payload, and a recomputed checksum.
+- `net_ping` sends a request with a sequence number, sleeps until the receive thread sets a flag or the timeout passes, and returns the round trip in milliseconds.
+- **UDP** is an 8-byte header. `udp_bind(port, handler)` registers a callback; the kernel's echo server on port 7777 sends back whatever it receives.
+
+### TCP, the small version
+Client side only: `tcp_connect`, `tcp_write`, `tcp_read`, `tcp_close`.
+- **Handshake:** send SYN with an initial sequence number, wait for SYN+ACK whose ack is `iss + 1`, send ACK. Retransmit the SYN once a second up to four times.
+- **Sending:** cut data into segments of up to 1000 bytes. Send one, wait for the ACK covering it, retransmit after a second if it does not come (up to six times). One segment in flight at a time is called **stop-and-wait**: simple and correct, and slow on long paths.
+- **Receiving:** a segment is accepted only if its sequence number equals the next expected one. Data goes into an 8 KiB ring, and an ACK says what we expect next. Duplicates and out-of-order segments just trigger another ACK of what we expect.
+- **FIN** from the peer: count it as one sequence number, ACK it, mark end of stream so `read` returns 0.
+- **RST** kills the connection.
+- **Sequence arithmetic** uses signed differences `(i32)(a - b)` so wrap-around at 2^32 just works.
+
+### Sockets are files
+`connect(ip, port)` returns a file descriptor of a new type, `F_SOCK`. `read` and `write` on it call `tcp_read` and `tcp_write`; `close` calls `tcp_close`. Because it is a file, `http ... | wc` works with no extra code: the shell's pipes and redirection do not care what a descriptor is attached to. That is the Unix design paying off.
+
+### The programs
+- `ping a.b.c.d` sends four echo requests and prints the round trip.
+- `http a.b.c.d port /path` opens a socket, writes `GET /path HTTP/1.0`, and copies the response to stdout.
+:: complex
+### What a real TCP has that this one does not
+| Feature | Why it exists |
+| --- | --- |
+| Sliding window | many segments in flight: throughput of a long path |
+| Adaptive retransmission timer (RTT estimate, backoff) | do not hammer a congested link; recover fast on a clean one |
+| Congestion control (slow start, AIMD) | the network's fairness and stability |
+| Out-of-order reassembly | no re-sending what already arrived |
+| Receive-window management, window scaling | flow control for the receiver |
+| Delayed ACKs, Nagle, fast retransmit | efficiency |
+| State machine for close: FIN_WAIT, TIME_WAIT, CLOSE_WAIT | clean shutdown, old-segment protection |
+| Listen/accept (server side) | accepting connections |
+| Options: MSS, SACK, timestamps | negotiated features |
+| Path MTU, IP fragmentation | packets bigger than a link |
+Implementing a sliding window with a retransmission queue is the best next exercise; it is where TCP becomes a real protocol.
+
+### Security notes
+- **Initial sequence numbers.** This stack derives the ISS from the tick counter, which is guessable. Predictable ISNs allow connection spoofing and injection (Mitnick, 1994). RFC 6528 says to hash the connection tuple with a secret key plus a clock. Anything predictable in a protocol, a source port, an ISN, an IP ID, a DNS transaction ID, will eventually be attacked.
+- **Parsing**: every field comes from the wire. The IP total length, header lengths, UDP length, TCP data offset are all validated. Look at how a missing check there becomes a classic out-of-bounds read.
+- **Amplification and reflection**: the UDP echo server sends back as many bytes as it receives; with spoofed source addresses a UDP service becomes a DDoS reflector. Real echo and DNS servers rate-limit and respond with less than the request.
+- **SYN floods**: server-side TCP needs SYN cookies; client-side does not, which is one reason client stacks are simpler.
+- **No firewall.** The NIC accepts all traffic. The simplest firewall is a function in `ip_input` that drops packets by rule; try it.
+- **Wire exposure.** This stack answers ICMP and UDP 7777 from anywhere. On real hardware that is an attack surface: be careful before putting a hobby OS on a real network.
+Use Wireshark on the pcap to check your own packets: it will flag bad checksums, which is how to debug this stage.
+
+### Exercises
+1. **Wireshark.** Capture a `http` run with `filter-dump` and follow the TCP stream. Find the SYN, SYN+ACK, ACK, request, data, FIN.
+2. **traceroute.** Send ICMP or UDP with increasing TTL and print who answers (needs reading ICMP time-exceeded messages).
+3. **DNS client.** Resolve a hostname over UDP to `10.0.2.3` (QEMU's DNS forwarder). Teach `http` names.
+4. **Sliding window.** Allow N segments in flight, add a retransmission queue and a smarter timer. Measure throughput on `/big.txt`.
+5. **Listen and accept.** Implement the server side and write `echo` and a tiny web server running in the OS, reachable from the host with `hostfwd=tcp::8080-:80`.
+6. **Out-of-order buffer.** Keep segments that arrive early, deliver when the gap fills. Test by dropping packets with a QEMU filter (`-object filter-...`).
+7. **Fragmentation.** Handle fragmented IP packets on receive (reassembly) and discuss the attacks (overlapping fragments, tiny fragments).
+8. **Fuzz the parser.** Feed `frame_input` thousands of mutated frames from a kernel test. The kernel must never fault.
+9. **DHCP.** Get the address from QEMU's DHCP server instead of hard coding it.
+10. **A firewall.** Rules for source, port, protocol; log drops.
+:: ref
+### headers (network byte order = big endian)
+ethernet | dst[6] src[6] type; 0x0800 IPv4, 0x0806 ARP
+arp | htype ptype hlen plen op sha spa tha tpa; op 1 request, 2 reply
+ipv4 | ver/ihl, tos, len, id, flags/frag, ttl, proto, checksum, src, dst; proto 1 ICMP, 6 TCP, 17 UDP
+icmp | type code checksum id seq; type 8 echo request, 0 echo reply
+udp | sport dport length checksum
+tcp | sport dport seq ack offset/flags window checksum urgent
+tcp flags | FIN 0x01, SYN 0x02, RST 0x04, PSH 0x08, ACK 0x10
+### checksums
+internet checksum | ones-complement sum of 16-bit words, inverted; a valid packet sums to 0
+pseudo header | src ip, dst ip, 0, proto, length; added to the UDP and TCP checksums
+byte order | htons/htonl on the way out, ntohs/ntohl on the way in; pseudo header sums host-order halves
+### tcp handshake and close
+client -> server | SYN seq=x
+server -> client | SYN+ACK seq=y ack=x+1
+client -> server | ACK ack=y+1 (established)
+close | FIN+ACK, ACK, then the peer's FIN, ACK; FIN consumes one sequence number
+signed compare | (i32)(a - b) > 0 : sequence a is after b, even across wrap-around
+### this os: network
+10.0.2.15 / 10.0.2.2 / 10.0.2.3 | guest / gateway and host / dns, under QEMU user networking
+18 connect(ip, port) | syscall: returns a socket file descriptor
+19 ping(ip) | syscall: round trip in ms or -1
+ping a.b.c.d / http a.b.c.d port /path | the two programs
+hostfwd=udp::5555-:7777 | forward host UDP 5555 to the guest's echo server

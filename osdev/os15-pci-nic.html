@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>15: PCI and a NIC driver :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 15: PCI and a NIC driver: PCI scan, DMA, bus mastering, an RTL8139 driver, raw frames.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os15-pci-nic</p>
+<h1>~/osdev/os15-pci-nic</h1>
+<p>Stage 15. Find hardware on the PCI bus, set up DMA, and write a network card driver: send and receive raw Ethernet frames on an emulated RTL8139.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os15-pci-nic">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> the kernel lists every PCI device, brings up a network card, sends a frame onto the (virtual) wire, and you capture it on the host to prove it.</p>
+<h4>PCI in one paragraph</h4>
+<p>Almost every device in a PC (disk controller, network card, graphics) sits on the <strong>PCI bus</strong>. Each device has a small block of <strong>configuration space</strong> that says who it is (a vendor ID and device ID), what it is (a class code), and where its registers live (the <strong>BARs</strong>, base address registers). The OS finds devices by scanning: for every bus, slot and function, ask for the ID; an ID of <code>0xFFFF</code> means nothing is there. This is how every driver starts.</p>
+<h4>Drivers talk to hardware two ways</h4>
+<ol><li><strong>Registers</strong> (I/O ports or memory-mapped): read and write numbers to configure the card, read status.</li><li><strong>DMA</strong> (direct memory access): the card reads and writes <strong>main memory itself</strong>, using physical addresses. For a NIC, the card writes incoming frames into a buffer you gave it and reads outgoing frames from buffers you filled. The CPU is not involved in copying.</li></ol>
+<p>DMA is why this stage adds a physical allocator call for <strong>contiguous frames</strong>: the card has no page tables, it sees raw physical memory and needs one unbroken block.</p>
+<h4>Do it</h4>
+<p>Copy stage 14. Add <code>pci.c</code>, <code>rtl8139.c</code>, <code>nic.h</code>, <code>outl/inl</code> in <code>io.h</code> and <code>pmm_alloc_contig</code> (mid tier or <code>os-src/s15-pci-nic</code>).</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>Run QEMU with an emulated card: <code>-netdev user,id=n0 -device rtl8139,netdev=n0</code> (already in the Makefile as <code>$(NET)</code>). To prove the frame left the machine, capture it:</p>
+<pre class="ex ex--code"><code>qemu-system-i386 ... -object filter-dump,id=f0,netdev=n0,file=dump.pcap
+tcpdump -nXr dump.pcap       # or open it in Wireshark</code></pre>
+<p>Expected output: the PCI list (<code>10ec:8139 network</code> among the QEMU devices), the card's MAC (<code>52:54:00:12:34:56</code>), and <code>sent test frame: ok</code>. The pcap holds one Ethernet frame with the payload <code>hello from 0xday os</code>.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Configuration space access</h4>
+<p>Two ports: write an address to <code>0xCF8</code>, read or write data at <code>0xCFC</code>.</p>
+<pre class="ex ex--code"><code>address = 0x80000000 | (bus &lt;&lt; 16) | (device &lt;&lt; 11) | (function &lt;&lt; 8) | (register &amp; 0xFC)</code></pre>
+<p>Register <code>0x00</code> holds vendor (low 16 bits) and device ID (high). <code>0x08</code> holds the class code. <code>0x0C</code> holds the header type; bit 7 of it means the device has more than one function. <code>0x10</code> to <code>0x24</code> are the six BARs. <code>0x3C</code> is the interrupt line. <code>pci_scan</code> loops over buses 0 to 7, 32 devices each, 1 or 8 functions, prints what it finds and remembers it.</p>
+<p><strong>A BAR with bit 0 set is an I/O port range</strong> (the base is the value with the low two bits cleared); otherwise it is a memory range. The RTL8139 puts its registers in I/O space at BAR0.</p>
+<h4>Bus mastering</h4>
+<p>For a device to DMA you must set <strong>bit 2 of the PCI command register</strong> (offset <code>0x04</code>). Forget it and the card seems to work, transmits nothing, and receives nothing. Bit 0 enables I/O space access.</p>
+<h4>RTL8139 programming</h4>
+<ol><li>Power on (<code>CONFIG1 = 0</code>), software reset (command register bit 4), wait for it to clear.</li><li>Allocate the <strong>receive ring</strong> (8 KiB plus 16 bytes plus 1500 bytes of slack so the last frame can run past the end without wrapping) and four <strong>transmit buffers</strong>, from contiguous physical memory. Tell the card the ring's address in <code>RBSTART</code>.</li><li>Receive configuration: accept all frames (<code>0x8F</code>).</li><li>Enable receiver and transmitter (command register <code>0x0C</code>).</li><li>Read the MAC address from the first six registers.</li></ol>
+<h4>Sending</h4>
+<p>Four transmit slots used round-robin. For slot *i*: copy the frame into its buffer, write the buffer's physical address to <code>TSAD[i]</code>, then write the length to <code>TSD[i]</code>. Writing the length is the "go". Poll <code>TSD[i]</code> for the <strong>TOK</strong> bit (<code>0x8000</code>). Frames shorter than 60 bytes must be padded (the wire needs 64 including CRC, which the card adds).</p>
+<h4>Receiving</h4>
+<p>The card writes each frame into the ring preceded by a 4-byte header: 16 bits of status and 16 bits of length (including the CRC). To read: check that the buffer is not empty (command register bit 0), read the header at the current offset, copy <code>length - 4</code> bytes, advance the offset to the next dword boundary, and write the new offset (minus 16, a quirk of the chip) into <code>CAPR</code>. That tells the card the space is free again.</p>
+<h4>Polling for now</h4>
+<p>We do not use the card's interrupts. <code>nic_recv</code> is called in a loop by a kernel thread in stage 16. It is simple and robust; the cost is up to 10 ms of latency and a wakeup per tick.</p>
+<h4><code>pmm_alloc_contig</code></h4>
+<p>Scans the frame bitmap for *n* adjacent free frames and marks them used. Because RAM is identity-mapped, the address it returns is both the physical address you hand the card and a pointer the kernel can read and write.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Real drivers use interrupts</h4>
+<p>The card raises an interrupt when a frame arrives or a transmit completes. A proper driver:</p>
+<ol><li>Enables IMR bits (receive OK, transmit OK, errors).</li><li>In the IRQ handler, reads and acknowledges ISR (write 1s back), does as little work as possible (maybe schedule a "bottom half"), and returns.</li><li>Moves frame processing out of interrupt context into a thread or softirq.</li></ol>
+<p>Exercise 2 below does this.</p>
+<h4>DMA hazards</h4>
+<ul><li><strong>Alignment and contiguity</strong> are required by the hardware; failures are silent.</li><li><strong>Cache coherence.</strong> On x86 DMA is cache-coherent, so it just works. On ARM you must flush and invalidate caches around DMA. Drivers are written with explicit "sync" calls for portability.</li><li><strong>IOMMU.</strong> On modern machines an IOMMU limits which memory a device may touch. Without it, a malicious or buggy device can read or write any RAM: this is the reason Thunderbolt DMA attacks exist.</li><li><strong>Descriptor ownership</strong>: a device and the CPU share structures. The CPU must not touch a buffer the device owns.</li></ul>
+<h4>Why QEMU emulates the RTL8139 and e1000</h4>
+<p>Both are simple, and every OS has drivers for them. The Intel e1000 is the other common one: memory-mapped registers and descriptor rings in main memory, the design nearly all later NICs (virtio-net, ixgbe) follow. The RTL8139's scheme of a single receive ring is easier to start on but unlike modern hardware.</p>
+<h4>virtio</h4>
+<p>For real work in virtual machines, <strong>virtio</strong> devices are paravirtual: the guest knows it is virtual and uses shared rings with the hypervisor, avoiding emulation costs. Writing a virtio-net or virtio-blk driver after this stage is the usual next step.</p>
+<h4>PCI details to know</h4>
+<ul><li><strong>MSI/MSI-X</strong>: message-signalled interrupts replace the IRQ lines.</li><li><strong>PCIe</strong> has an extended configuration space, memory-mapped through ACPI's MCFG table.</li><li><strong>Capabilities list</strong> at offset <code>0x34</code> chains optional features.</li><li><strong>Hot-plug and bridges</strong>: a real scan follows PCI-to-PCI bridges to their secondary buses.</li></ul>
+<h4>Security</h4>
+<p>Drivers parse data from hardware that you must treat as untrusted when the hardware can be an attacker (a USB device, a network card firmware, a VM guest talking to your virtual device). A length field larger than the buffer is the recurring bug. The receive routine here checks <code>length - 4 &lt;= max</code>, and skips frames that fail.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Dump everything.</strong> Print the BARs, interrupt line, and for the NIC the register values after init. Compare with <code>info pci</code> in the QEMU monitor.</li><li><strong>Interrupts.</strong> Unmask the NIC's IRQ (from the PCI interrupt line field), acknowledge ISR, and wake the receive thread instead of polling.</li><li><strong>Loopback.</strong> Put the card in loopback mode (TCR bits) and check a frame you send arrives in the receive ring.</li><li><strong>Receive stress.</strong> Send frames at the guest quickly from the host (<code>hping3</code> or a Python raw socket through a <code>-netdev socket</code>) and count drops.</li><li><strong>e1000.</strong> Write a second driver for <code>-device e1000</code> with descriptor rings. Make the choice at runtime using the PCI IDs and a common <code>struct nic_ops</code>.</li><li><strong>MSI.</strong> Read the capability list of the NIC and print what it supports.</li><li><strong>lspci.</strong> Make <code>/bin/lspci</code> print the device list by adding a syscall.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>pci configuration space</h3><dl class="man"><dt><code>0xCF8 / 0xCFC</code></dt><dd>address port / data port</dd><dt><code>address | 0x80000000 | bus&lt;&lt;16 | dev&lt;&lt;11 | func&lt;&lt;8</code></dt><dd>register</dd><dt><code>reg 0x00</code></dt><dd>vendor (low 16) and device (high 16); 0xFFFF = empty slot</dd><dt><code>reg 0x04</code></dt><dd>command: bit 0 I/O space, bit 1 memory space, bit 2 bus master</dd><dt><code>reg 0x08</code></dt><dd>class, subclass, programming interface, revision</dd><dt><code>reg 0x0C</code></dt><dd>header type; bit 7 = multi-function</dd><dt><code>reg 0x10-0x24</code></dt><dd>BARs; bit 0 set = I/O port base</dd><dt><code>reg 0x3C</code></dt><dd>interrupt line / pin</dd></dl><h3>rtl8139</h3><dl class="man"><dt><code>vendor 10EC device 8139</code></dt><dd>the PCI IDs</dd><dt><code>0x00-0x05</code></dt><dd>MAC address</dd><dt><code>0x10 + 4i / 0x20 + 4i</code></dt><dd>transmit status (length) / buffer address, i = 0 to 3</dd><dt><code>0x30</code></dt><dd>receive buffer physical address</dd><dt><code>0x37</code></dt><dd>command: 0x10 reset, 0x0C enable rx and tx, bit 0 = rx buffer empty</dd><dt><code>0x38</code></dt><dd>CAPR: read pointer (offset - 16)</dd><dt><code>0x3C / 0x3E</code></dt><dd>interrupt mask / status</dd><dt><code>0x44</code></dt><dd>receive config (0x8F: accept all)</dd><dt><code>frame header</code></dt><dd>status u16, length u16 (including 4-byte CRC), then data</dd></dl><h3>qemu networking</h3><dl class="man"><dt><code>-netdev user,id=n0 -device rtl8139,netdev=n0</code></dt><dd>user-mode NAT; guest 10.0.2.15, gateway 10.0.2.2</dd><dt><code>-object filter-dump,id=f0,netdev=n0,file=x.pcap</code></dt><dd>capture traffic to a pcap</dd><dt><code>info pci</code></dt><dd>list the guest's PCI devices from the monitor</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://wiki.osdev.org/PCI">OSDev Wiki: PCI</a>, <a href="https://wiki.osdev.org/RTL8139">RTL8139</a>; the RTL8139 programming guide (Realtek); PCI Local Bus Specification</p></section><nav class="pager"><a href="os14-shell.html">&lt; 14: a shell</a><a href="os16-network.html">16: networking &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
