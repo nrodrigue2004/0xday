@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>observability, SLOs and alerting :: ~/devops :: 0xDay</title>
+<meta name="description" content="Devops and sre, observability, SLOs and alerting: Metrics, logs, traces, golden signals, PromQL, error budgets. Lab: compute the remaining error budget.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">devops --chapter devops-observability</p>
+<h1>~/devops/devops-observability</h1>
+<p>You cannot run what you cannot see. Metrics, logs and traces, the signals that matter, SLIs, SLOs and error budgets, and alerts that wake you only when they should.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="devops-observability">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Monitoring versus observability</h4>
+<p><strong>Monitoring</strong> asks known questions: is the CPU high, is the site up? <strong>Observability</strong> is being able to ask *new* questions of a running system without shipping new code: why are checkouts slow for users in one region on the new version? You get there by emitting good data.</p>
+<h4>The three pillars</h4>
+<ul><li><strong>Metrics</strong>: numbers over time (requests per second, error rate, memory). Cheap, great for dashboards and alerts, tell you *that* something is wrong.</li><li><strong>Logs</strong>: timestamped events (<code>user 4421 payment declined, code=51</code>). Rich detail, tell you *what happened*.</li><li><strong>Traces</strong>: the path of one request through many services with timing for each hop. Tell you *where* the time went.</li></ul>
+<p>A fourth, <strong>events and profiles</strong>, comes up (deploy markers, CPU profiles), but start with the three.</p>
+<h4>The four golden signals</h4>
+<p>Google's SRE book boils service health to four:</p>
+<ol><li><strong>Latency</strong>: how long requests take (and separate successes from errors)</li><li><strong>Traffic</strong>: how much demand</li><li><strong>Errors</strong>: rate of failing requests</li><li><strong>Saturation</strong>: how full the system is (CPU, memory, queue depth, disk)</li></ol>
+<p>If you can graph those for every service, you can answer most outage questions in minutes. <strong>RED</strong> (rate, errors, duration) is the same idea for request-driven services, and <strong>USE</strong> (utilization, saturation, errors) for resources.</p>
+<h4>Logs that help</h4>
+<p>Use <strong>structured logs</strong> (JSON): <code>{&quot;ts&quot;:&quot;...&quot;,&quot;level&quot;:&quot;error&quot;,&quot;svc&quot;:&quot;checkout&quot;,&quot;order&quot;:&quot;A-91&quot;,&quot;msg&quot;:&quot;card declined&quot;,&quot;code&quot;:51}</code>. Include a <strong>request or trace ID</strong> in every line so you can follow one request across services. Log events and decisions, not entire payloads; never log passwords, tokens or card numbers.</p>
+<h4>The stack you will meet</h4>
+<p>Prometheus (metrics) plus Grafana (dashboards), Loki or Elasticsearch/OpenSearch (logs), Tempo or Jaeger (traces), OpenTelemetry (the standard way to emit all three), Datadog and New Relic (hosted all-in-one), Alertmanager and PagerDuty (routing and paging).</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/devops/obs/slo.txt</span><button class="run" type="button" data-cmd="cat ~/devops/obs/slo.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Prometheus and PromQL</h4>
+<p>Prometheus <strong>pulls</strong> metrics from <code>/metrics</code> endpoints on a schedule and stores time series with <strong>labels</strong>.</p>
+<ul><li><strong>Counter</strong>: only goes up (requests total). Use <code>rate()</code>.</li><li><strong>Gauge</strong>: goes up and down (memory in use, queue depth)</li><li><strong>Histogram</strong>: counts observations in buckets (latency), so you can compute percentiles</li></ul>
+<pre class="ex"><code><span class="o">rate(http_requests_total{status=~&quot;5..&quot;}[5m])                  # 5xx per second</span>
+<span class="o">sum(rate(http_requests_total{status=~&quot;5..&quot;}[5m])) / sum(rate(http_requests_total[5m]))   # error ratio</span>
+<span class="o">histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))   # p95</span></code></pre>
+<p><strong>Cardinality</strong> is the trap: a label with unbounded values (user ID, full URL) creates millions of series and takes Prometheus down. Labels should be a small, known set.</p>
+<h4>Dashboards</h4>
+<p>One dashboard per service with the golden signals at the top, then the dependencies, then resources. Mark <strong>deploys</strong> on the graphs, since most incidents follow a change. A dashboard with sixty panels nobody reads is a failure; design it for the person at 3 a.m.</p>
+<h4>SLI, SLO, SLA</h4>
+<ul><li><strong>SLI</strong> (indicator): a measurement of user-visible quality, as a ratio of good events to all events. "Share of requests served successfully in under 300 ms."</li><li><strong>SLO</strong> (objective): the target for the SLI over a window. "99.9 percent over 30 days."</li><li><strong>SLA</strong> (agreement): a contract with penalties, looser than the internal SLO.</li></ul>
+<p>Pick few SLOs, tied to what users feel (availability, latency of key journeys), not to server internals.</p>
+<h4>Error budgets</h4>
+<p><code>budget = 1 - SLO</code>. A 99.9 percent SLO over 30 days allows 0.1 percent of requests (or 43.2 minutes of full outage) to fail. Track how much you have <strong>burned</strong>. Healthy budget: ship features. Burning fast: pause risky releases and fix reliability. This gives product and engineering a shared, numeric way to decide.</p>
+<h4>Alerting that deserves a page</h4>
+<p>Alert on <strong>symptoms users feel</strong> (error ratio, latency SLO burn), not causes (a CPU spike that harms nobody). Every page should be <strong>urgent, actionable and new</strong>, with a link to a runbook. If an alert often needs no action, fix it or delete it: alert fatigue is how real pages get ignored. Use <strong>burn-rate alerts</strong>: page when the budget is burning fast enough to be gone in hours, ticket when it is slow.</p>
+<h4>Logs at scale</h4>
+<p>Centralize (ship from stdout with Fluent Bit, Vector or the OpenTelemetry Collector), set retention by value (debug logs for days, audit logs for years), index only what you search, and sample noisy logs.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Distributed tracing and OpenTelemetry</h4>
+<p>A trace is a tree of <strong>spans</strong>, each a timed operation with attributes, connected by a trace ID passed in a header (<code>traceparent</code>). <strong>OpenTelemetry (OTel)</strong> provides vendor-neutral SDKs, auto-instrumentation and a Collector that receives, processes and exports telemetry to any backend. Instrument once, change vendors without touching code. Sample (keep all errors and slow traces, a fraction of the rest) to control cost.</p>
+<h4>Percentiles and why averages lie</h4>
+<p>A mean of 200 ms can hide one request in twenty taking 4 seconds. Measure <strong>p50, p95, p99</strong>, from histograms. Aggregating percentiles across hosts by averaging them is wrong; aggregate the histogram buckets and compute the quantile after. Watch for <strong>coordinated omission</strong> in load tests that undercounts slow responses.</p>
+<h4>Multi-window burn-rate alerts</h4>
+<p>Page when the error budget is being consumed at 14x the sustainable rate over both 5 minutes and 1 hour; ticket at 3x over 6 hours and 3 days. Two windows cut false alarms (the short window confirms it is still happening, the long one that it matters).</p>
+<h4>Synthetic checks and real-user monitoring</h4>
+<p><strong>Synthetics</strong> (a script that logs in and buys something every minute from several regions) find outages before customers do and cover low-traffic hours. <strong>RUM</strong> (browser-side telemetry: page load, JS errors, Core Web Vitals) shows what real devices and networks experience.</p>
+<h4>Cost and retention</h4>
+<p>Telemetry costs real money, often a top cloud line item. Drop unused metrics, set label allow-lists, tier storage, sample traces. Measure it like any resource.</p>
+<h4>Security observability</h4>
+<p>Same pipelines carry audit and security events (auth failures, privilege changes, config changes) to the SIEM; see the <a href="../learn/log-analysis.html">SOC and log analysis</a> material. Protect telemetry: logs often hold sensitive data, and an attacker who can edit logs hides well.</p>
+<h4>Interview checks</h4>
+<ul><li>Metrics versus logs versus traces, and when you reach for each</li><li>The golden signals for a checkout service</li><li>Calculate the monthly error budget for 99.95 percent</li><li>What makes a good alert, and how do you cut noise</li><li>Why is high-cardinality labelling dangerous in Prometheus</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The checkout service has a <strong>99.9 percent availability SLO</strong> over a 30 day window. <code>slo.txt</code> has this window's request counts so far.</p>
+<p>Work out the share of the <strong>error budget still remaining</strong>, as a whole-number percentage. (Allowed failures = total x 0.1 percent. Budget used = failed / allowed.)</p>
+<p>Submit the number, e.g. <code>submit 40</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/devops.html">cheatsheet</a></span></h2><h3>promql</h3><dl class="man"><dt><code>rate(counter[5m])</code></dt><dd>per-second rate over 5 minutes</dd><dt><code>sum by (label) (expr)</code></dt><dd>aggregate by label</dd><dt><code>histogram_quantile(0.95, sum by (le)(rate(x_bucket[5m])))</code></dt><dd>p95 latency</dd><dt><code>up == 0</code></dt><dd>scrape targets that are down</dd><dt><code>increase(counter[1h])</code></dt><dd>total growth in an hour</dd></dl><h3>slo math</h3><dl class="man"><dt><code>error budget</code></dt><dd>1 - SLO</dd><dt><code>99.9 percent / 30 days</code></dt><dd>about 43 minutes of full outage</dd><dt><code>99.95 percent / 30 days</code></dt><dd>about 22 minutes</dd><dt><code>99.99 percent / 30 days</code></dt><dd>about 4.3 minutes</dd><dt><code>budget burned</code></dt><dd>bad events / (total events x (1 - SLO))</dd></dl><h3>signals</h3><dl class="man"><dt><code>latency, traffic, errors, saturation</code></dt><dd>the four golden signals</dd><dt><code>rate, errors, duration</code></dt><dd>RED for services</dd><dt><code>utilization, saturation, errors</code></dt><dd>USE for resources</dd></dl><h3>good alerts</h3><dl class="man"><dt><code>symptom over cause</code></dt><dd>page on user pain</dd><dt><code>runbook link in the alert</code></dt><dd>tell the responder what to do first</dd><dt><code>burn-rate windows</code></dt><dd>fast and slow budget burn</dd></dl></section><nav class="pager"><a href="devops-terraform.html">&lt; infrastructure as code with Terraform</a><a href="devops-incidents.html">incident response and on-call &gt;</a></nav><p><a href="../devops.html">cd ~/devops</a>  · <a href="../courses/DVO300.html">DVO300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "devops-observability", "title": "observability, SLOs and alerting", "user": "ops", "host": "ops", "brief": "The checkout service has a <strong>99.9 percent availability SLO<\/strong> over a 30 day window. <code>slo.txt<\/code> has this window's request counts so far.\n\nWork out the share of the <strong>error budget still remaining<\/strong>, as a whole-number percentage. (Allowed failures = total x 0.1 percent. Budget used = failed / allowed.)\n\nSubmit the number, e.g. <code>submit 40<\/code>.", "hints": ["Total requests is 10,000,000, so the budget allows 10,000 failures at 0.1 percent.", "Failed requests are 3,800. 3,800 / 10,000 is the share used. Remaining is 100 minus that."], "answers": ["81b8a03f97e8787c53fe1a86bda042b6f0de9b0ec9c09357e107c99ba4d6948a"], "solution": "QWxsb3dlZCBmYWlsdXJlczogMTAsMDAwLDAwMCB4IDAuMDAxID0gMTAsMDAwLiBVc2VkOiAzLDgwMCAvIDEwLDAwMCA9IDM4IHBlcmNlbnQuIFJlbWFpbmluZzogNjIgcGVyY2VudC4gV2l0aCA2MiBwZXJjZW50IG9mIHRoZSBidWRnZXQgbGVmdCBpdCBpcyBmaW5lIHRvIGtlZXAgc2hpcHBpbmcsIGJ1dCBjaGVjayB3aGV0aGVyIHRoZSAzLDgwMCBjYW1lIGZyb20gb25lIGluY2lkZW50IG9yIGEgc3RlYWR5IHRyaWNrbGU6IGEgc2xvdyBidXJuIGRlc2VydmVzIGEgdGlja2V0IGV2ZW4gd2hlbiBpdCBpcyBub3QgYSBwYWdlLgo=", "fs": {"/home/ops/devops/obs/slo.txt": "service: checkout\nslo: 99.9% of requests succeed (30 day window)\nwindow: 2026-10-29 to 2026-11-27 (complete)\nrequests_total:  10000000\nrequests_failed: 3800\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/ops/devops/obs", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

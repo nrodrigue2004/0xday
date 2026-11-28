@@ -1,0 +1,153 @@
+tagline: Drive a real browser from code with Playwright (and Selenium) without building a suite that fails every third run. Locators, waits, page objects and how to debug the flaky ones.
+sheet: qa
+:: simple
+**Browser automation** means a script opens a browser, clicks, types and checks what the page shows, the way a user would. It tests the whole stack at once, which is its strength and its cost: it is the slowest and most fragile layer of the pyramid. Use it for the **few journeys that matter**: sign up, log in, search, check out.
+
+### The tools
+- **Playwright**: modern, fast, auto-waits, ships Chromium, Firefox and WebKit, has Python, JavaScript, Java and .NET APIs. Best default today.
+- **Selenium (WebDriver)**: the long-standing standard; every language, huge install base, many job listings still ask for it. More manual waiting.
+- **Cypress**: JavaScript only, runs inside the browser, great developer experience, narrower browser reach.
+
+### A first Playwright test (Python)
+```
+# pip install pytest-playwright && playwright install
+from playwright.sync_api import Page, expect
+
+def test_login_shows_dashboard(page: Page):
+    page.goto("https://staging.example.test/login")
+    page.get_by_label("Email").fill("demo@example.test")
+    page.get_by_label("Password").fill("Demo-Pass-1")
+    page.get_by_role("button", name="Sign in").click()
+    expect(page.get_by_role("heading", name="Dashboard")).to_be_visible()
+```
+Run with `pytest --headed` to watch it, or headless (default) in CI.
+
+### Locators: how you find things
+Prefer what a user would see or a screen reader would announce:
+1. **Role and name**: `get_by_role("button", name="Pay")`
+2. **Label / placeholder / text**: `get_by_label`, `get_by_placeholder`, `get_by_text`
+3. **Test id**: `get_by_test_id("cart-total")` (an attribute such as `data-testid` the developers add for you)
+4. Last resort: CSS or XPath, tied to layout and breaks when the design changes
+
+> If you cannot find a stable locator, that is feedback for the developers: ask for a test id or an accessible name. Both help real users, too.
+
+```
+$ cat ~/qa/web/login_test.py
+```
+:: mid
+### Waiting: the cause of most flakiness
+The page is asynchronous. A script that clicks before the button exists, or reads text before the request returns, fails sometimes. The two bad fixes are `sleep(5)` (slow when it works, still fails when the server is slow) and retrying everything blindly.
+
+Playwright **auto-waits**: actions wait until the element is visible, enabled and stable, and `expect(...)` assertions **retry** until a timeout. Rely on that. In Selenium, use explicit waits for a condition:
+```
+WebDriverWait(driver, 10).until(EC.visibility_of_element_located((By.ID, "total")))
+```
+Never mix in `implicitly_wait` and explicit waits; the timeouts compound unpredictably. Wait for a **condition** (element visible, response received, URL changed), never for a duration.
+
+### Page objects
+Keep locators out of the tests. A class per page hides the mechanics, so when the login form changes you fix one file.
+```
+class LoginPage:
+    def __init__(self, page): self.page = page
+    def login(self, email, pw):
+        self.page.get_by_label("Email").fill(email)
+        self.page.get_by_label("Password").fill(pw)
+        self.page.get_by_role("button", name="Sign in").click()
+```
+Tests then read like the story: `LoginPage(page).login(user, pw)`; `expect(...)`.
+
+### Test data and state
+- Create data through the **API** or a seeded database, not through ten clicks of UI setup. UI only for what you are testing.
+- Reuse a logged-in session (`storage_state` in Playwright) so a hundred tests do not log in a hundred times.
+- Each test makes its own data (unique emails with a timestamp or UUID) and tests never depend on order.
+
+### Debugging a failure
+- **Trace viewer**: `--tracing on`, then `playwright show-trace trace.zip` replays every step with DOM snapshots and network.
+- Screenshots and video on failure, console logs, and the network log.
+- `page.pause()` or `PWDEBUG=1` opens the inspector; `playwright codegen URL` records actions as starter code.
+
+### Beyond the happy path
+Cross-browser projects, mobile viewport emulation (`devices["iPhone 13"]`), network interception to simulate a 500 from an API, file upload and download, iframes, multiple tabs, and accessibility checks with axe (`@axe-core/playwright`).
+:: complex
+### Why UI tests flake, and the checklist
+Intermittent failure comes from: fixed sleeps; shared or dirty test data; tests that depend on order; animations and overlays covering the target; third-party scripts and ads; real network calls to flaky services; timezones and dates; resource starvation on CI runners; actual race conditions in the product (yes, sometimes the test is right). Triage by **reproducing in a loop** (`--repeat-each 50`), reading the trace of a failing run, and asking whether the product or the test is wrong.
+
+### Flaky tests are a defect with an owner
+Quarantine a flaky test (tag it, run it separately, do not block merges) and file a bug with a deadline. A suite where people say "just rerun it" has stopped telling the truth. Track the **flake rate** per test and fix the top offenders first.
+
+### Architecture of a healthy UI suite
+- Small: dozens of journeys, not hundreds of permutations (push permutations to unit and API tests)
+- Parallel: shard across workers and CI machines (`--workers`, `--shard=1/4`)
+- Isolated: fresh browser context per test (cheap in Playwright), no shared accounts
+- Reproducible: pinned browser versions, a stable seeded environment, containers in CI
+- Observable: traces, videos, logs uploaded as CI artifacts
+
+### Visual and accessibility testing
+Screenshot comparison (`expect(page).to_have_screenshot()`, Percy, Chromatic) catches CSS regressions that assertions miss, at the cost of noise from fonts and animations. Accessibility scans (axe) catch roughly a third of WCAG problems automatically; the rest needs a human using a keyboard and a screen reader.
+
+### Security awareness
+Never put real credentials in test code or repos; read them from environment variables or the CI secret store. Run against staging with test accounts. Do not point automation at sites you do not own.
+
+### Interview checks
+- Why `sleep` is wrong, and what you do instead
+- Locator strategy: what you prefer and why
+- Explain the page object pattern and when it is overkill
+- A test fails 1 in 10 runs on CI but never locally: your steps
+- Selenium versus Playwright trade-offs
+:: ref
+### playwright (python)
+page.goto(url) | open a page
+page.get_by_role("button", name="Pay") | locate by accessible role
+page.get_by_label("Email").fill(x) | type into a labelled field
+page.get_by_test_id("id").click() | click by data-testid
+expect(locator).to_be_visible() | auto-retrying assertion
+expect(page).to_have_url(re) | assert URL
+page.route("**/api/*", handler) | intercept or mock requests
+context.storage_state(path=f) | save a logged-in session
+### cli
+playwright install | download browsers
+playwright codegen URL | record actions as code
+playwright show-trace trace.zip | replay a failed run
+pytest --headed --slowmo 300 | watch the run
+pytest --tracing on | record traces
+pytest --browser firefox | pick a browser
+### selenium
+driver.find_element(By.ID, "x") | find element
+WebDriverWait(driver, 10).until(EC.visibility_of_element_located(...)) | explicit wait
+:: lab
+host: qa
+user: tester
+cwd: /home/tester/qa/web
+:: brief
+The login test passes locally and fails about one run in three on CI. `login_test.py` is the script and `ci-runs.txt` shows the last five runs on the shared CI runner.
+
+Find the **line number** in `login_test.py` of the line that most likely causes the flakiness.
+
+Submit the number, e.g. `submit 3`.
+:: answer
+9
+:: hint
+Look at the CI timings: the failures happen when the page takes longer than one second to load.
+:: hint
+`grep -n sleep login_test.py` shows the line with a fixed wait.
+:: solution
+Line 9 is `time.sleep(1)`. It waits one second and then reads the dashboard heading. On a slow runner the login redirect takes more than a second, so the heading is not there yet. Replace it with `expect(page.get_by_role("heading", name="Dashboard")).to_be_visible()`, which retries until the condition is true.
+:: verify
+grep -n sleep login_test.py
+:: file /home/tester/qa/web/login_test.py
+import time
+from playwright.sync_api import Page, expect
+
+def test_login(page: Page):
+    page.goto("https://staging.example.test/login")
+    page.get_by_label("Email").fill("demo@example.test")
+    page.get_by_label("Password").fill("Demo-Pass-1")
+    page.get_by_role("button", name="Sign in").click()
+    time.sleep(1)
+    assert page.locator("h1").inner_text() == "Dashboard"
+:: file /home/tester/qa/web/ci-runs.txt
+run 501  login_test  PASS  redirect took 0.4s
+run 502  login_test  PASS  redirect took 0.7s
+run 503  login_test  FAIL  redirect took 1.8s   AssertionError: '' != 'Dashboard'
+run 504  login_test  PASS  redirect took 0.6s
+run 505  login_test  FAIL  redirect took 2.2s   AssertionError: '' != 'Dashboard'

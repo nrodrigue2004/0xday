@@ -1,0 +1,130 @@
+tagline: Tests that do not run on every change are decorations. Wire tests into CI, keep the suite trustworthy, measure performance under load, and report quality with numbers people believe.
+sheet: qa
+:: simple
+### Tests belong in the pipeline
+A **CI (continuous integration)** server builds and tests every change automatically. If a test fails, the change does not merge. That is the whole point: the suite is the team's safety net, and it only works if it runs **every time** and people **trust** the result.
+
+### A typical test stage
+```
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: pytest --junitxml=report.xml --cov=app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-report, path: report.xml }
+```
+`if: always()` uploads the report even when tests fail, which is exactly when you want it.
+
+### Fast feedback first
+Order stages by cost: lint and unit tests (seconds) before integration (minutes) before UI (longer). Fail fast. A developer who waits 40 minutes for an answer stops waiting and starts guessing.
+
+### Reading a failed run
+Open the job log, find the first red step, read the assertion and the diff, check whether it also fails on `main` (broken main versus your change), and look at artifacts (screenshots, traces, logs). Decide: product bug, test bug, environment problem, or flake.
+
+```
+$ cat ~/qa/ci/k6-summary.txt
+```
+:: mid
+### Flaky tests
+A flaky test passes and fails on the same code. Cost: every red build gets a shrug, real failures get ignored, and rerun-until-green becomes habit. Policy that works: **detect** (rerun failures once, record that they flipped), **quarantine** (move out of the blocking set), **ticket with an owner and a date**, **fix or delete**. A deleted flaky test is more honest than one everyone ignores.
+
+### Test reports and visibility
+Output **JUnit XML** (a common format) so CI can show per-test results, history and slowest tests. Tools: Allure, ReportPortal, the built-in test tab in GitHub Actions, GitLab and Jenkins. Trend lines (duration, failure rate, flake rate) matter more than a single run.
+
+### Parallelism and speed
+Split by file or by timing across machines (`pytest -n auto`, Playwright `--shard`), cache dependencies, use slim containers, and run expensive suites on merge or nightly rather than on every push. Measure **time to feedback** as a quality metric in itself.
+
+### Environments and test data
+- **Ephemeral environments** per pull request (containers) beat one shared "staging" everyone fights over
+- **Seed data** from scripts, never from a copy of production; if you must use production-shaped data, anonymize it
+- Reset state between runs; unique names so parallel tests do not collide
+- Mock or sandbox third parties (payment sandboxes, fake email inbox such as MailHog)
+
+### Quality gates
+Rules a build must pass: all tests green, coverage on **changed** lines above a threshold, no new critical findings from the dependency and code scanners, lint clean, performance within budget. Gates should be few, automatic and explainable.
+
+### Performance testing basics
+Questions: how fast, how many users, where does it break, does it recover?
+- **Load test**: expected traffic. **Stress**: beyond it until it breaks. **Soak**: hours at steady load, finds leaks. **Spike**: sudden burst.
+- Measure **percentiles**, not averages. p95 of 800 ms means 1 in 20 requests is slower than that. Averages hide the pain.
+- Tools: **k6** (JavaScript scripts, great for CI), JMeter, Locust (Python), Gatling.
+```
+// k6
+export const options = { thresholds: { http_req_failed: ["rate<0.01"], http_req_duration: ["p(95)<500"] } };
+export default function () { http.get("https://staging.example.test/api/products"); sleep(1); }
+```
+`k6 run script.js` exits non-zero when a threshold fails, so CI can gate on it.
+:: complex
+### Mutation testing and test quality
+Coverage tells you what ran; mutation testing tells you what is **checked** (see the fundamentals chapter). Run it nightly on core modules, not on every push.
+
+### Regression suite design
+Tag tests by purpose: `smoke` (minutes, every deploy), `regression` (on merge or nightly), `slow` or `e2e`. Every production bug gets a **regression test** before the fix merges; over time the suite becomes the team's memory. Prune: delete tests for removed features and duplicates that test the same thing at three levels.
+
+### Release testing and canaries
+Before release: smoke on the release candidate, regression pass rate, performance versus the last release, upgrade and rollback rehearsed. After: **synthetic monitoring** (a script that logs in and buys something every five minutes against production) and dashboards. QA that stops at "deployed" misses the failures that only show under real traffic.
+
+### Security checks in the test pipeline
+Dependency scanning (`pip-audit`, `npm audit`, Dependabot), secret scanning (gitleaks), SAST (Semgrep, CodeQL), DAST against staging (OWASP ZAP baseline). Treat findings as bugs with severity, triaged like any others. See the [secure development track](../sdl.html).
+
+### Accessibility and localization
+Automated axe scans in the UI suite, plus a manual keyboard-only and screen-reader pass for key flows. Localization: long German strings, right-to-left text, date, number and currency formats, character sets.
+
+### Career map
+Manual QA analyst, then QA automation engineer, then SDET (software developer in test) who builds frameworks and tooling, then test lead or quality engineering manager. Lateral moves into DevOps (see the [DevOps track](../devops.html)), development, security testing and product. Certifications such as ISTQB Foundation are common in listings; the portfolio matters more: a public repo with a Playwright suite, an API suite and a CI workflow.
+
+### Interview checks
+- A suite takes 45 minutes: how do you speed it up
+- Your first steps with a flaky test
+- Why p95 over average
+- What belongs in a quality gate, and what would you refuse to gate on
+- Design a test strategy for a new payments feature
+:: ref
+### k6
+k6 run script.js | run a load test
+k6 run --vus 50 --duration 2m script.js | 50 virtual users for two minutes
+thresholds: http_req_duration p(95)<500 | fail the run when p95 is over 500 ms
+thresholds: http_req_failed rate<0.01 | fail when over 1 percent of requests fail
+### ci
+pytest --junitxml=report.xml | machine-readable results
+if: always() | upload artifacts even on failure
+--shard=1/4 | run one quarter of the suite
+pytest -n auto | use every core
+### metrics
+defect escape rate | production bugs / all bugs
+flake rate | flipped results / runs
+time to feedback | push to result
+p95 / p99 | latency a slow request actually sees
+:: lab
+host: qa
+user: tester
+cwd: /home/tester/qa/ci
+:: brief
+The nightly load test ran against staging. `k6-summary.txt` has the thresholds the team agreed (**p95 under 500 ms**) and the per-endpoint results. Exactly one endpoint breaks the threshold.
+
+Submit its **path**, e.g. `submit /api/x`.
+:: answer
+/api/search
+:: hint
+Compare each endpoint's p(95) column with the 500 ms threshold. The units are ms.
+:: hint
+`grep api k6-summary.txt | awk '$3 > 500'` lists endpoint rows where the third column (p95) is over 500.
+:: solution
+`/api/search` has a p95 of 1240 ms with an average of only 210 ms. The average looked fine; the slowest 5 percent of users waited over a second. The usual next step is the query plan (a missing index) or a cold cache.
+:: verify
+grep api k6-summary.txt | awk '$3 > 500'
+:: file /home/tester/qa/ci/k6-summary.txt
+# threshold: p95 < 500 ms, errors < 1%
+# path           avg_ms  p95_ms  errors
+/api/products    120     310     0.0%
+/api/cart        95      240     0.1%
+/api/search      210     1240    0.2%
+/api/checkout    180     480     0.4%
+/api/profile     60      150     0.0%

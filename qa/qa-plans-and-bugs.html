@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>test plans, cases and bug reports :: ~/qa :: 0xDay</title>
+<meta name="description" content="Software testing and qa, test plans, cases and bug reports: What goes in a plan, how to write a case, severity versus priority, a report developers can act on. Lab: find the report with no steps.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">qa --chapter qa-plans-and-bugs</p>
+<h1>~/qa/qa-plans-and-bugs</h1>
+<p>The documents are half the job. Write test plans and cases people can run, and bug reports a developer can act on without asking you a single question.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="qa-plans-and-bugs">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Why paper matters</h4>
+<p>Testing that cannot be explained cannot be repeated, reviewed or trusted. The documents are not bureaucracy for its own sake; they answer: what are we testing, how, who does it, and how will we know we are done?</p>
+<h4>A test plan, in one page</h4>
+<p>A plan is a short agreement, not a novel. A useful one covers:</p>
+<ul><li><strong>Scope</strong>: what is in, what is explicitly out</li><li><strong>Approach</strong>: manual, automated, which levels, which tools</li><li><strong>Environments and data</strong>: where tests run, what accounts and data they need</li><li><strong>Entry and exit criteria</strong>: when testing can start, and what "done" means (for example, no open critical bugs, 95 percent of planned cases run)</li><li><strong>Risks</strong>: what could derail it (late build, shared test environment, no test data)</li><li><strong>Roles and schedule</strong></li></ul>
+<h4>A test case</h4>
+<p>One check, written so someone else can run it and get the same answer.</p>
+<pre class="ex"><code><span class="o">ID:        TC-142</span>
+<span class="o">Title:     Login rejects an expired password</span>
+<span class="o">Precondition: user &quot;demo&quot; exists, password expired yesterday</span>
+<span class="o">Steps:     1. Open /login</span>
+<span class="o">           2. Enter demo / OldPass1!</span>
+<span class="o">           3. Click Sign in</span>
+<span class="o">Expected:  Message &quot;Your password has expired&quot;, reset link shown, no session created</span>
+<span class="o">Priority:  High</span></code></pre>
+<p>Good cases are <strong>specific</strong> (exact data, exact expected result), <strong>independent</strong> (do not rely on another case running first), and have <strong>one reason to fail</strong>.</p>
+<h4>A bug report</h4>
+<p>The only thing a developer reads. A good one has:</p>
+<ul><li><strong>Title</strong> that says what and where: "Checkout: total shows $0.00 after removing coupon", not "checkout broken"</li><li><strong>Environment</strong>: build, browser or device, OS, account type</li><li><strong>Steps to reproduce</strong>: numbered, minimal, from a clean state</li><li><strong>Expected</strong> result and <strong>actual</strong> result</li><li><strong>Evidence</strong>: screenshot, log line, request ID, short video</li><li><strong>Severity</strong> and <strong>frequency</strong>: always, sometimes (how often), once</li></ul>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/qa/bugs/BUG-212.txt</span><button class="run" type="button" data-cmd="cat ~/qa/bugs/BUG-212.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Severity versus priority</h4>
+<p>They are different questions and teams mix them up constantly.</p>
+<ul><li><strong>Severity</strong>: how bad is the effect on the system or user? (critical: data loss or outage; major: key feature broken; minor: workaround exists; trivial: cosmetic)</li><li><strong>Priority</strong>: how soon do we fix it, given business context?</li></ul>
+<p>A typo in the company name on the home page is low severity and high priority. A crash in a feature used once a year by two people is high severity and low priority. QA proposes severity; the product owner and team set priority.</p>
+<h4>Bug life cycle</h4>
+<p><code>new</code> to <code>triaged</code> to <code>assigned</code> to <code>in progress</code> to <code>fixed</code> to <code>verified</code> to <code>closed</code>, with side exits: <code>duplicate</code>, <code>cannot reproduce</code>, <code>won&#x27;t fix</code>, <code>works as designed</code>, and <code>reopened</code> when the fix fails. <strong>Verify fixes</strong> on the build that contains them, in the same environment, and rerun the original steps plus nearby ones.</p>
+<h4>Getting from "it broke" to a minimal reproduction</h4>
+<ol><li>Reproduce it twice from a clean state</li><li>Remove steps until it stops reproducing, then put the last one back</li><li>Vary one thing at a time: browser, account, data, network</li><li>Find the boundary: when did it start working? (build, date, flag)</li><li>Collect the evidence: console errors, network response, server log and request ID</li></ol>
+<h4>Traceability</h4>
+<p>Link requirement to test cases to bugs. A <strong>traceability matrix</strong> answers "is every requirement covered?" and "which tests should I rerun if this requirement changes?" In tools this is a link field in Jira, Xray, TestRail or Zephyr.</p>
+<h4>Writing test cases from a user story</h4>
+<p>Story: "As a shopper I can apply one coupon per order." Acceptance criteria are examples: valid coupon applies; second coupon is rejected; expired coupon shows a message; coupon plus gift card. Each example becomes a case. Ask about the ones the story does not mention (stacking with sale price, minimum spend, currency rounding).</p>
+<h4>Tools</h4>
+<p>Jira (issues, workflows), TestRail, Xray and Zephyr (test management), Confluence or Notion (plans), a spreadsheet is a legitimate start. The artifact matters more than the tool.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Test strategy versus test plan</h4>
+<p>A <strong>strategy</strong> is long-lived and org-wide: levels, tools, quality gates, environments, who owns what. A <strong>plan</strong> is per project or release. If you are asked for "the strategy", write about principles and trade-offs; if asked for "the plan", write dates, scope and exit criteria.</p>
+<h4>Triage meetings that work</h4>
+<p>Bring data: count by severity, age, by component, escape rate. Decide each bug in under two minutes: fix now, fix in this release, defer with a named owner and date, or close. Never leave "later" without an owner. Look for the cluster: eight bugs in one module is a design problem, not eight bugs.</p>
+<h4>Metrics that mean something</h4>
+<ul><li><strong>Defect escape rate</strong>: bugs found in production divided by all bugs found. The number that matters most.</li><li><strong>Mean time to detect / fix</strong> by severity</li><li><strong>Flaky test rate</strong> (see CI chapter)</li><li><strong>Reopen rate</strong>: fixes that did not fix</li></ul>
+<p>Avoid counting "bugs found per tester" as performance. It rewards filing trivia and punishes people who prevent bugs.</p>
+<h4>Release readiness</h4>
+<p>A go/no-go checklist is evidence, not a vote: open blockers, regression pass rate, performance versus baseline, known issues and their workarounds, rollback plan, monitoring in place, support briefed. QA's job is to <strong>inform</strong> the decision with facts and risks, not to be the gate everyone blames.</p>
+<h4>Communicating a hard message</h4>
+<p>"This is not ready" lands better as: what I tested, what I found, what the user impact is, what options we have (fix, ship with a flag off, ship with a known issue and a workaround), and my recommendation. Bring a decision, not just a problem.</p>
+<h4>Interview checks</h4>
+<ul><li>Walk through a bug report you wrote and what made it easy to fix</li><li>Severity versus priority with an example of each extreme</li><li>What would be in your exit criteria</li><li>How do you handle "cannot reproduce" from a developer</li><li>What do you do when you disagree with a release decision</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>Three bug reports are waiting in <code>~/qa/bugs/</code>. A developer bounced one of them back with "cannot reproduce, no steps". Which report is <strong>missing its steps to reproduce</strong>?</p>
+<p>Submit the ID, e.g. <code>submit BUG-100</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/qa.html">cheatsheet</a></span></h2><h3>bug report fields</h3><dl class="man"><dt><code>title</code></dt><dd>what and where, specific</dd><dt><code>environment</code></dt><dd>build, device, OS, browser, account</dd><dt><code>steps</code></dt><dd>numbered, minimal, from clean state</dd><dt><code>expected / actual</code></dt><dd>two lines, side by side</dd><dt><code>evidence</code></dt><dd>screenshot, log, request ID</dd><dt><code>severity</code></dt><dd>critical, major, minor, trivial</dd><dt><code>priority</code></dt><dd>when we fix it (business call)</dd></dl><h3>life cycle</h3><dl class="man"><dt><code>new, triaged, assigned, fixed, verified, closed</code></dt><dd>normal path</dd><dt><code>duplicate, cannot reproduce, won&#x27;t fix</code></dt><dd>side exits</dd><dt><code>reopened</code></dt><dd>fix failed verification</dd></dl></section><nav class="pager"><a href="qa-fundamentals.html">&lt; testing fundamentals and test design</a><a href="qa-pytest.html">pytest and automated unit tests &gt;</a></nav><p><a href="../qa.html">cd ~/qa</a>  · <a href="../courses/QA300.html">QA300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "qa-plans-and-bugs", "title": "test plans, cases and bug reports", "user": "tester", "host": "qa", "brief": "Three bug reports are waiting in <code>~/qa/bugs/<\/code>. A developer bounced one of them back with \"cannot reproduce, no steps\". Which report is <strong>missing its steps to reproduce<\/strong>?\n\nSubmit the ID, e.g. <code>submit BUG-100<\/code>.", "hints": ["<code>ls bugs<\/code> then <code>cat<\/code> each report. Look for the section named Steps.", "<code>grep -L Steps bugs/*<\/code> lists the files that do not contain the word."], "answers": ["c02ca03e112edcfef3ef55140b2c85b37580a0c4195a7f0e699df5a2cd3d26af"], "solution": "QlVHLTIxNCBoYXMgYSB0aXRsZSwgZW52aXJvbm1lbnQgYW5kIGEgc2NyZWVuc2hvdCwgYnV0IG5vIHN0ZXBzIGFuZCBubyBleHBlY3RlZCByZXN1bHQsIHNvIHRoZSBkZXZlbG9wZXIgaGFzIG5vdGhpbmcgdG8gcmVwZWF0LiBUaGUgZml4IGlzIHRvIGFkZCBudW1iZXJlZCBzdGVwcyBmcm9tIGEgY2xlYW4gc3RhdGUgYW5kIGEgbGluZSBzYXlpbmcgd2hhdCBzaG91bGQgaGF2ZSBoYXBwZW5lZC4K", "fs": {"/home/tester/qa/bugs/BUG-212.txt": "Title: Checkout total shows $0.00 after removing coupon\nEnv: build 4.8.1, Chrome 128, Windows 11, member account\nSteps:\n1. Add item SKU-77 to cart\n2. Apply coupon SPRING10\n3. Remove coupon from the cart page\nExpected: total returns to $39.00\nActual: total shows $0.00, order can be placed\nSeverity: critical  Frequency: always\n", "/home/tester/qa/bugs/BUG-213.txt": "Title: Profile page: avatar upload rejects .jpeg files\nEnv: build 4.8.1, Safari 17, macOS\nSteps:\n1. Open Profile\n2. Choose a file named photo.jpeg (240 KB)\nExpected: image uploads\nActual: error \"Unsupported type\"; photo.jpg works\nSeverity: minor  Frequency: always\n", "/home/tester/qa/bugs/BUG-214.txt": "Title: Search is broken\nEnv: build 4.8.1\nEvidence: screenshot attached (search-error.png)\nSeverity: major\nNotes: happens a lot\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/tester/qa", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

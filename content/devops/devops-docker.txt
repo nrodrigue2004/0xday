@@ -1,0 +1,182 @@
+tagline: Containers package an app and everything it needs so it runs the same everywhere. Images, Dockerfiles, volumes, networks, Compose, and how to keep images small and safe.
+sheet: docker
+sheet_summary: Docker and Compose commands, Dockerfile instructions and image hygiene
+:: simple
+### The problem
+"Works on my machine." The app needs Python 3.12, a certain library and an environment variable, and the server has something else. A **container** bundles the app with its libraries and runtime so it behaves the same on a laptop, in CI and in production.
+
+### Container versus virtual machine
+A VM virtualizes hardware and runs a full guest OS: heavy, minutes to start. A container is an **isolated process** on the host's kernel, using Linux features (**namespaces** for what it can see, **cgroups** for how much it can use). It starts in a second and uses megabytes. The trade: containers share the kernel, so isolation is weaker than a VM's.
+
+### Image and container
+- An **image** is a read-only template: files plus metadata, built in **layers**
+- A **container** is a running instance of an image
+- A **registry** (Docker Hub, GitHub Container Registry, ECR) stores images
+
+```
+$ docker run -d --name web -p 8080:80 nginx:1.27
+$ docker ps
+$ docker logs web
+$ docker exec -it web sh
+$ docker stop web && docker rm web
+```
+`-d` runs in the background, `-p host:container` publishes a port, `exec` opens a shell inside. Containers are **disposable**: anything written inside is gone when it is removed, unless you mounted a volume.
+
+### A Dockerfile
+```
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+USER 10001
+EXPOSE 8000
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "app:app"]
+```
+Build with `docker build -t shop:1.0 .`, run with `docker run -p 8000:8000 shop:1.0`.
+
+```
+$ cat ~/devops/docker/Dockerfile
+```
+:: mid
+### Layers and the cache
+Each instruction makes a layer, and Docker reuses a layer if the instruction **and everything before it** is unchanged. So order matters: put what changes rarely (install dependencies) before what changes constantly (your source). Copy `requirements.txt` first, install, **then** copy the code, and a code change does not reinstall every package.
+
+### Data: volumes and bind mounts
+- **Volume** (`-v pgdata:/var/lib/postgresql/data`): managed by Docker, survives container removal; use for databases
+- **Bind mount** (`-v $(pwd):/app`): a host folder, great for development
+- **tmpfs**: memory only, for scratch or secrets
+
+### Networking
+Containers on a user-defined network reach each other **by name** (`db:5432`). `-p 8080:80` publishes a container port on the host. Do not publish a database port to the world because you can.
+```
+docker network create appnet
+docker run -d --network appnet --name db -e POSTGRES_PASSWORD=dev postgres:16
+docker run -d --network appnet --name api -p 8000:8000 shop:1.0
+```
+
+### Docker Compose
+Describe several containers in one `compose.yaml` and start them together.
+```
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      DATABASE_URL: postgres://app:dev@db:5432/app
+    depends_on: [db]
+  db:
+    image: postgres:16
+    volumes: [pgdata:/var/lib/postgresql/data]
+    environment: { POSTGRES_PASSWORD: dev, POSTGRES_USER: app, POSTGRES_DB: app }
+volumes:
+  pgdata:
+```
+`docker compose up -d`, `docker compose logs -f api`, `docker compose down` (add `-v` to delete volumes too). Compose is for dev and small deployments; production usually means Kubernetes or a managed service.
+
+### Configuration
+Pass config with `-e KEY=value`, `--env-file`, or secrets managers. **Never bake secrets into an image.** Anyone who can pull the image can read every layer, and `docker history` shows the commands.
+:: complex
+### Small, fast, safe images
+- Use a **slim or distroless** base (`python:3.12-slim`, `gcr.io/distroless/static`); fewer packages, fewer vulnerabilities, faster pulls
+- **Multi-stage builds** compile in a fat image and copy only the result into a tiny one
+```
+FROM golang:1.23 AS build
+WORKDIR /src
+COPY . .
+RUN CGO_ENABLED=0 go build -o /out/app ./cmd/app
+
+FROM gcr.io/distroless/static
+COPY --from=build /out/app /app
+USER nonroot
+ENTRYPOINT ["/app"]
+```
+- `.dockerignore` keeps `.git`, `node_modules`, `.env` out of the build context
+- Pin versions (`postgres:16.4`) and ideally digests (`@sha256:...`) so a rebuild is repeatable
+
+### Security
+- Run as a **non-root user** (`USER`)
+- Read-only root filesystem (`--read-only`), drop capabilities (`--cap-drop ALL`), no `--privileged`
+- Never mount `/var/run/docker.sock` into a container: it is root on the host
+- Scan images (**Trivy**, Grype, Docker Scout) in CI and fail on critical findings with a fix available
+- Rebuild regularly for base-image patches; sign images (cosign) and verify at deploy
+- Do not run SSH in containers; use `exec` or your orchestrator
+
+### Debugging
+`docker logs -f`, `docker inspect` (JSON of everything), `docker stats` (CPU and memory), `docker top`, `docker exec -it c sh`, `docker events`. If it exits immediately, `docker ps -a` and `docker logs` show the exit code: **137** is killed (often out of memory), **1** app error, **127** command not found.
+
+### Image size forensics
+`docker history shop:1.0` shows each layer's size and command; `dive` browses layers. Typical culprits: build tools in the final image, `apt` caches (`rm -rf /var/lib/apt/lists/*` in the same `RUN`), copying the whole repo, big test data.
+
+### Beyond Docker
+The image format is the **OCI** standard. **containerd** and **CRI-O** are runtimes Kubernetes uses; **Podman** runs containers daemonless and rootless; **Buildah** and **Kaniko** build images in CI without a Docker daemon.
+
+### Interview checks
+- Container versus VM, and what a container really is on Linux
+- Why does ordering of Dockerfile instructions matter
+- How do you keep a secret out of an image
+- Explain a multi-stage build and why you would use one
+- A container restarts every few seconds: your steps
+:: ref
+### run and inspect
+docker run -d --name n -p 8080:80 img | start in background, publish a port
+docker ps -a | running and stopped containers
+docker logs -f n | follow logs
+docker exec -it n sh | shell inside
+docker inspect n | full JSON detail
+docker stats | live CPU and memory
+docker stop n && docker rm n | stop and remove
+### images
+docker build -t name:tag . | build
+docker images | list
+docker history img | layers and sizes
+docker pull / push | registry transfer
+docker image prune | remove dangling images
+docker system df | disk used by docker
+### compose
+docker compose up -d | start the stack
+docker compose logs -f svc | follow one service
+docker compose down -v | stop and delete volumes
+### dockerfile
+FROM / WORKDIR / COPY / RUN | base, folder, files, build command
+ENV / ARG | runtime variable / build-time variable
+USER | stop running as root
+CMD / ENTRYPOINT | default command / fixed executable
+HEALTHCHECK | how to tell it is healthy
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/docker
+:: brief
+A scan flagged the `shop-api` image: **a credential is baked into it**. `Dockerfile` is the file that built it, and `docker-history.txt` is the output of `docker history`.
+
+Find the **line number** in `Dockerfile` that sets the secret.
+
+Submit the number, e.g. `submit 4`.
+:: answer
+5
+:: hint
+Look for an `ENV` or `ARG` instruction that holds something that should be secret.
+:: hint
+`grep -n -i "key\|token\|password\|secret" Dockerfile`
+:: solution
+Line 5 is `ENV STRIPE_API_KEY=sk_live_...`. Every layer is readable by anyone who can pull the image, and `docker history` prints it. Rotate the key now, then pass it at runtime (an orchestrator secret or an environment variable from a vault) and add secret scanning to CI so the next one is caught before the push.
+:: verify
+grep -n -i "key" Dockerfile
+:: file /home/ops/devops/docker/Dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+ENV STRIPE_API_KEY=sk_live_EXAMPLE0000000000
+COPY . .
+USER 10001
+EXPOSE 8000
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "app:app"]
+:: file /home/ops/devops/docker/docker-history.txt
+IMAGE         CREATED BY                                      SIZE
+a91c...       CMD ["gunicorn" "-b" "0.0.0.0:8000" "app:app"]  0B
+b72d...       USER 10001                                      0B
+c55e...       COPY . . # buildkit                             1.2MB
+d03f...       ENV STRIPE_API_KEY=sk_live_EXAMPLE0000000000    0B
+e18a...       RUN pip install -r requirements.txt             41MB

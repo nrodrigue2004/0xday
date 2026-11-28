@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>infrastructure as code with Terraform :: ~/devops :: 0xDay</title>
+<meta name="description" content="Devops and sre, infrastructure as code with Terraform: State, plan and apply, modules, drift, CI for infrastructure. Lab: spot the database replacement in a plan.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">devops --chapter devops-terraform</p>
+<h1>~/devops/devops-terraform</h1>
+<p>Infrastructure as code means servers, networks and databases come from files you review, version and rerun. Terraform concepts, state, plan and apply, modules, and the mistakes that delete production.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="devops-terraform">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>The problem</h4>
+<p>Someone clicks through a console to build a server, a network, a database. Six months later nobody remembers exactly how, the staging copy differs in ways no one can list, and rebuilding after a disaster is guesswork. <strong>Infrastructure as code (IaC)</strong> puts the definition in files: reviewed in pull requests, versioned in git, repeatable on demand.</p>
+<h4>Declarative</h4>
+<p><strong>Terraform</strong> (and OpenTofu, its open fork) is declarative: you describe the <strong>end state</strong> ("a network with these subnets, a database of this size") and it works out what to create, change or destroy. Compare with a bash script that says "run these steps", which breaks the second time you run it.</p>
+<h4>The vocabulary</h4>
+<ul><li><strong>Provider</strong>: plugin for a platform (aws, azurerm, google, kubernetes, github)</li><li><strong>Resource</strong>: one thing to manage (<code>aws_s3_bucket</code>, <code>aws_instance</code>)</li><li><strong>Data source</strong>: read-only lookup of something that exists</li><li><strong>Variable / output</strong>: inputs and results of a configuration</li><li><strong>State</strong>: Terraform's record of what it created, mapping your code to real IDs</li><li><strong>Module</strong>: a reusable bundle of resources</li></ul>
+<h4>A small example</h4>
+<pre class="ex"><code><span class="o">terraform {</span>
+<span class="o">  required_providers { aws = { source = &quot;hashicorp/aws&quot;, version = &quot;~&gt; 5.0&quot; } }</span>
+<span class="o">}</span>
+<span class="o">provider &quot;aws&quot; { region = &quot;us-east-1&quot; }</span>
+<span class="o"></span>
+<span class="o">variable &quot;env&quot; { type = string }</span>
+<span class="o"></span>
+<span class="o">resource &quot;aws_s3_bucket&quot; &quot;logs&quot; {</span>
+<span class="o">  bucket = &quot;shop-${var.env}-logs&quot;</span>
+<span class="o">}</span>
+<span class="o"></span>
+<span class="o">output &quot;bucket_arn&quot; { value = aws_s3_bucket.logs.arn }</span></code></pre>
+<h4>The workflow</h4>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">terraform init       # download providers, set up the backend</span><button class="run" type="button" data-cmd="terraform init       # download providers, set up the backend" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">terraform fmt        # format</span><button class="run" type="button" data-cmd="terraform fmt        # format" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">terraform validate   # syntax and consistency</span><button class="run" type="button" data-cmd="terraform validate   # syntax and consistency" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">terraform plan       # show what WOULD change, touch nothing</span><button class="run" type="button" data-cmd="terraform plan       # show what WOULD change, touch nothing" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">terraform apply      # do it</span><button class="run" type="button" data-cmd="terraform apply      # do it" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">terraform destroy    # tear it all down</span><button class="run" type="button" data-cmd="terraform destroy    # tear it all down" title="run in the sandbox">▶ run</button></code></pre>
+<p><strong>Read the plan.</strong> <code>+</code> create, <code>~</code> update in place, <code>-</code> destroy, <code>-/+</code> replace (destroy and recreate). A replace on a database means data loss.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/devops/tf/plan.txt</span><button class="run" type="button" data-cmd="cat ~/devops/tf/plan.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>State, the part that bites</h4>
+<p>State maps <code>aws_s3_bucket.logs</code> to the real bucket. Lose it and Terraform wants to create duplicates; edit it carelessly and it forgets resources. Rules:</p>
+<ul><li>Store state <strong>remotely</strong> with <strong>locking</strong> (S3 plus DynamoDB lock, Terraform Cloud, Azure Storage, GCS) so two people cannot apply at once</li><li>State can contain <strong>secrets in plain text</strong>; encrypt it and limit who can read it</li><li>Never edit state by hand. Use <code>terraform state list</code>, <code>state mv</code>, <code>import</code>, <code>state rm</code></li><li>One state per environment and per blast-radius. A single giant state makes every plan slow and every mistake large.</li></ul>
+<h4>Variables, locals, outputs</h4>
+<p><code>variable</code> for inputs (type, default, description, <code>sensitive = true</code>), <code>locals</code> for computed names, <code>output</code> to expose values to other configs or to you. Set values by <code>-var</code>, <code>terraform.tfvars</code>, <code>*.auto.tfvars</code> or <code>TF_VAR_name</code>. Do not commit tfvars files that hold secrets.</p>
+<h4>Loops and conditions</h4>
+<p><code>count</code> (a number) and <code>for_each</code> (a map or set) create many similar resources. Prefer <code>for_each</code>: items are keyed by name, so removing one in the middle does not renumber and destroy the rest.</p>
+<pre class="ex"><code><span class="o">resource &quot;aws_iam_user&quot; &quot;dev&quot; {</span>
+<span class="o">  for_each = toset([&quot;ana&quot;, &quot;bo&quot;, &quot;cy&quot;])</span>
+<span class="o">  name     = each.key</span>
+<span class="o">}</span></code></pre>
+<h4>Modules</h4>
+<p>A module is a folder of <code>.tf</code> files with variables and outputs, called from another configuration.</p>
+<pre class="ex"><code><span class="o">module &quot;network&quot; {</span>
+<span class="o">  source = &quot;./modules/network&quot;</span>
+<span class="o">  cidr   = &quot;10.20.0.0/16&quot;</span>
+<span class="o">}</span></code></pre>
+<p>Use them for patterns repeated across environments. Do not wrap every single resource in a module; the indirection costs more than it saves. Pin versions of registry modules.</p>
+<h4>Environments</h4>
+<p>Same code, different values: a directory per environment calling shared modules, or workspaces for small cases. Avoid copy-paste per environment, and avoid clever conditionals that make <code>prod</code> and <code>staging</code> impossible to reason about.</p>
+<h4>Drift</h4>
+<p>Someone changes a resource in the console. <code>terraform plan</code> shows the difference between code, state and reality. Decide: update the code to match, or apply to put it back. Restrict console write access in production so drift is rare.</p>
+<h4>Dependencies</h4>
+<p>Terraform builds a graph from references (<code>aws_instance.web.subnet_id = aws_subnet.a.id</code>). Use explicit <code>depends_on</code> only when the dependency is hidden. <code>lifecycle { prevent_destroy = true }</code> protects databases from an accidental replace; <code>create_before_destroy</code> avoids downtime on replacements.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Plan in CI, apply with approval</h4>
+<p>Run <code>fmt -check</code>, <code>validate</code>, a linter (<strong>tflint</strong>) and a security scanner (<strong>Checkov</strong>, <strong>tfsec</strong>, Trivy config) on every pull request, post the <strong>plan</strong> as a comment, and apply only after merge and approval, from the pipeline with a short-lived cloud role (OIDC), never from a laptop. Tools such as Atlantis, Terraform Cloud and Spacelift automate this. Save the plan file (<code>-out=tfplan</code>) and apply <strong>that</strong> file so what was reviewed is what runs.</p>
+<h4>Secrets</h4>
+<p>Do not hard-code credentials in <code>.tf</code> files or tfvars. Read from environment or an identity (roles, workload identity). Mark outputs and variables <code>sensitive</code>, and remember sensitive values still land in state. Generate passwords with a secrets manager resource, not <code>random_password</code> alone, when you need to rotate.</p>
+<h4>Refactoring safely</h4>
+<p>Renaming a resource in code means destroy and create unless you tell Terraform with a <code>moved</code> block or <code>terraform state mv</code>. Use <code>import</code> blocks to bring existing console-built resources under management one at a time, running <code>plan</code> until it shows no changes.</p>
+<h4>Policy as code</h4>
+<p>Rules that run on the plan: "no public buckets", "all resources have an owner tag", "no instance bigger than X in dev" (Sentinel, OPA/Conftest, Checkov custom policies). Cheaper than finding out in an audit.</p>
+<h4>Other tools and where they fit</h4>
+<ul><li><strong>Ansible</strong>: configures what is *inside* machines (packages, files, services), agentless over SSH; procedural-ish YAML playbooks</li><li><strong>CloudFormation / Bicep</strong>: native to AWS / Azure</li><li><strong>Pulumi / CDK</strong>: use a real programming language to describe infrastructure</li><li><strong>Packer</strong>: bakes machine images</li><li><strong>Crossplane</strong>: manage cloud resources from Kubernetes objects</li></ul>
+<p>Terraform for provisioning, Ansible for configuring is a common split; containers and Kubernetes shrink the second half.</p>
+<h4>Cost and tags</h4>
+<p>Tag every resource (<code>owner</code>, <code>env</code>, <code>cost-center</code>), set budgets and alerts, and destroy lab environments. Infracost in the pull request shows the price change of a plan before you merge it.</p>
+<h4>Interview checks</h4>
+<ul><li>What does <code>terraform plan</code> do and why read it before apply</li><li>Why is state a risk, and how do you protect it</li><li><code>count</code> versus <code>for_each</code></li><li>How do you bring an existing manually built resource under Terraform</li><li>Terraform versus Ansible: what each is for</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>Maya changed a database size in a pull request and <code>plan.txt</code> is the plan the pipeline posted. Before anyone approves it, find the resource that <strong>will be destroyed and recreated</strong> (a replacement), which on a database means data loss.</p>
+<p>Submit the <strong>resource address</strong>, e.g. <code>submit aws_x.y</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/terraform.html">cheatsheet</a></span></h2><h3>workflow</h3><dl class="man"><dt><code>terraform init</code></dt><dd>install providers, configure backend</dd><dt><code>terraform fmt -recursive</code></dt><dd>format files</dd><dt><code>terraform validate</code></dt><dd>check syntax and references</dd><dt><code>terraform plan -out=tfplan</code></dt><dd>preview and save the plan</dd><dt><code>terraform apply tfplan</code></dt><dd>apply exactly the saved plan</dd><dt><code>terraform destroy</code></dt><dd>remove everything this config manages</dd></dl><h3>state</h3><dl class="man"><dt><code>terraform state list</code></dt><dd>what is managed</dd><dt><code>terraform state show addr</code></dt><dd>details of one resource</dd><dt><code>terraform state mv a b</code></dt><dd>rename without recreating</dd><dt><code>terraform import addr id</code></dt><dd>adopt an existing resource</dd><dt><code>terraform output</code></dt><dd>show outputs</dd><dt><code>terraform force-unlock id</code></dt><dd>release a stuck lock (carefully)</dd></dl><h3>plan symbols</h3><dl class="man"><dt><code>+</code></dt><dd>create</dd><dt><code>~</code></dt><dd>update in place</dd><dt><code>-</code></dt><dd>destroy</dd><dt><code>-/+</code></dt><dd>replace: destroy then create (data loss on databases)</dd></dl><h3>hcl</h3><dl class="man"><dt><code>resource &quot;type&quot; &quot;name&quot; {}</code></dt><dd>something to manage</dd><dt><code>data &quot;type&quot; &quot;name&quot; {}</code></dt><dd>read-only lookup</dd><dt><code>variable &quot;x&quot; { type = string }</code></dt><dd>input</dd><dt><code>module &quot;m&quot; { source = &quot;./m&quot; }</code></dt><dd>reuse a bundle</dd><dt><code>for_each = toset([...])</code></dt><dd>many keyed copies</dd><dt><code>lifecycle { prevent_destroy = true }</code></dt><dd>guard against deletion</dd></dl></section><nav class="pager"><a href="devops-kubernetes.html">&lt; Kubernetes</a><a href="devops-observability.html">observability, SLOs and alerting &gt;</a></nav><p><a href="../devops.html">cd ~/devops</a>  · <a href="../courses/DVO300.html">DVO300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "devops-terraform", "title": "infrastructure as code with Terraform", "user": "ops", "host": "ops", "brief": "Maya changed a database size in a pull request and <code>plan.txt<\/code> is the plan the pipeline posted. Before anyone approves it, find the resource that <strong>will be destroyed and recreated<\/strong> (a replacement), which on a database means data loss.\n\nSubmit the <strong>resource address<\/strong>, e.g. <code>submit aws_x.y<\/code>.", "hints": ["Look for the replace marker in the plan, <code>-/+<\/code>, or the words <code>must be replaced<\/code>.", "<code>grep -n &quot;replaced\\|-/+&quot; plan.txt<\/code>"], "answers": ["9468970500753318e647bfe7f347990641b3822e0f90913a034a5cc14cba4cd6"], "solution": "PGNvZGU+YXdzX2RiX2luc3RhbmNlLm1haW48L2NvZGU+IGlzIG1hcmtlZCA8Y29kZT4tLys8L2NvZGU+IGFuZCB0aGUgcGxhbiBzYXlzIHRoZSBjaGFuZ2UgdG8gPGNvZGU+aWRlbnRpZmllcjwvY29kZT4gZm9yY2VzIHJlcGxhY2VtZW50LiBUaGUgcmVuYW1lIHdhcyBtZWFudCB0byBiZSBjb3NtZXRpYy4gUmV2ZXJ0IHRoZSBpZGVudGlmaWVyIGNoYW5nZSwgb3IgaWYgaXQgaXMgd2FudGVkLCB0YWtlIGEgc25hcHNob3QsIHVzZSBhIDxjb2RlPm1vdmVkPC9jb2RlPiBibG9jayBvciBhIHBhcmFtZXRlciB0aGF0IGFsbG93cyBpbi1wbGFjZSBjaGFuZ2VzLCBhbmQgYWRkIDxjb2RlPmxpZmVjeWNsZSB7IHByZXZlbnRfZGVzdHJveSA9IHRydWUgfTwvY29kZT4gc28gYSBmdXR1cmUgcGxhbiBmYWlscyBpbnN0ZWFkIG9mIGRlbGV0aW5nIHRoZSBkYXRhYmFzZS4K", "fs": {"/home/ops/devops/tf/plan.txt": "Terraform will perform the following actions:\n\n  # aws_security_group.api will be updated in-place\n  ~ resource \"aws_security_group\" \"api\" {\n      ~ description = \"api access\" -> \"API access\"\n    }\n\n  # aws_db_instance.main must be replaced\n-/+ resource \"aws_db_instance\" \"main\" {\n      ~ identifier        = \"shop-db\" -> \"shop-prod-db\" # forces replacement\n      ~ allocated_storage = 100 -> 200\n    }\n\n  # aws_s3_bucket.logs will be created\n  + resource \"aws_s3_bucket\" \"logs\" {\n      + bucket = \"shop-prod-logs\"\n    }\n\nPlan: 2 to add, 1 to change, 1 to destroy.\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/ops/devops/tf", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>testing fundamentals and test design :: ~/qa :: 0xDay</title>
+<meta name="description" content="Software testing and qa, testing fundamentals and test design: Levels, the pyramid, equivalence classes, boundaries, decision tables, risk. Lab: find the missing boundary case.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">qa --chapter qa-fundamentals</p>
+<h1>~/qa/qa-fundamentals</h1>
+<p>Testing is a design problem before it is a tooling problem. Learn what QA is for, where tests belong, and the techniques that pick a small set of cases that actually find bugs.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="qa-fundamentals">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Quality assurance</strong> is the job of making sure software does what people need and does not do what they fear. <strong>Testing</strong> is the part of that where you run the software and look. A QA or test engineer is not the person who "clicks around at the end". Good ones are in the room when the feature is planned, ask what could go wrong, and decide how the team will know it works.</p>
+<h4>Two questions that are not the same</h4>
+<ul><li><strong>Verification</strong>: did we build it right? (matches the spec, passes the checks)</li><li><strong>Validation</strong>: did we build the right thing? (a real user can do the job)</li></ul>
+<p>Software can pass verification and fail validation: every field validates and the form is still unusable.</p>
+<h4>What a bug is</h4>
+<p>A <strong>defect</strong> is a mismatch between what the software does and what it should do. "Should" comes from a requirement, a user story, a standard, a comparable product, or plain common sense. If nobody wrote down what "correct" means, your first bug is the missing requirement.</p>
+<h4>The test pyramid</h4>
+<pre class="ex"><code><span class="o">        /  UI  \        few: slow, brittle, expensive, closest to the user</span>
+<span class="o">       / service \      some: APIs, integration, contracts</span>
+<span class="o">      /   unit    \     many: fast, cheap, pinpoint the fault</span></code></pre>
+<p>Most tests should be small and fast. A few end-to-end tests cover the journeys that earn money (sign up, pay, log in). An upside-down pyramid, a thousand slow browser tests and no unit tests, is a classic way to ship a suite nobody trusts.</p>
+<h4>Levels of testing</h4>
+<ul><li><strong>Unit</strong>: one function or class, no network, no database</li><li><strong>Integration</strong>: two or more pieces together (code plus a real database)</li><li><strong>System / end-to-end</strong>: the whole product through its real interface</li><li><strong>Acceptance (UAT)</strong>: the customer or product owner agrees it meets the need</li></ul>
+<h4>Manual versus automated</h4>
+<p>Manual testing is for things humans are good at: <strong>exploring</strong>, judging whether something feels wrong, trying new features the first time. Automation is for things that must be rechecked on every change (<strong>regression</strong>). Automate the boring, stable, repeated checks. Do not automate a feature that changes weekly.</p>
+<p class="callout">You cannot test everything. A form with ten fields has more combinations than you will ever run. The skill is choosing the few cases most likely to find a problem. That is what the next section is about.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/qa/spec.txt</span><button class="run" type="button" data-cmd="cat ~/qa/spec.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Black-box design techniques</h4>
+<p>You pick tests from the <strong>specification</strong>, not the code. Four techniques cover most work.</p>
+<p><strong>Equivalence partitioning.</strong> Split the inputs into groups the program should treat the same, then test one value from each group. An age field that accepts 18 to 65: the groups are below 18 (invalid), 18 to 65 (valid), above 65 (invalid), plus non-numbers and empty. Seven values do the work of seven hundred.</p>
+<p><strong>Boundary value analysis.</strong> Bugs live at the edges, because that is where developers write <code>&lt;</code> when they meant <code>&lt;=</code>. For a valid range 18 to 65, test <strong>17, 18, 19, 64, 65, 66</strong>. Both sides of every boundary, every time.</p>
+<p><strong>Decision tables.</strong> When the outcome depends on a combination of conditions, list them all.</p>
+<pre class="ex"><code><span class="o">member?  coupon?  cart&gt;$50 | free shipping  discount</span>
+<span class="o">Y        Y        Y        | yes            10%</span>
+<span class="o">Y        N        Y        | yes            0%</span>
+<span class="o">N        Y        N        | no             10%</span>
+<span class="o">N        N        N        | no             0%</span></code></pre>
+<p>A table exposes the combinations nobody wrote a rule for.</p>
+<p><strong>State transition.</strong> Things with a lifecycle (order: new, paid, shipped, returned) are tested by walking the arrows, and by trying the arrows that should not exist: can you ship an unpaid order?</p>
+<h4>Error guessing and exploratory testing</h4>
+<p>Experience adds cases that no technique produces: an apostrophe in a name, an emoji, a 10 MB paste, two tabs open, back button after submit, clock set to 29 February, a locale that uses a comma for decimals. <strong>Exploratory testing</strong> is structured improvisation: set a charter ("explore checkout with expired cards, 45 minutes"), take notes while you go, report what you found.</p>
+<h4>Risk-based testing</h4>
+<p>Spend effort where failure costs the most: money, personal data, the thing the demo shows, code that changed this week, code with a bug history. Say so out loud: "I did not test the settings page because nothing there changed and nothing there is high risk" is an honest, defensible sentence.</p>
+<h4>Non-functional testing</h4>
+<p>Does it work is not the only question. <strong>Performance</strong> (how fast under load), <strong>security</strong> (can it be abused), <strong>usability</strong>, <strong>accessibility</strong> (keyboard only, screen reader, contrast), <strong>compatibility</strong> (browsers, devices), <strong>reliability</strong> (what happens when a dependency is down).</p>
+<h4>Smoke, sanity, regression</h4>
+<ul><li><strong>Smoke</strong>: ten minutes after a deploy, is the app basically alive?</li><li><strong>Sanity</strong>: narrow check that one fix or change works</li><li><strong>Regression</strong>: did the change break something that used to work?</li></ul><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Shift left and shift right</h4>
+<p><strong>Shift left</strong>: test earlier. Review the requirement, write acceptance criteria as examples before the code exists, run unit tests and linters on every commit. A bug found in a requirements review costs a conversation; the same bug in production costs an incident. <strong>Shift right</strong>: test in production safely with monitoring, feature flags, canary releases and synthetic checks, because some failures only show with real traffic.</p>
+<h4>Test oracles</h4>
+<p>How do you know the output is right? An <strong>oracle</strong> is the thing you compare against: a spec, an old version, a second implementation, a mathematical property ("sorting twice gives the same result", "decode(encode(x)) equals x"), or a human. When there is no oracle, say so. Many bugs hide in features where "correct" was never defined.</p>
+<h4>Pairwise (combinatorial) testing</h4>
+<p>Five settings with four values each is 1,024 combinations. Most defects come from the interaction of <strong>two</strong> parameters, not five. Pairwise tools (PICT, allpairs) generate a small set that covers every pair of values, often under 30 tests. Use it for configuration matrices, browser and OS combinations, and feature flags.</p>
+<h4>Coverage and its limits</h4>
+<p>Code coverage tells you which lines ran, not whether anything was checked. A test with no assertion gives 100 percent coverage and finds nothing. Use coverage to find <strong>untested code</strong>, never as proof of quality. A team that demands 90 percent gets tests written to hit the number.</p>
+<h4>Mutation testing, in one paragraph</h4>
+<p>A tool makes small deliberate bugs (flip <code>&lt;</code> to <code>&lt;=</code>, delete a line) and reruns your tests. If the tests still pass, they were not checking that code. The <strong>mutation score</strong> is a harsher and more honest measure than line coverage. mutmut (Python), Stryker (JS) and PIT (Java) do this.</p>
+<h4>Testability is a design property</h4>
+<p>A QA engineer's most valuable argument is often for <strong>testability</strong>: stable element IDs, a way to seed data, a feature flag to bypass email in test, logs with a request ID, a health endpoint, determinism (inject the clock, do not call <code>now()</code>). If something is hard to test, it is usually hard to operate, too.</p>
+<h4>Interview checks</h4>
+<ul><li>Test a login form on the whiteboard (valid, invalid, boundaries, security, usability, performance)</li><li>Explain boundary values for a range, and why both sides</li><li>Difference between severity and priority (next chapter)</li><li>What would you automate first and what would you leave manual</li><li>Why 100 percent coverage does not mean no bugs</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p>The ticketing app sells fares by age: <strong>children 0 to 12</strong>, <strong>adults 13 to 64</strong>, <strong>seniors 65 and over</strong>. <code>spec.txt</code> has the rules and <code>cases.csv</code> has the test cases someone wrote.</p>
+<p>Apply boundary value analysis. The cases cover the child and adult edges and the senior start, but one boundary value is <strong>missing</strong>: the last age that must be charged the adult fare.</p>
+<p>Submit that age as a number, e.g. <code>submit 40</code>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/qa.html">cheatsheet</a></span></h2><h3>design techniques</h3><dl class="man"><dt><code>equivalence partitioning</code></dt><dd>one test per group of inputs treated the same</dd><dt><code>boundary values</code></dt><dd>test min-1, min, min+1, max-1, max, max+1</dd><dt><code>decision table</code></dt><dd>list every combination of conditions and the outcome</dd><dt><code>state transition</code></dt><dd>walk valid and invalid arrows of a lifecycle</dd><dt><code>pairwise</code></dt><dd>cover every pair of parameter values with few tests</dd><dt><code>exploratory</code></dt><dd>chartered, timeboxed, noted improvisation</dd></dl><h3>test types</h3><dl class="man"><dt><code>smoke</code></dt><dd>is the build alive after deploy</dd><dt><code>sanity</code></dt><dd>narrow check of one change</dd><dt><code>regression</code></dt><dd>did old behavior survive</dd><dt><code>UAT</code></dt><dd>the customer accepts it</dd></dl><h3>pyramid</h3><dl class="man"><dt><code>unit</code></dt><dd>many, fast, no network</dd><dt><code>integration</code></dt><dd>pieces together, real database</dd><dt><code>end-to-end</code></dt><dd>few, slow, the money journeys</dd></dl></section><nav class="pager"><span></span><a href="qa-plans-and-bugs.html">test plans, cases and bug reports &gt;</a></nav><p><a href="../qa.html">cd ~/qa</a>  · <a href="../courses/QA300.html">QA300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "qa-fundamentals", "title": "testing fundamentals and test design", "user": "tester", "host": "qa", "brief": "The ticketing app sells fares by age: <strong>children 0 to 12<\/strong>, <strong>adults 13 to 64<\/strong>, <strong>seniors 65 and over<\/strong>. <code>spec.txt<\/code> has the rules and <code>cases.csv<\/code> has the test cases someone wrote.\n\nApply boundary value analysis. The cases cover the child and adult edges and the senior start, but one boundary value is <strong>missing<\/strong>: the last age that must be charged the adult fare.\n\nSubmit that age as a number, e.g. <code>submit 40<\/code>.", "hints": ["List the boundaries from the spec: 0, 12, 13, 64, 65. Look at each in <code>cases.csv<\/code>.", "<code>cat cases.csv<\/code>. Ages 12, 13 and 65 are present. What about the other edge of the adult range?"], "answers": ["a68b412c4282555f15546cf6e1fc42893b7e07f271557ceb021821098dd66c1b"], "solution": "QWR1bHRzIGVuZCBhdCA2NC4gV2l0aG91dCBhIHRlc3QgYXQgNjQgbm9ib2R5IGNoZWNrcyB3aGV0aGVyIHRoZSBjb2RlIHNheXMgPGNvZGU+YWdlICZsdDsgNjQ8L2NvZGU+IGluc3RlYWQgb2YgPGNvZGU+YWdlICZsdDs9IDY0PC9jb2RlPiwgd2hpY2ggd291bGQgcXVpZXRseSBjaGFyZ2UgYSA2NCB5ZWFyIG9sZCB0aGUgd3JvbmcgZmFyZS4gVGVzdCBib3RoIHNpZGVzIG9mIGVhY2ggYm91bmRhcnk6IDEyIGFuZCAxMywgNjQgYW5kIDY1Lgo=", "fs": {"/home/tester/qa/spec.txt": "Fare rules (v3)\nage 0-12   -> child fare   $4\nage 13-64  -> adult fare   $9\nage 65+    -> senior fare  $5\nage < 0 or not a whole number -> reject with error\n", "/home/tester/qa/cases.csv": "id,age,expected\nTC01,0,child\nTC02,6,child\nTC03,12,child\nTC04,13,adult\nTC05,30,adult\nTC06,65,senior\nTC07,80,senior\nTC08,-1,reject\nTC09,abc,reject\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/tester/qa", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

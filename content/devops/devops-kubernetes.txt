@@ -1,0 +1,183 @@
+tagline: Kubernetes runs containers across many machines and keeps them healthy. Learn the objects, the kubectl workflow, and how to read a pod that will not start.
+sheet: kubectl
+sheet_summary: kubectl commands for inspecting, debugging and changing a cluster, plus the core objects
+:: simple
+### What it is for
+One container on one machine you can manage by hand. A hundred containers on twenty machines, with rolling updates and failures, you cannot. **Kubernetes (k8s)** is an orchestrator: you declare what you want ("run three copies of this image, reachable on port 80") and it works continuously to make reality match.
+
+### Declarative and reconciling
+You write YAML describing **desired state**. Controllers compare it with **actual state** and fix the difference: a pod dies, a new one starts; you change the replica count, it scales. That loop is the core idea of everything in Kubernetes.
+
+### The objects you meet first
+- **Pod**: one or more containers that run together; the smallest unit. Disposable.
+- **Deployment**: keeps N identical pods running and does rolling updates
+- **Service**: a stable name and IP in front of changing pods (load balancing inside the cluster)
+- **Ingress** (or Gateway): HTTP routing from outside to services
+- **ConfigMap / Secret**: configuration and sensitive values injected as environment variables or files
+- **Namespace**: a named partition to separate teams or environments
+- **Node**: a machine in the cluster
+
+### A Deployment and a Service
+```
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: shop }
+spec:
+  replicas: 3
+  selector: { matchLabels: { app: shop } }
+  template:
+    metadata: { labels: { app: shop } }
+    spec:
+      containers:
+        - name: shop
+          image: registry.example.test/shop:1.4.2
+          ports: [{ containerPort: 8000 }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: shop }
+spec:
+  selector: { app: shop }
+  ports: [{ port: 80, targetPort: 8000 }]
+```
+Labels and selectors are how objects find each other: the Service sends traffic to any pod labelled `app: shop`.
+
+### kubectl, the remote control
+```
+$ kubectl get pods -n shop
+$ kubectl describe pod shop-7d9f-abcde
+$ kubectl logs shop-7d9f-abcde
+$ kubectl apply -f shop.yaml
+```
+`get` lists, `describe` shows detail and **events** (the first place to look when something is wrong), `logs` prints container output, `apply` makes the cluster match a file.
+
+### Practice for free
+Install **kind** or **minikube** (a cluster in Docker on your laptop) or K3s on a spare machine. A Kubernetes lab costs nothing.
+:: mid
+### How a request gets to your app
+`client -> Ingress (HTTP routing, TLS) -> Service (stable IP, load balancing) -> Pod -> container`. DNS inside the cluster: `shop.shop.svc.cluster.local`, or just `shop` within the same namespace.
+
+### Health: probes
+- **Readiness probe**: is the pod ready for traffic? Failing pods are removed from the Service, not restarted.
+- **Liveness probe**: is it stuck? Failing triggers a restart. Be careful; an aggressive liveness probe on a slow startup causes restart loops.
+- **Startup probe**: gives slow apps time before the others begin.
+```
+readinessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 5 }
+```
+
+### Resources
+Set **requests** (what the scheduler reserves) and **limits** (the ceiling). A container that exceeds its **memory limit** is killed (**OOMKilled**); one that exceeds its CPU limit is throttled. No requests means a noisy, unpredictable cluster.
+```
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits:   { memory: 256Mi }
+```
+
+### Configuration and secrets
+Use a ConfigMap for settings and a Secret for credentials, mounted as env vars or files. A Secret is only **base64-encoded**, not encrypted, by default: restrict who can read it (RBAC), enable encryption at rest, or use an external secrets manager.
+
+### Rolling updates and rollback
+Changing the image in a Deployment creates new pods gradually while old ones drain.
+```
+kubectl set image deployment/shop shop=registry.example.test/shop:1.4.3
+kubectl rollout status deployment/shop
+kubectl rollout undo deployment/shop
+```
+
+### Debugging a pod that will not run
+| status | usual cause | where to look |
+| Pending | no node has enough CPU or memory, or an unbound volume | `describe`: events |
+| ImagePullBackOff | wrong image name or tag, no registry credentials | `describe`: events |
+| CrashLoopBackOff | the container starts and exits repeatedly | `logs --previous` and `describe` |
+| OOMKilled (last state) | memory limit too low or a leak | `describe`: Last State, exit code 137 |
+| Running but not Ready | readiness probe failing | `describe`, the probe path |
+
+```
+$ cat ~/devops/k8s/describe.txt
+```
+:: complex
+### Architecture
+**Control plane**: the API server (everything talks to it), etcd (the cluster's database), the scheduler (places pods), controller manager (the reconcile loops). **Nodes** run the kubelet (starts containers), a container runtime (containerd) and kube-proxy or an equivalent for Service networking. Managed offerings (EKS, GKE, AKS) run the control plane for you, which is the sane default.
+
+### Workload types
+**StatefulSet** (stable identities and storage, for databases), **DaemonSet** (one pod per node: log shippers, agents), **Job and CronJob** (run to completion, scheduled), **HorizontalPodAutoscaler** (scale pods on CPU or custom metrics). Prefer managed databases to running your own in the cluster until you have a reason.
+
+### Packaging: Helm and Kustomize
+**Helm** templates YAML into reusable charts with values per environment (`helm install shop ./chart -f prod.yaml`). **Kustomize** overlays patches on plain YAML. Both let you avoid copying files per environment. **GitOps** (Argo CD, Flux) goes further: Git is the source of truth and a controller applies it.
+
+### RBAC and security
+Roles grant verbs on resources to users and service accounts; bind the minimum. Pod security: run as non-root, read-only filesystem, drop capabilities, no privileged pods (Pod Security Standards, Kyverno or OPA Gatekeeper to enforce). **NetworkPolicies** default-deny between namespaces so a compromised pod cannot reach everything. Scan images, keep nodes and the control plane patched, and never expose the API server or dashboard to the internet unauthenticated.
+
+### Scheduling
+Taints and tolerations, node and pod affinity, topology spread (replicas across zones), and **PodDisruptionBudgets** so a node drain does not take every replica at once. These decide whether an outage in one zone is a blip or a page.
+
+### When not to use Kubernetes
+One small app, a handful of users: a managed platform (Cloud Run, App Service, Fly, Heroku-style) is less work. Kubernetes pays off with many services, many teams and a need for consistent deployment and scaling. Knowing when **not** to is a senior signal.
+
+### Interview checks
+- What happens when you run `kubectl apply` on a changed Deployment
+- Readiness versus liveness probe
+- A pod is in CrashLoopBackOff: your first three commands
+- Requests versus limits, and what OOMKilled means
+- Service versus Ingress; ClusterIP versus NodePort versus LoadBalancer
+:: ref
+### inspect
+kubectl get pods -n ns | list pods
+kubectl get all -A | everything in every namespace
+kubectl describe pod p | detail and events
+kubectl logs p [-c container] [--previous] | container logs, or the last crashed run
+kubectl top pods | CPU and memory
+kubectl get events --sort-by=.lastTimestamp | recent events
+### change
+kubectl apply -f file.yaml | make the cluster match a file
+kubectl delete -f file.yaml | remove what a file defines
+kubectl scale deploy/x --replicas=5 | resize
+kubectl set image deploy/x c=img:tag | roll a new image
+kubectl rollout status deploy/x | watch a rollout
+kubectl rollout undo deploy/x | roll back
+### debug
+kubectl exec -it p -- sh | shell in a pod
+kubectl port-forward svc/x 8080:80 | reach a service locally
+kubectl run tmp --rm -it --image=busybox -- sh | throwaway debug pod
+kubectl config get-contexts | which clusters you can reach
+kubectl auth can-i verb resource | check permissions
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/k8s
+:: brief
+The `shop-api` pod is in **CrashLoopBackOff** after Friday's release. `describe.txt` is the output of `kubectl describe pod` and `logs.txt` has the container log.
+
+What is the **reason** Kubernetes reports for the last termination of the container? Submit the single word.
+:: answer
+oomkilled
+:: hint
+In `describe` output, the container section has `Last State: Terminated` with a `Reason`.
+:: hint
+`grep -i -A3 "last state" describe.txt`
+:: solution
+`Last State: Terminated, Reason: OOMKilled, Exit Code: 137`. The memory limit is `128Mi` and the app now loads a larger cache at start. Fix: raise the limit (and request) to match measured use, or reduce the cache, and add a memory alert on the working set before the limit.
+:: verify
+grep -i -A3 "last state" describe.txt
+:: file /home/ops/devops/k8s/describe.txt
+Name:         shop-api-6f7c9d-xk2lp
+Namespace:    shop
+Status:       Running
+Containers:
+  shop-api:
+    Image:          registry.example.test/shop-api:1.9.0
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       OOMKilled
+      Exit Code:    137
+    Restart Count:  9
+    Limits:
+      memory:  128Mi
+    Requests:
+      memory:  128Mi
+Events:
+  Warning  BackOff  2m  kubelet  Back-off restarting failed container
+:: file /home/ops/devops/k8s/logs.txt
+INFO loading product cache ...
+INFO cache warm: 412000 items

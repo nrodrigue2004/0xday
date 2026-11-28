@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>incident response and on-call :: ~/devops :: 0xDay</title>
+<meta name="description" content="Devops and sre, incident response and on-call: Severity, roles, runbooks, mitigate first, blameless postmortems. Lab: find the change behind an outage.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=19965017">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=19965017" defer></script>
+<script src="../data.js?v=19965017" defer></script>
+<script src="../site.js?v=19965017" defer></script>
+<script src="../fx.js?v=19965017" defer></script>
+<script src="../sandbox.js?v=19965017" defer></script>
+<script src="../learn.js?v=19965017" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">devops --chapter devops-incidents</p>
+<h1>~/devops/devops-incidents</h1>
+<p>Things break. SRE and on-call work is about getting the service back fast, communicating clearly, and learning without blame. Roles, severity, runbooks, the first ten minutes, and how to write a postmortem.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="devops-incidents">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Incident, defined</h4>
+<p>An <strong>incident</strong> is an unplanned event that harms or threatens the service users get: errors, slowness, an outage, data loss. This is operational incident response. Security incidents (breaches, malware) share the structure but have their own playbook: see <a href="../learn/incident-response.html">incident response</a>.</p>
+<h4>The order of operations</h4>
+<ol><li><strong>Detect</strong>: a page, a customer report, a monitor</li><li><strong>Triage</strong>: how bad, who is affected, how many?</li><li><strong>Mitigate</strong>: stop the harm *first*. Roll back, fail over, turn off the feature, add capacity.</li><li><strong>Resolve</strong>: restore normal service</li><li><strong>Learn</strong>: postmortem and follow-ups</li></ol>
+<p>The most important sentence in on-call: <strong>mitigate before you diagnose.</strong> Rolling back a bad deploy at minute five beats understanding it perfectly at minute ninety.</p>
+<h4>On-call, honestly</h4>
+<p>A rotation of engineers carries a pager for a week or so. Healthy teams: at least a few people in the rotation, handoff notes, compensation or time off for night pages, alerts tuned so a normal week has few pages, and escalation to a second person when you are stuck. Being paged is not a sign you failed; sitting stuck for an hour without asking for help is.</p>
+<h4>Severity levels</h4>
+<p>A shared scale prevents arguments at 3 a.m.:</p>
+<ul><li><strong>SEV1</strong>: major outage or data loss affecting many users or revenue. All hands, exec updates.</li><li><strong>SEV2</strong>: significant degradation, a key feature down or partial outage</li><li><strong>SEV3</strong>: minor impact, workaround exists, handle in hours</li><li><strong>SEV4</strong>: cosmetic or single-user, a ticket</li></ul>
+<p>When unsure, <strong>declare higher</strong> and downgrade later.</p>
+<h4>Your first ten minutes</h4>
+<ul><li>Acknowledge the page so others know it is owned</li><li>Open the dashboard: what changed and when?</li><li>Ask: <strong>was there a deploy, config change or traffic spike in the last hour?</strong> Most incidents follow a change.</li><li>Start a channel or incident ticket and write down times as you go</li><li>Mitigate (rollback, flip a flag, scale up, fail over), then confirm on the graphs</li></ul>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">cat ~/devops/inc/timeline.txt</span><button class="run" type="button" data-cmd="cat ~/devops/inc/timeline.txt" title="run in the sandbox">▶ run</button></code></pre><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Roles in a larger incident</h4>
+<ul><li><strong>Incident commander (IC)</strong>: owns the response, coordinates, decides; does *not* type commands</li><li><strong>Operations / technical lead</strong>: investigates and fixes</li><li><strong>Communications lead</strong>: status page and stakeholder updates on a schedule</li><li><strong>Scribe</strong>: keeps the timeline</li></ul>
+<p>One person in each role keeps a calm response from becoming ten people changing things at once. In a small team one person plays several roles, but name who is the IC.</p>
+<h4>Communication</h4>
+<p>Post updates on a fixed cadence (every 30 minutes for a SEV1) even when the update is "still investigating." Say what users see, what you know, what you are doing, and when the next update is. No speculation about cause in public, no blame. Keep an internal channel for the working team and a clean status page for customers.</p>
+<h4>Runbooks</h4>
+<p>A <strong>runbook</strong> is the written procedure for a known alert: what it means, how to confirm it, first mitigations, who to call. Link it in the alert text. Write the runbook the first time you handle an incident, fix it when it is wrong, and automate the steps that never need judgment. A good one is short, tested and findable at 3 a.m.</p>
+<h4>Diagnosis, in practice</h4>
+<ul><li><strong>Start broad, narrow fast</strong>: user-facing symptom, then which service, then which component</li><li>Compare with a <strong>known-good</strong>: another region, the previous version, yesterday's graph</li><li>Form a hypothesis, find the <strong>cheapest test</strong> that could disprove it</li><li>Check recent changes: deploys, flags, config, certificates expiring, quota limits, DNS, dependency outages</li><li>Linux triage: <code>uptime</code>, <code>top</code>, <code>df -h</code>, <code>free -m</code>, <code>dmesg | tail</code>, <code>journalctl -u svc --since &quot;30 min ago&quot;</code>, <code>ss -s</code></li></ul>
+<h4>Common causes, by frequency</h4>
+<p>A bad deploy or config change; a dependency outage; resource exhaustion (disk full, memory, connection pool, file descriptors); expired certificate or credential; traffic surge or bad client retry storm; database slow query or lock. Learn to recognize each from its graph shape.</p>
+<h4>After the fire</h4>
+<p>Confirm recovery on user-facing metrics, not just "the pod is up." Schedule the postmortem within a few days, while memory is fresh. File follow-ups as tickets with owners.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Blameless postmortems</h4>
+<p>The goal is a <strong>learning document</strong>, not a verdict. People act reasonably given what they knew; if a human could make this mistake, the system allowed it. Ask *how* did our tooling and process let this happen, not *who* did it. Fear makes people hide information, and that is how the same incident returns.</p>
+<p>A good postmortem has:</p>
+<ul><li><strong>Summary</strong> and <strong>impact</strong> (duration, users, revenue, SLO burn)</li><li><strong>Timeline</strong> with timestamps (detected, escalated, mitigated, resolved)</li><li><strong>Root causes and contributing factors</strong>: the trigger plus the conditions that let it become an outage</li><li><strong>What went well</strong>, <strong>what went badly</strong>, <strong>where we got lucky</strong></li><li><strong>Action items</strong> that are specific, owned and dated, ranked by effect (prevent, detect faster, mitigate faster)</li></ul>
+<h4>Five whys, used carefully</h4>
+<p>Keep asking why, but stop treating the first answer as the root. "A deploy broke checkout" because "the migration locked the table" because "it ran in business hours" because "we have no check for lock time in review" because "no migration guidelines." The last one is something you can fix. Beware the chain that ends at "human error."</p>
+<h4>Detect and recover faster</h4>
+<p>Track <strong>MTTD</strong> (detect), <strong>MTTA</strong> (acknowledge), <strong>MTTR</strong> (restore). Most of the total time is usually before anyone acts: tune alerts for fast detection, give responders a one-command rollback, practice.</p>
+<h4>Practice: game days and chaos</h4>
+<p>Rehearse failure on purpose. A <strong>game day</strong> triggers a controlled failure (kill a node, block a dependency, expire a test cert) in a safe environment, and the team practices detection and response. <strong>Chaos engineering</strong> (Chaos Monkey, Litmus, Gremlin) automates it with a hypothesis ("if a zone fails, p95 stays under 500 ms") and a small blast radius. Start in staging, with a way to stop.</p>
+<h4>Reducing future incidents</h4>
+<p>Gradual rollouts and automatic rollback on SLO regression, feature flags, rate limits and load shedding, timeouts and circuit breakers so one failing dependency does not take everything down, backups you have actually restored, capacity headroom, and dependency inventories. Prefer <strong>graceful degradation</strong> (show cached results) to hard failure.</p>
+<h4>Humans</h4>
+<p>Sleep matters; hand off properly; sustained heroics are a defect in the system. Thank people who find and report problems early. Track pages per shift as a health metric for the team.</p>
+<h4>Interview checks</h4>
+<ul><li>Walk me through the last time you debugged a production problem</li><li>Mitigate versus fix: why mitigate first</li><li>What does an incident commander do</li><li>What belongs in a postmortem and what does blameless mean</li><li>Describe a runbook you would write for "disk 95 percent full"</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>timeline.txt</code> is the raw event log from Tuesday's checkout outage, mixing alerts, chat and changes from several systems. Errors began at <strong>14:03</strong>.</p>
+<p>Find the change that happened <strong>just before</strong> the errors began and most likely caused them. Submit its <strong>identifier</strong> (it starts with <code>d-</code>).</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/devops.html">cheatsheet</a></span></h2><h3>triage commands</h3><dl class="man"><dt><code>uptime</code></dt><dd>load averages</dd><dt><code>top / htop</code></dt><dd>CPU and memory hogs</dd><dt><code>df -h</code></dt><dd>disk space</dd><dt><code>free -m</code></dt><dd>memory</dd><dt><code>dmesg -T | tail</code></dt><dd>kernel errors, OOM kills</dd><dt><code>journalctl -u svc --since &quot;30 min ago&quot;</code></dt><dd>service logs</dd><dt><code>ss -s</code></dt><dd>socket summary</dd><dt><code>kubectl get events --sort-by=.lastTimestamp</code></dt><dd>cluster events</dd></dl><h3>severity</h3><dl class="man"><dt><code>SEV1</code></dt><dd>major outage or data loss</dd><dt><code>SEV2</code></dt><dd>significant degradation</dd><dt><code>SEV3</code></dt><dd>minor, workaround exists</dd><dt><code>SEV4</code></dt><dd>cosmetic or single user</dd></dl><h3>metrics</h3><dl class="man"><dt><code>MTTD / MTTA / MTTR</code></dt><dd>detect / acknowledge / restore times</dd></dl><h3>roles</h3><dl class="man"><dt><code>incident commander</code></dt><dd>coordinates, decides</dd><dt><code>tech lead</code></dt><dd>investigates and fixes</dd><dt><code>comms lead</code></dt><dd>status page and updates</dd><dt><code>scribe</code></dt><dd>timeline</dd></dl></section><nav class="pager"><a href="devops-observability.html">&lt; observability, SLOs and alerting</a><a href="devops-deploy-strategies.html">deployment strategies &gt;</a></nav><p><a href="../devops.html">cd ~/devops</a>  · <a href="../courses/DVO300.html">DVO300</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "devops-incidents", "title": "incident response and on-call", "user": "ops", "host": "ops", "brief": "<code>timeline.txt<\/code> is the raw event log from Tuesday's checkout outage, mixing alerts, chat and changes from several systems. Errors began at <strong>14:03<\/strong>.\n\nFind the change that happened <strong>just before<\/strong> the errors began and most likely caused them. Submit its <strong>identifier<\/strong> (it starts with <code>d-<\/code>).", "hints": ["Look at the lines tagged <code>deploy<\/code> or <code>config<\/code> in the hour before 14:03.", "<code>grep -E &quot;deploy|config&quot; timeline.txt<\/code> then compare the times with the first error."], "answers": ["478b0d27b113c717542c643f49429338a7bbfe8ecb007a44c00c5d46ee85bd2b"], "solution": "PGNvZGU+ZC00MTg8L2NvZGU+IChjaGVja291dC1hcGkgMi43LjApIGRlcGxveWVkIGF0IDE0OjAxLCB0d28gbWludXRlcyBiZWZvcmUgdGhlIDV4eCByYXRlIGp1bXBlZC4gVGhlIGVhcmxpZXIgPGNvZGU+ZC00MTc8L2NvZGU+IHdhcyBhIGRpZmZlcmVudCBzZXJ2aWNlIGFuZCBsYW5kZWQgYXQgMTM6MTIgd2l0aCBubyBjaGFuZ2UgaW4gdGhlIGdyYXBocy4gTWl0aWdhdGlvbiB3YXMgYSByb2xsYmFjayBvZiBkLTQxOCBhdCAxNDoxNzsgdGhlIHJlY292ZXJ5IHNob3dzIGF0IDE0OjE5LiBUaGUgcG9zdG1vcnRlbSBxdWVzdGlvbiBpcyB3aHkgYSBiYWQgY29uZmlnIHBhc3NlZCBzdGFnaW5nLCBhbmQgd2h5IGRldGVjdGlvbiB0b29rIGZvdXIgbWludXRlcy4K", "fs": {"/home/ops/devops/inc/timeline.txt": "13:12 deploy   d-417 search-svc 5.2.1 rolled out to prod\n13:40 chat     nina: lunch, back at 14\n14:01 deploy   d-418 checkout-api 2.7.0 rolled out to prod\n14:03 alert    checkout 5xx ratio 0.4% -> 31%\n14:04 alert    pagerduty page to on-call (omar)\n14:06 chat     omar: acking, looking at checkout dashboard\n14:09 chat     omar: db fine, cpu fine, errors are 'payment provider timeout'\n14:12 chat     omar: new timeout in config is 200ms, was 2000ms\n14:15 config   payments timeout 200ms (in d-418)\n14:17 action   rollback d-418 started\n14:19 alert    checkout 5xx ratio back to 0.3%\n14:30 status   resolved\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/ops/devops/inc", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

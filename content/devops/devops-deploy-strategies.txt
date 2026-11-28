@@ -1,0 +1,128 @@
+tagline: Shipping a change is a risk you can shrink. Rolling, blue/green and canary deployments, feature flags, safe database changes, rollbacks and GitOps, and how to decide when to stop a rollout.
+sheet: devops
+:: simple
+### Deploy is not release
+**Deploying** puts new code on servers. **Releasing** exposes it to users. Separate the two and most deployment fear goes away: you can ship code switched off, turn it on for 1 percent, and turn it off in seconds if it misbehaves.
+
+### The basic strategies
+- **Recreate**: stop the old, start the new. Simple and has downtime. Fine for internal tools.
+- **Rolling**: replace instances a few at a time, always keeping some serving. Default in Kubernetes. Old and new versions run side by side for a while, so both must work with the same database.
+- **Blue/green**: build a full second environment (green) next to the live one (blue), test it, then switch traffic over in one step. Rollback is switching back. Costs double capacity during the switch.
+- **Canary**: send a small share of real traffic (1, 5, 25 percent) to the new version, watch the metrics, and keep going only if healthy. Limits the blast radius to the canary.
+
+```
+traffic split during a canary
+  v1.8 ########################################## 95%
+  v1.9 ##                                           5%
+```
+
+### Choose by risk
+Low risk, easy to revert: rolling. High traffic or money on the line: canary with automatic checks. Need instant rollback and can afford the capacity: blue/green. Always: health checks, a way to roll back, and a person who knows how.
+
+### Rollback is a feature
+If you cannot roll back in minutes, you are not ready to deploy. Keep the previous artifact available, make rollback one command or one button, **practice it**, and remember that code rolls back easily but **data does not**. The database section of this chapter is the hard part.
+
+```
+$ cat ~/devops/rollout/canary.txt
+```
+:: mid
+### Feature flags
+Wrap new behavior in a flag evaluated at runtime (`if flags.enabled("new-checkout", user)`). Turn on for staff, then 1 percent, then everyone; turn off instantly without a deploy. Tools: LaunchDarkly, Unleash, Flagsmith, or a config table. Rules: name an **owner and expiry** for each flag, remove it after rollout (stale flags are tech debt and a source of outages), and test both states.
+
+Types of flags: **release** (short-lived), **experiment** (A/B), **ops** (kill switch for a heavy feature under load), **permission** (entitlements, long-lived).
+
+### Automated canary analysis
+Do not eyeball it. Define the checks: error ratio not above baseline plus a margin, p95 latency not more than 10 percent worse, no new error signatures, saturation fine. Tools (Argo Rollouts, Flagger, Spinnaker) step traffic 5, 25, 50, 100 percent and **abort and roll back automatically** if a metric breaches its threshold. Compare the canary to a **baseline** running the old version at the same time, not to yesterday.
+
+### Health checks, graceful shutdown
+- **Readiness**: only receive traffic when truly ready
+- **Graceful shutdown**: on SIGTERM stop accepting new requests, finish in-flight ones, then exit (set a termination grace period and a `preStop` hook if needed)
+- **Connection draining** at the load balancer
+- **Minimum available** capacity: `maxUnavailable: 0`, `maxSurge: 25%` for zero-downtime rolling updates
+
+### Databases: expand and contract
+Because old and new code run together and you must be able to roll back, schema changes happen in compatible steps.
+1. **Expand**: add the new column or table (nullable, with a default); old code ignores it
+2. **Deploy** code that writes both and reads the new one (or dual-writes)
+3. **Backfill** existing rows in small batches
+4. **Switch** reads, then stop writing the old field
+5. **Contract**: drop the old column in a later release, once nothing uses it
+
+Never rename or drop a column in the same release that stops using it. Avoid long locks (index creation `CONCURRENTLY` in Postgres, batch updates). Test migrations against a copy of production-sized data.
+
+### GitOps
+The desired state of the cluster lives in git. A controller (**Argo CD**, **Flux**) continuously compares git with the cluster and applies the difference. Deploy = merge a pull request that changes the image tag. Benefits: audit trail, review for every change, rollback = `git revert`, drift is detected and corrected. Keep **application code** and **deployment config** in separate repos or paths so config changes do not rebuild the app.
+
+### Release management
+Semantic versions (`MAJOR.MINOR.PATCH`), changelogs generated from commits, tags that match what is deployed, release notes people read. Release trains (deploy on a schedule) suit regulated or mobile apps; continuous deployment suits web services.
+:: complex
+### Progressive delivery at scale
+Roll out by **ring**: employees, a small region, a fraction of regions, the rest. Sequence by blast radius and time of day (avoid peak and avoid the hour before everyone goes home). Hold a **change freeze** around known high-stakes events with an explicit exception process, not a blanket Friday ban that causes giant Monday batches.
+
+### Statelessness and sessions
+Rolling and canary deploys work cleanly when instances are stateless: sessions in a shared store (Redis) or signed tokens, uploads in object storage, jobs idempotent. Sticky sessions pin users to the old version and complicate everything.
+
+### Multi-region and failover
+Active-active serves traffic from several regions; active-passive keeps a warm standby. Practice **failover** until it is boring, and know your **RTO** (recovery time objective) and **RPO** (recovery point objective: how much data you can afford to lose). Test restoring from backup: an untested backup is a hope.
+
+### Compatibility rules
+Be liberal in what you accept, strict in what you emit; version APIs; never change the meaning of a field; make new fields optional; keep events and messages **backward and forward compatible** (a consumer on the old version must tolerate new fields). Consumer-driven contract tests catch breaks before a deploy.
+
+### Security in delivery
+Deploy only **signed** artifacts from your registry, enforce with an admission controller (Kyverno, Sigstore policy-controller), give deploy credentials least privilege and short life, require review for production config, and log who deployed what. See the [CI/CD chapter](devops-ci-cd.html) for the pipeline side.
+
+### Measure the outcome
+After every rollout: did the SLO hold, did the deploy-marker graph change, did customers notice? Feed **change failure rate** and **time to restore** (see foundations) back into how you deploy. If failures cluster, shrink the batch, add a canary, or add a test.
+
+### Interview checks
+- Blue/green versus canary: trade-offs and when you would pick each
+- How do you rename a database column with zero downtime
+- What do you check before promoting a canary from 5 to 25 percent
+- Why rollbacks can be harder than deploys
+- What is GitOps and what problem does it solve
+:: ref
+### strategies
+recreate | stop old, start new; downtime
+rolling | replace gradually; old and new overlap
+blue/green | two environments, switch traffic at once
+canary | small share of real traffic first
+shadow | copy traffic to the new version, ignore responses
+### kubernetes rollouts
+kubectl rollout status deploy/x | watch it
+kubectl rollout history deploy/x | revisions
+kubectl rollout undo deploy/x | roll back
+kubectl rollout pause deploy/x | hold a partial rollout
+maxUnavailable: 0, maxSurge: 25% | zero-downtime rolling update
+### database changes
+expand, deploy, backfill, switch, contract | compatible schema change in steps
+CREATE INDEX CONCURRENTLY | build an index without a long lock
+### flags
+owner + expiry per flag | stop flag debris
+kill switch | instantly disable a risky feature
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/rollout
+:: brief
+The team agreed canary rules: **error ratio must stay under 1 percent** and **p95 latency under 400 ms** at every step. `canary.txt` records each step of the rollout of `checkout 2.8.0`.
+
+At which **traffic percentage** should the rollout have been **aborted** (the first step that broke a rule)?
+
+Submit the number, e.g. `submit 10`.
+:: answer
+25
+:: hint
+Check each step's two columns against the rules.
+:: hint
+`awk 'NR>2 && ($3 > 1.0 || $4 > 400)' canary.txt` prints steps that break a rule (columns: step, traffic, error percent, p95 ms).
+:: solution
+At 5 percent and 10 percent all numbers pass. At **25 percent** the p95 is 520 ms, above the 400 ms limit, even though errors are fine. The rollout kept going to 50 percent, so half of users saw slow checkouts. Automatic canary analysis would have aborted at 25 and rolled back.
+:: verify
+awk 'NR>2 && ($3 > 1.0 || $4 > 400)' canary.txt
+:: file /home/ops/devops/rollout/canary.txt
+# checkout 2.8.0 canary: rules error<1.0% p95<400ms
+step traffic_pct err_pct p95_ms
+1    5           0.2     310
+2    10          0.3     340
+3    25          0.4     520
+4    50          0.6     610

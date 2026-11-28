@@ -1,0 +1,134 @@
+tagline: You cannot run what you cannot see. Metrics, logs and traces, the signals that matter, SLIs, SLOs and error budgets, and alerts that wake you only when they should.
+sheet: devops
+:: simple
+### Monitoring versus observability
+**Monitoring** asks known questions: is the CPU high, is the site up? **Observability** is being able to ask *new* questions of a running system without shipping new code: why are checkouts slow for users in one region on the new version? You get there by emitting good data.
+
+### The three pillars
+- **Metrics**: numbers over time (requests per second, error rate, memory). Cheap, great for dashboards and alerts, tell you *that* something is wrong.
+- **Logs**: timestamped events (`user 4421 payment declined, code=51`). Rich detail, tell you *what happened*.
+- **Traces**: the path of one request through many services with timing for each hop. Tell you *where* the time went.
+
+A fourth, **events and profiles**, comes up (deploy markers, CPU profiles), but start with the three.
+
+### The four golden signals
+Google's SRE book boils service health to four:
+1. **Latency**: how long requests take (and separate successes from errors)
+2. **Traffic**: how much demand
+3. **Errors**: rate of failing requests
+4. **Saturation**: how full the system is (CPU, memory, queue depth, disk)
+
+If you can graph those for every service, you can answer most outage questions in minutes. **RED** (rate, errors, duration) is the same idea for request-driven services, and **USE** (utilization, saturation, errors) for resources.
+
+### Logs that help
+Use **structured logs** (JSON): `{"ts":"...","level":"error","svc":"checkout","order":"A-91","msg":"card declined","code":51}`. Include a **request or trace ID** in every line so you can follow one request across services. Log events and decisions, not entire payloads; never log passwords, tokens or card numbers.
+
+### The stack you will meet
+Prometheus (metrics) plus Grafana (dashboards), Loki or Elasticsearch/OpenSearch (logs), Tempo or Jaeger (traces), OpenTelemetry (the standard way to emit all three), Datadog and New Relic (hosted all-in-one), Alertmanager and PagerDuty (routing and paging).
+
+```
+$ cat ~/devops/obs/slo.txt
+```
+:: mid
+### Prometheus and PromQL
+Prometheus **pulls** metrics from `/metrics` endpoints on a schedule and stores time series with **labels**.
+- **Counter**: only goes up (requests total). Use `rate()`.
+- **Gauge**: goes up and down (memory in use, queue depth)
+- **Histogram**: counts observations in buckets (latency), so you can compute percentiles
+```
+rate(http_requests_total{status=~"5.."}[5m])                  # 5xx per second
+sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))   # error ratio
+histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))   # p95
+```
+**Cardinality** is the trap: a label with unbounded values (user ID, full URL) creates millions of series and takes Prometheus down. Labels should be a small, known set.
+
+### Dashboards
+One dashboard per service with the golden signals at the top, then the dependencies, then resources. Mark **deploys** on the graphs, since most incidents follow a change. A dashboard with sixty panels nobody reads is a failure; design it for the person at 3 a.m.
+
+### SLI, SLO, SLA
+- **SLI** (indicator): a measurement of user-visible quality, as a ratio of good events to all events. "Share of requests served successfully in under 300 ms."
+- **SLO** (objective): the target for the SLI over a window. "99.9 percent over 30 days."
+- **SLA** (agreement): a contract with penalties, looser than the internal SLO.
+
+Pick few SLOs, tied to what users feel (availability, latency of key journeys), not to server internals.
+
+### Error budgets
+`budget = 1 - SLO`. A 99.9 percent SLO over 30 days allows 0.1 percent of requests (or 43.2 minutes of full outage) to fail. Track how much you have **burned**. Healthy budget: ship features. Burning fast: pause risky releases and fix reliability. This gives product and engineering a shared, numeric way to decide.
+
+### Alerting that deserves a page
+Alert on **symptoms users feel** (error ratio, latency SLO burn), not causes (a CPU spike that harms nobody). Every page should be **urgent, actionable and new**, with a link to a runbook. If an alert often needs no action, fix it or delete it: alert fatigue is how real pages get ignored. Use **burn-rate alerts**: page when the budget is burning fast enough to be gone in hours, ticket when it is slow.
+
+### Logs at scale
+Centralize (ship from stdout with Fluent Bit, Vector or the OpenTelemetry Collector), set retention by value (debug logs for days, audit logs for years), index only what you search, and sample noisy logs.
+:: complex
+### Distributed tracing and OpenTelemetry
+A trace is a tree of **spans**, each a timed operation with attributes, connected by a trace ID passed in a header (`traceparent`). **OpenTelemetry (OTel)** provides vendor-neutral SDKs, auto-instrumentation and a Collector that receives, processes and exports telemetry to any backend. Instrument once, change vendors without touching code. Sample (keep all errors and slow traces, a fraction of the rest) to control cost.
+
+### Percentiles and why averages lie
+A mean of 200 ms can hide one request in twenty taking 4 seconds. Measure **p50, p95, p99**, from histograms. Aggregating percentiles across hosts by averaging them is wrong; aggregate the histogram buckets and compute the quantile after. Watch for **coordinated omission** in load tests that undercounts slow responses.
+
+### Multi-window burn-rate alerts
+Page when the error budget is being consumed at 14x the sustainable rate over both 5 minutes and 1 hour; ticket at 3x over 6 hours and 3 days. Two windows cut false alarms (the short window confirms it is still happening, the long one that it matters).
+
+### Synthetic checks and real-user monitoring
+**Synthetics** (a script that logs in and buys something every minute from several regions) find outages before customers do and cover low-traffic hours. **RUM** (browser-side telemetry: page load, JS errors, Core Web Vitals) shows what real devices and networks experience.
+
+### Cost and retention
+Telemetry costs real money, often a top cloud line item. Drop unused metrics, set label allow-lists, tier storage, sample traces. Measure it like any resource.
+
+### Security observability
+Same pipelines carry audit and security events (auth failures, privilege changes, config changes) to the SIEM; see the [SOC and log analysis](../learn/log-analysis.html) material. Protect telemetry: logs often hold sensitive data, and an attacker who can edit logs hides well.
+
+### Interview checks
+- Metrics versus logs versus traces, and when you reach for each
+- The golden signals for a checkout service
+- Calculate the monthly error budget for 99.95 percent
+- What makes a good alert, and how do you cut noise
+- Why is high-cardinality labelling dangerous in Prometheus
+:: ref
+### promql
+rate(counter[5m]) | per-second rate over 5 minutes
+sum by (label) (expr) | aggregate by label
+histogram_quantile(0.95, sum by (le)(rate(x_bucket[5m]))) | p95 latency
+up == 0 | scrape targets that are down
+increase(counter[1h]) | total growth in an hour
+### slo math
+error budget | 1 - SLO
+99.9 percent / 30 days | about 43 minutes of full outage
+99.95 percent / 30 days | about 22 minutes
+99.99 percent / 30 days | about 4.3 minutes
+budget burned | bad events / (total events x (1 - SLO))
+### signals
+latency, traffic, errors, saturation | the four golden signals
+rate, errors, duration | RED for services
+utilization, saturation, errors | USE for resources
+### good alerts
+symptom over cause | page on user pain
+runbook link in the alert | tell the responder what to do first
+burn-rate windows | fast and slow budget burn
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/obs
+:: brief
+The checkout service has a **99.9 percent availability SLO** over a 30 day window. `slo.txt` has this window's request counts so far.
+
+Work out the share of the **error budget still remaining**, as a whole-number percentage. (Allowed failures = total x 0.1 percent. Budget used = failed / allowed.)
+
+Submit the number, e.g. `submit 40`.
+:: answer
+62
+:: hint
+Total requests is 10,000,000, so the budget allows 10,000 failures at 0.1 percent.
+:: hint
+Failed requests are 3,800. 3,800 / 10,000 is the share used. Remaining is 100 minus that.
+:: solution
+Allowed failures: 10,000,000 x 0.001 = 10,000. Used: 3,800 / 10,000 = 38 percent. Remaining: 62 percent. With 62 percent of the budget left it is fine to keep shipping, but check whether the 3,800 came from one incident or a steady trickle: a slow burn deserves a ticket even when it is not a page.
+:: verify
+cat slo.txt
+:: file /home/ops/devops/obs/slo.txt
+service: checkout
+slo: 99.9% of requests succeed (30 day window)
+window: 2026-10-29 to 2026-11-27 (complete)
+requests_total:  10000000
+requests_failed: 3800

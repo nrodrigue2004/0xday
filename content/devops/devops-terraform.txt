@@ -1,0 +1,182 @@
+tagline: Infrastructure as code means servers, networks and databases come from files you review, version and rerun. Terraform concepts, state, plan and apply, modules, and the mistakes that delete production.
+sheet: terraform
+sheet_summary: Terraform commands, HCL building blocks, state handling and the safe workflow
+:: simple
+### The problem
+Someone clicks through a console to build a server, a network, a database. Six months later nobody remembers exactly how, the staging copy differs in ways no one can list, and rebuilding after a disaster is guesswork. **Infrastructure as code (IaC)** puts the definition in files: reviewed in pull requests, versioned in git, repeatable on demand.
+
+### Declarative
+**Terraform** (and OpenTofu, its open fork) is declarative: you describe the **end state** ("a network with these subnets, a database of this size") and it works out what to create, change or destroy. Compare with a bash script that says "run these steps", which breaks the second time you run it.
+
+### The vocabulary
+- **Provider**: plugin for a platform (aws, azurerm, google, kubernetes, github)
+- **Resource**: one thing to manage (`aws_s3_bucket`, `aws_instance`)
+- **Data source**: read-only lookup of something that exists
+- **Variable / output**: inputs and results of a configuration
+- **State**: Terraform's record of what it created, mapping your code to real IDs
+- **Module**: a reusable bundle of resources
+
+### A small example
+```
+terraform {
+  required_providers { aws = { source = "hashicorp/aws", version = "~> 5.0" } }
+}
+provider "aws" { region = "us-east-1" }
+
+variable "env" { type = string }
+
+resource "aws_s3_bucket" "logs" {
+  bucket = "shop-${var.env}-logs"
+}
+
+output "bucket_arn" { value = aws_s3_bucket.logs.arn }
+```
+
+### The workflow
+```
+$ terraform init       # download providers, set up the backend
+$ terraform fmt        # format
+$ terraform validate   # syntax and consistency
+$ terraform plan       # show what WOULD change, touch nothing
+$ terraform apply      # do it
+$ terraform destroy    # tear it all down
+```
+**Read the plan.** `+` create, `~` update in place, `-` destroy, `-/+` replace (destroy and recreate). A replace on a database means data loss.
+
+```
+$ cat ~/devops/tf/plan.txt
+```
+:: mid
+### State, the part that bites
+State maps `aws_s3_bucket.logs` to the real bucket. Lose it and Terraform wants to create duplicates; edit it carelessly and it forgets resources. Rules:
+- Store state **remotely** with **locking** (S3 plus DynamoDB lock, Terraform Cloud, Azure Storage, GCS) so two people cannot apply at once
+- State can contain **secrets in plain text**; encrypt it and limit who can read it
+- Never edit state by hand. Use `terraform state list`, `state mv`, `import`, `state rm`
+- One state per environment and per blast-radius. A single giant state makes every plan slow and every mistake large.
+
+### Variables, locals, outputs
+`variable` for inputs (type, default, description, `sensitive = true`), `locals` for computed names, `output` to expose values to other configs or to you. Set values by `-var`, `terraform.tfvars`, `*.auto.tfvars` or `TF_VAR_name`. Do not commit tfvars files that hold secrets.
+
+### Loops and conditions
+`count` (a number) and `for_each` (a map or set) create many similar resources. Prefer `for_each`: items are keyed by name, so removing one in the middle does not renumber and destroy the rest.
+```
+resource "aws_iam_user" "dev" {
+  for_each = toset(["ana", "bo", "cy"])
+  name     = each.key
+}
+```
+
+### Modules
+A module is a folder of `.tf` files with variables and outputs, called from another configuration.
+```
+module "network" {
+  source = "./modules/network"
+  cidr   = "10.20.0.0/16"
+}
+```
+Use them for patterns repeated across environments. Do not wrap every single resource in a module; the indirection costs more than it saves. Pin versions of registry modules.
+
+### Environments
+Same code, different values: a directory per environment calling shared modules, or workspaces for small cases. Avoid copy-paste per environment, and avoid clever conditionals that make `prod` and `staging` impossible to reason about.
+
+### Drift
+Someone changes a resource in the console. `terraform plan` shows the difference between code, state and reality. Decide: update the code to match, or apply to put it back. Restrict console write access in production so drift is rare.
+
+### Dependencies
+Terraform builds a graph from references (`aws_instance.web.subnet_id = aws_subnet.a.id`). Use explicit `depends_on` only when the dependency is hidden. `lifecycle { prevent_destroy = true }` protects databases from an accidental replace; `create_before_destroy` avoids downtime on replacements.
+:: complex
+### Plan in CI, apply with approval
+Run `fmt -check`, `validate`, a linter (**tflint**) and a security scanner (**Checkov**, **tfsec**, Trivy config) on every pull request, post the **plan** as a comment, and apply only after merge and approval, from the pipeline with a short-lived cloud role (OIDC), never from a laptop. Tools such as Atlantis, Terraform Cloud and Spacelift automate this. Save the plan file (`-out=tfplan`) and apply **that** file so what was reviewed is what runs.
+
+### Secrets
+Do not hard-code credentials in `.tf` files or tfvars. Read from environment or an identity (roles, workload identity). Mark outputs and variables `sensitive`, and remember sensitive values still land in state. Generate passwords with a secrets manager resource, not `random_password` alone, when you need to rotate.
+
+### Refactoring safely
+Renaming a resource in code means destroy and create unless you tell Terraform with a `moved` block or `terraform state mv`. Use `import` blocks to bring existing console-built resources under management one at a time, running `plan` until it shows no changes.
+
+### Policy as code
+Rules that run on the plan: "no public buckets", "all resources have an owner tag", "no instance bigger than X in dev" (Sentinel, OPA/Conftest, Checkov custom policies). Cheaper than finding out in an audit.
+
+### Other tools and where they fit
+- **Ansible**: configures what is *inside* machines (packages, files, services), agentless over SSH; procedural-ish YAML playbooks
+- **CloudFormation / Bicep**: native to AWS / Azure
+- **Pulumi / CDK**: use a real programming language to describe infrastructure
+- **Packer**: bakes machine images
+- **Crossplane**: manage cloud resources from Kubernetes objects
+
+Terraform for provisioning, Ansible for configuring is a common split; containers and Kubernetes shrink the second half.
+
+### Cost and tags
+Tag every resource (`owner`, `env`, `cost-center`), set budgets and alerts, and destroy lab environments. Infracost in the pull request shows the price change of a plan before you merge it.
+
+### Interview checks
+- What does `terraform plan` do and why read it before apply
+- Why is state a risk, and how do you protect it
+- `count` versus `for_each`
+- How do you bring an existing manually built resource under Terraform
+- Terraform versus Ansible: what each is for
+:: ref
+### workflow
+terraform init | install providers, configure backend
+terraform fmt -recursive | format files
+terraform validate | check syntax and references
+terraform plan -out=tfplan | preview and save the plan
+terraform apply tfplan | apply exactly the saved plan
+terraform destroy | remove everything this config manages
+### state
+terraform state list | what is managed
+terraform state show addr | details of one resource
+terraform state mv a b | rename without recreating
+terraform import addr id | adopt an existing resource
+terraform output | show outputs
+terraform force-unlock id | release a stuck lock (carefully)
+### plan symbols
++ | create
+~ | update in place
+- | destroy
+-/+ | replace: destroy then create (data loss on databases)
+### hcl
+resource "type" "name" {} | something to manage
+data "type" "name" {} | read-only lookup
+variable "x" { type = string } | input
+module "m" { source = "./m" } | reuse a bundle
+for_each = toset([...]) | many keyed copies
+lifecycle { prevent_destroy = true } | guard against deletion
+:: lab
+host: ops
+user: ops
+cwd: /home/ops/devops/tf
+:: brief
+Maya changed a database size in a pull request and `plan.txt` is the plan the pipeline posted. Before anyone approves it, find the resource that **will be destroyed and recreated** (a replacement), which on a database means data loss.
+
+Submit the **resource address**, e.g. `submit aws_x.y`.
+:: answer
+aws_db_instance.main
+:: hint
+Look for the replace marker in the plan, `-/+`, or the words `must be replaced`.
+:: hint
+`grep -n "replaced\|-/+" plan.txt`
+:: solution
+`aws_db_instance.main` is marked `-/+` and the plan says the change to `identifier` forces replacement. The rename was meant to be cosmetic. Revert the identifier change, or if it is wanted, take a snapshot, use a `moved` block or a parameter that allows in-place changes, and add `lifecycle { prevent_destroy = true }` so a future plan fails instead of deleting the database.
+:: verify
+grep -n "replaced\|-/+" plan.txt
+:: file /home/ops/devops/tf/plan.txt
+Terraform will perform the following actions:
+
+  # aws_security_group.api will be updated in-place
+  ~ resource "aws_security_group" "api" {
+      ~ description = "api access" -> "API access"
+    }
+
+  # aws_db_instance.main must be replaced
+-/+ resource "aws_db_instance" "main" {
+      ~ identifier        = "shop-db" -> "shop-prod-db" # forces replacement
+      ~ allocated_storage = 100 -> 200
+    }
+
+  # aws_s3_bucket.logs will be created
+  + resource "aws_s3_bucket" "logs" {
+      + bucket = "shop-prod-logs"
+    }
+
+Plan: 2 to add, 1 to change, 1 to destroy.

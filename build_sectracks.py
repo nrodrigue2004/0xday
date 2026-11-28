@@ -34,6 +34,30 @@ SECTIONS = [
          ("pivoting", "pivoting and tunnels", "Port forwards, SSH tunnels, SOCKS proxies and segmentation. Lab: work out which host is the way in"),
          ("pentest-reporting", "report writing", "Findings, severity, CVSS, evidence and an executive summary people will read. Lab: rate three findings"),
      ]},
+    {"dir": "qa", "title": "software testing and QA", "course": "QA300", "sheet": ("qa", "QA and test engineering quick reference: techniques, pytest, Playwright, curl, k6"),
+     "intro": "The QA and test engineer path: design tests that find bugs, write plans and bug reports developers act on, automate with pytest and Playwright, test APIs, and run it all in CI. Each chapter goes <strong>simple, mid, complex</strong> and ends in a hands-on lab with fictional logs and code.",
+     "ext": 'Free practice: <a href="https://playwright.dev/python/docs/intro" rel="noopener" target="_blank">Playwright docs</a>, <a href="https://docs.pytest.org" rel="noopener" target="_blank">pytest docs</a> and the <a href="https://practicesoftwaretesting.com" rel="noopener" target="_blank">Practice Software Testing</a> demo shop. Pair it with <a href="cs/testing.html">CS240 testing</a> and the <a href="careers/qa-tester.html">QA tester career path</a>',
+     "chapters": [
+         ("qa-fundamentals", "testing fundamentals and test design", "Levels, the pyramid, equivalence classes, boundaries, decision tables, risk. Lab: find the missing boundary case"),
+         ("qa-plans-and-bugs", "test plans, cases and bug reports", "What goes in a plan, how to write a case, severity versus priority, a report developers can act on. Lab: find the report with no steps"),
+         ("qa-pytest", "pytest and automated unit tests", "Asserts, fixtures, parametrize, mocking, coverage, reading a failure. Lab: find the failing case in a CI log"),
+         ("qa-web-automation", "browser automation: Playwright and Selenium", "Locators, waits, page objects, traces, flaky tests. Lab: find the sleep that makes the test flaky"),
+         ("qa-api-testing", "API testing", "curl, status codes, pytest and requests, schemas, auth cases, mass assignment. Lab: find the broken authorization in a transcript"),
+         ("qa-ci-and-quality", "CI, performance and quality metrics", "Tests in the pipeline, flaky policy, k6 load tests, gates, escape rate. Lab: find the endpoint that fails the p95 budget"),
+     ]},
+    {"dir": "devops", "title": "DevOps and SRE", "course": "DVO300", "sheet": ("devops", "DevOps and SRE quick reference: pipelines, delivery metrics, SLOs, the commands you reach for first"),
+     "intro": "How software gets built, shipped and kept running: the DevOps loop and DORA numbers, CI/CD pipelines, Docker, Kubernetes, Terraform, observability and SLOs, incident response and safe deployment strategies. Each chapter goes <strong>simple, mid, complex</strong> and ends in a lab with fictional configs and logs.",
+     "ext": 'Free practice: <a href="https://labs.iximiuz.com" rel="noopener" target="_blank">iximiuz Labs</a>, <a href="https://killercoda.com" rel="noopener" target="_blank">Killercoda</a>, a local <a href="https://kind.sigs.k8s.io" rel="noopener" target="_blank">kind</a> cluster, and the <a href="https://sre.google/books/" rel="noopener" target="_blank">Google SRE books</a>. Safe use of AI help is in <a href="ai/ai-it-dev.html">AI in IT and dev</a>',
+     "chapters": [
+         ("devops-foundations", "DevOps and SRE foundations", "The loop, DORA metrics, SRE, prerequisites and the toolchain. Lab: compute a change failure rate"),
+         ("devops-ci-cd", "CI/CD pipelines", "Stages, GitHub Actions, artifacts, secrets, caching, pipeline security. Lab: find the job that ignores failing tests"),
+         ("devops-docker", "containers and Docker", "Images, Dockerfiles, layers, volumes, Compose, image security. Lab: find the secret baked into an image"),
+         ("devops-kubernetes", "Kubernetes", "Objects, kubectl, probes, resources, debugging a pod. Lab: read a CrashLoopBackOff"),
+         ("devops-terraform", "infrastructure as code with Terraform", "State, plan and apply, modules, drift, CI for infrastructure. Lab: spot the database replacement in a plan"),
+         ("devops-observability", "observability, SLOs and alerting", "Metrics, logs, traces, golden signals, PromQL, error budgets. Lab: compute the remaining error budget"),
+         ("devops-incidents", "incident response and on-call", "Severity, roles, runbooks, mitigate first, blameless postmortems. Lab: find the change behind an outage"),
+         ("devops-deploy-strategies", "deployment strategies", "Rolling, blue/green, canary, feature flags, expand and contract, GitOps. Lab: decide where to abort a canary"),
+     ]},
     {"dir": "grc", "title": "governance, risk and compliance", "course": "GRC200", "sheet": ("grc", "GRC quick reference: frameworks, risk formulas, privacy laws"),
      "intro": "The paperwork half of security that decides budgets and audits: frameworks, risk math, policies, compliance, privacy law and professional ethics. Pair it with Security+ domain 5. There is a working <a href=\"grc/risk-worksheet.html\">risk worksheet</a> that saves in your browser.",
      "ext": 'Primary sources are free: <a href="https://www.nist.gov/cyberframework" rel="noopener" target="_blank">NIST CSF</a> and the <a href="https://csrc.nist.gov/projects/risk-management/sp800-53-controls/release-search" rel="noopener" target="_blank">SP 800-53 catalog</a>. We summarize in our own words and link to the real documents',
@@ -61,7 +85,7 @@ def build(page, SHEETS):
             tgt = g["meta"].get("sheet", S["sheet"][0])
             sh = next((x for x in SHEETS if x["slug"] == tgt), None)
             if sh is None:
-                sh = {"slug": tgt, "name": tgt, "section": "7", "category": "skills", "summary": S["sheet"][1], "groups": []}
+                sh = {"slug": tgt, "name": tgt, "section": "7", "category": "skills", "summary": g["meta"].get("sheet_summary", S["sheet"][1]), "groups": []}
                 SHEETS.append(sh)
             have = {x["title"].lower() for x in sh["groups"]}
             sh["groups"] += [x for x in g["ref"] if x["title"].lower() not in have]
