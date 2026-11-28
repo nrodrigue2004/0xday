@@ -1,0 +1,121 @@
+tagline: Stage 10. Ring 3: the TSS, user segments, entering user mode with iret, the int 0x80 system call gate, validating user pointers, and surviving a hostile program.
+sheet: osdev
+sources: Intel SDM vol. 3 chapters 5 (protection) and 6 (interrupts); [OSDev Wiki: Getting to Ring 3](https://wiki.osdev.org/Getting_to_Ring_3), [System Calls](https://wiki.osdev.org/System_Calls), [TSS](https://wiki.osdev.org/Task_State_Segment); Linux i386 syscall conventions
+:: simple
+> **Goal:** run a program in ring 3, where it cannot touch hardware or kernel memory, and give it a way to ask the kernel for things: system calls. A buggy or hostile program must not be able to crash the kernel.
+
+### Why it matters
+Everything so far ran in ring 0 with full power. An OS only means something if untrusted code can run without being able to take it over. x86 has four **privilege levels**, and two are used: ring 0 (kernel) and ring 3 (user). The hardware enforces three rules:
+1. Ring 3 cannot execute privileged instructions (`cli`, `hlt`, `in`/`out`, `mov cr3`). They raise #GP.
+2. Ring 3 can only access pages marked **user** in the page tables. Kernel pages fault.
+3. The only way in to the kernel is through gates the kernel set up. For us: `int 0x80`.
+
+### The pieces
+- **User segments** in the GDT (already there since stage 4): `0x18` code, `0x20` data, accessed with RPL 3 as `0x1B` and `0x23`.
+- **The TSS** (task state segment). We do not use hardware task switching, but the CPU still reads one field from it: when an interrupt arrives while in ring 3, it needs a kernel stack, and it takes `ss0:esp0` from the TSS.
+- **`iret` into ring 3.** The only way to lower privilege on purpose is to fake an interrupt return.
+- **The syscall gate**: IDT entry 128 with DPL 3, the one gate user code may invoke.
+
+### Do it
+Copy stage 9. Add `syscall.c`, `user.c`, the user programs, and the TSS changes (mid tier or `os-src/s10-user-mode`). Run `make run-nox`. Expected:
+```code
+[launcher] starting hello
+hello from ring 3
+my pid is 2
+[kernel] user process 2 exited with code 0
+[launcher] starting evil (writes to kernel memory)
+EXCEPTION 14: page fault ... user write while page present (protection violation)
+  -> fault came from ring 3: killing the process, the kernel lives
+[kernel] user process 3 killed
+[launcher] kernel still alive after both. done.
+```
+The second program is the real test: it did exactly what malware does, and the kernel contained it.
+:: mid
+### The TSS
+```code
+struct tss_entry { u32 prev, esp0, ss0, unused[22], iomap_base; } __attribute__((packed));
+```
+We fill `ss0 = 0x10` once and update `esp0` on **every task switch** to the top of the incoming task's kernel stack (`tss_set_kstack` in `schedule`). It gets a GDT descriptor (access `0x89`, a 32-bit TSS) and `ltr` loads it. Setting `iomap_base` to the size of the struct means "no I/O permission bitmap", so ring 3 may not touch ports at all.
+
+### Entering ring 3
+```code
+mov eax, 0x23
+mov ds, ax  / es / fs / gs        ; user data selector
+push 0x23                         ; ss
+push user_esp                     ; esp
+push 0x202                        ; eflags with IF set
+push 0x1B                         ; cs
+push user_eip                     ; eip
+iret
+```
+`iret` normally pops three values; when the target privilege is lower it pops five and switches stacks. The data segment registers must be set first. If they still hold ring 0 selectors the CPU zeroes them on the privilege drop and the first memory access faults.
+
+### The user program
+`user/hello.asm` is a flat binary assembled for address `0x40000000`. The kernel maps user pages with the **US** bit, copies the blob in (the kernel can write them; ring 3 cannot touch kernel pages), and enters at the first byte. The kernel's identity-mapped pages have no US bit, so the program cannot read or write them.
+
+### System calls
+Same shape as Linux i386: number in `eax`, arguments in `ebx`, `ecx`, `edx`, result in `eax`. The program runs `int 0x80`; the CPU consults the DPL 3 gate, switches to the kernel stack from the TSS, and pushes the user's `ss esp eflags cs eip`. `isr_handler` sees vector 128 and calls `syscall_dispatch`. The result goes back by writing `r->eax` into the saved frame; `iret` restores it.
+| Number | Name | What it does |
+| --- | --- | --- |
+| 0 | exit(code) | end the process, free its memory |
+| 1 | write(fd, buf, len) | print to the console (fd 1 only) |
+| 2 | getpid() | process id |
+| 3 | sleep(ticks) | block for a while |
+| 4 | yield() | give up the CPU |
+
+### Never trust a pointer
+`write(1, buf, len)` takes a pointer from user mode. If the kernel just dereferenced it, a program could pass a kernel address and read kernel memory through the kernel's own privileges (the classic **confused deputy**). `user_range_ok` rejects anything outside the user region. Rules for every syscall: check the pointer, check the length, check for integer overflow in `p + len`, cap the length.
+
+### Faults from user mode
+A user #PF is normal behaviour for a buggy program. The handler looks at `cs & 3`: if the fault came from ring 3, kill the process and carry on; only a ring 0 fault means a kernel bug and a panic. That is the difference between "the program crashed" and "the computer crashed".
+
+### Limitation of this stage
+There is only **one address space**, so only one user program can run at a time. Stage 11 fixes that.
+:: complex
+### What the hardware does on `int 0x80` from ring 3
+1. Checks the gate's DPL (3) against CPL (3): allowed. (A DPL 0 gate would give #GP.)
+2. Loads `ss0:esp0` from the TSS. The CPU does this before pushing anything.
+3. Pushes `ss, esp, eflags, cs, eip` on the new stack.
+4. Loads `cs:eip` from the gate (ring 0) and, for an interrupt gate, clears IF.
+The kernel code never runs on the user's stack. That is a security property: a user could set `esp` to anything, including kernel memory.
+
+### Faster system calls
+`int` is slow because it goes through the IDT. Modern CPUs have `sysenter`/`sysexit` and `syscall`/`sysret`, which use MSRs for the entry point and skip the descriptor lookup. Linux uses them (via the vDSO on 32-bit). They are an exercise once the basic path works. x86-64 only has `syscall`.
+
+### Security checklist for syscalls
+- **TOCTOU**: if a user can change a buffer from another thread between your check and your use, the check is meaningless. Copy into kernel memory first, then validate the copy.
+- **Integer overflow** in sizes: `len > LIMIT - p` instead of `p + len > LIMIT`.
+- **Information leak**: kernel stack bytes copied to user without being initialised.
+- **Return values** carry errors as negative numbers; never return kernel pointers.
+- **SMEP/SMAP** (stage 20) make the CPU fault if the kernel executes or accidentally reads user pages.
+Many real kernel CVEs are one of these. See the [~/cases](../cases.html) studies for the shape of such bugs.
+
+### The I/O permission bitmap
+Ring 3 can be allowed specific ports by a bitmap after the TSS. We put none, so any `in`/`out` raises #GP. Try it as an exercise: it is how you see the protection working.
+
+### Exercises
+1. **Evil gallery.** Write user programs that: run `cli`, execute `hlt`, `out` to a port, jump to a kernel address, overflow the stack, divide by zero, and call a syscall with bad arguments. Make sure every one is contained and produces a different message.
+2. **A real read syscall.** Add `read(fd, buf, len)` that returns keyboard characters, blocking the task while none are available.
+3. **Syscall table.** Replace the `switch` with an array of function pointers and a bounds check on the number.
+4. **Kill on exception types.** Divide-by-zero in ring 3 should kill the process, not the kernel. Check each exception vector.
+5. **Sysenter.** Implement `sysenter` entry with the MSRs `0x174`, `0x175`, `0x176`.
+6. **Count syscalls.** Per-process syscall counters printed on exit.
+7. **Strace.** A debug flag that logs every syscall with arguments and return values, like `strace`.
+:: ref
+### rings and gates
+CPL | current privilege level = low 2 bits of cs (0 kernel, 3 user)
+0x1B / 0x23 | user code / data selector with RPL 3
+IDT flags 0xEE | DPL 3 gate: callable from ring 3 (used for int 0x80)
+TSS esp0 / ss0 | stack the CPU switches to on ring 3 -> 0
+ltr 0x28 | load the task register with the TSS selector
+iret to ring 3 | pops eip, cs, eflags, esp, ss
+iomap_base = sizeof(tss) | no I/O bitmap: ring 3 has no port access
+### system calls (this OS, i386 int 0x80)
+eax | syscall number (0 exit, 1 write, 2 getpid, 3 sleep, 4 yield)
+ebx, ecx, edx | arguments 1 to 3
+eax on return | result; negative = error
+user_range_ok(p, len) | validate every user pointer, check overflow
+### privileged instructions (fault in ring 3)
+cli sti hlt | interrupt flag and halt
+in out | port I/O
+mov crN, lgdt, lidt, ltr | control registers and descriptor tables

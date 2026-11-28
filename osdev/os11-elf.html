@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>11: ELF and processes :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 11: ELF and processes: Per-process address spaces, ELF loader, a tiny libc, isolation demo.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os11-elf</p>
+<h1>~/osdev/os11-elf</h1>
+<p>Stage 11. Real processes: one address space each, an ELF loader, a tiny user-space library, and programs built with gcc that run side by side without seeing each other's memory.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os11-elf">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> compile C programs on your host, run them as separate processes on your OS, all at the same virtual addresses, each with its own memory.</p>
+<h4>What changes</h4>
+<p>In stage 10 there was one set of page tables, so only one user program could exist. Now every process gets its own <strong>page directory</strong>. The kernel's mappings are copied into each (so the kernel is always reachable), and the user half is private. Two processes can both have a variable at <code>0x40000270</code> holding different values. The demo proves it.</p>
+<h4>What an ELF file is</h4>
+<p>The format Linux and your toolchain produce. For loading, only three things matter:</p>
+<ul><li>The <strong>ELF header</strong>: magic <code>7F 45 4C 46</code>, 32-bit, little endian, type executable, machine i386, and the <strong>entry point</strong>.</li><li>The <strong>program headers</strong>: a table of segments. Each <code>PT_LOAD</code> entry says "put <code>filesz</code> bytes from file offset X at virtual address V, and zero-fill up to <code>memsz</code>".</li><li>Nothing else: sections, symbols and debug info are for tools.</li></ul>
+<p>The loader reads the header, validates it, and for every <code>PT_LOAD</code> segment allocates frames, maps them at <code>vaddr</code>, copies the bytes. The zero-fill is the <strong>bss</strong>. Then it starts the process at the entry address.</p>
+<h4>Do it</h4>
+<p>Copy stage 10 and add <code>elf.c</code>, a new <code>vmm.c</code>, the user programs in C and the changed Makefile (mid tier or <code>os-src/s11-elf</code>). Run <code>make run-nox</code>. Expected: two <code>hello</code> processes print the same virtual address for <code>secret</code>, and later each still sees *its own* value (222 and 333). Then a hostile program tries to pass a kernel pointer to <code>write</code>, gets refused, tries to write to kernel memory, and is killed. Finally a deliberately corrupt ELF is rejected.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Address spaces</h4>
+<ul><li><code>vmm_new_dir()</code> allocates a directory and copies the kernel's entries (identity map and heap tables). The user entries start empty.</li><li>The scheduler writes <code>cr3</code> on every switch: <code>vmm_switch(n-&gt;dir ? n-&gt;dir : kernel_dir)</code>.</li><li><code>vmm_free_dir()</code> frees all user frames, all user page tables, and the directory when the process dies.</li></ul>
+<p><strong>Why the heap's tables are created up front.</strong> The directory entries for the kernel heap are copied at process creation. If the heap later needed a *new* table, only the kernel directory would see it, and an older process would fault on a heap address while in a system call. Creating every heap page table in <code>vmm_init</code> makes the entries identical everywhere. This is a classic bug: kernel mappings must be visible in every address space.</p>
+<h4>The user library</h4>
+<p><code>user/ulib.h</code> is a header-only mini libc: <code>syscall3</code>, <code>write</code>, <code>getpid</code>, <code>sleep_ticks</code>, <code>puts_</code>, <code>putu</code>. <code>user/crt0.asm</code> is <code>_start</code>: call <code>main</code>, pass its return value to <code>exit</code>. The programs are built with the same freestanding flags as the kernel plus a user linker script (<code>user/user.ld</code>, base <code>0x40000000</code>):</p>
+<pre class="ex ex--code"><code>gcc -m32 -ffreestanding -fno-pic -nostdlib -O1 -c hello.c
+ld -m elf_i386 -T user/user.ld -o hello.elf crt0.o hello.o
+readelf -l hello.elf          # look at the PT_LOAD segments you will load</code></pre>
+<p><code>blobs.asm</code> embeds the three <code>.elf</code> files in the kernel with <code>incbin</code> until stage 12 provides a disk.</p>
+<h4>The loader</h4>
+<pre class="ex ex--code"><code>for each PT_LOAD segment:
+    check: file range inside the image, vaddr + memsz inside USER_BASE..USER_LIMIT, filesz &lt;= memsz
+    for each page of [vaddr, vaddr + memsz): allocate a zeroed frame, map it US|RW
+    copy filesz bytes into those frames (through their physical addresses: identity map)
+check entry is inside the user region</code></pre>
+<p><strong>Copying through physical addresses</strong> means the loader can fill another process's memory without switching to its address space.</p>
+<h4>Validation is the point</h4>
+<p>An ELF file is untrusted input. Every field is checked before use: bounds on the program header table, <code>filesz &lt;= memsz</code>, file offsets inside the image, the segment inside user space, no integer overflow in <code>vaddr + memsz</code>. Skip one and a crafted ELF writes over the kernel. The demo feeds <code>7F 45 4C 46</code> followed by zeros; the loader rejects it. Fuzzing this function is the best exercise in the stage.</p>
+<h4>Syscall pointer checks now walk page tables</h4>
+<p><code>vmm_user_ok(dir, p, len)</code> checks every page in the range: present, and the user bit set in <strong>both</strong> the directory entry and the page table entry. This replaces the fixed-range check from stage 10, and it is what stops <code>write(1, 0x100000, 64)</code> from the evil program: the kernel page has no user bit.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>What is still shared and what is private</h4>
+<p>Private per process: the user half of the page tables, the user frames, the kernel stack, the saved registers. Shared: the kernel code, the heap, the identity map. This is the standard split. In a higher-half kernel the shared region is the top gigabyte of every address space.</p>
+<h4>Process lifecycle</h4>
+<p><code>proc_exec</code> is <code>fork</code> and <code>exec</code> rolled into one: create address space, load, create a task. <code>teardown</code> switches back to the kernel directory *before* freeing the process's directory, because you cannot free the page tables you are executing on. Add <code>wait</code> and parent/child relationships when you reach the shell in stage 14.</p>
+<h4>What is missing from the ELF loader</h4>
+<ul><li>Honour <code>PF_W</code>: map read-only segments read-only (needs a text segment separate from data; use <code>-z separate-code</code>).</li><li>Dynamic linking (<code>PT_INTERP</code>, shared libraries). Out of scope for a long time.</li><li><code>argc</code>/<code>argv</code>/environment on the stack. Stage 14 needs this for a shell.</li><li>Stack growth by page fault instead of a fixed one-page stack.</li><li>Randomised load addresses (ASLR): the loader chooses the base. Stage 20.</li></ul>
+<h4>Security: the loader's attack surface</h4>
+<p>This function parses attacker-controlled bytes in ring 0. Historic bugs in loaders are common: integer overflows in <code>vaddr + memsz</code>, <code>filesz &gt; memsz</code> (copies past the mapping), program header table past the end of file, segments overlapping kernel space, and TOCTOU when the file is re-read. All of these are checked here. Compare with real ELF-loader bugs and the heap and format-string material in <a href="../rev.html">~/rev</a>.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Fuzz the loader.</strong> Write a host-side tool (or kernel test) that mutates a valid ELF thousands of times and calls <code>elf_load</code> on each. The kernel must never fault.</li><li><strong>Honour permissions.</strong> Map text read-only and data/bss read-write. Make a program write to its own code and watch it die.</li><li><strong>argc and argv.</strong> Push arguments on the new process's stack and pass them to <code>main</code>. Print them from a program.</li><li><strong>fork.</strong> Implement <code>fork()</code> by copying the address space (copy all user frames), then optimise with copy-on-write using the reference-count idea from stage 6.</li><li><strong>More syscalls.</strong> <code>getuid</code>-like stubs, <code>brk</code>/<code>sbrk</code> so user programs get a heap, <code>time</code>.</li><li><strong>A bigger libc.</strong> Add <code>strlen</code>, <code>memcpy</code>, <code>printf</code> to <code>ulib</code>, then a real <code>malloc</code> on top of <code>sbrk</code>.</li><li><strong>Memory accounting.</strong> Print free frames before and after each process lifetime and confirm nothing leaks.</li><li><strong>Load from a file.</strong> Wait for stage 12 and replace the embedded blobs.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>elf32 (loading)</h3><dl class="man"><dt><code>ident</code></dt><dd>7F 'E' 'L' 'F', class 1 (32-bit), data 1 (little endian)</dd><dt><code>type 2 / machine 3</code></dt><dd>executable / Intel 386</dd><dt><code>entry</code></dt><dd>virtual address to start at</dd><dt><code>phoff / phnum</code></dt><dd>where the program header table is and how many entries</dd><dt><code>PT_LOAD</code></dt><dd>type 1: load filesz bytes from offset to vaddr, zero-fill to memsz</dd><dt><code>PF_X PF_W PF_R</code></dt><dd>segment flags: 1 execute, 2 write, 4 read</dd><dt><code>readelf -l f.elf</code></dt><dd>show segments</dd><dt><code>readelf -h f.elf</code></dt><dd>show header and entry point</dd><dt><code>objdump -d -M intel f.elf</code></dt><dd>disassemble</dd></dl><h3>address spaces</h3><dl class="man"><dt><code>vmm_new_dir()</code></dt><dd>new directory sharing the kernel half</dd><dt><code>vmm_switch(dir)</code></dt><dd>load cr3</dd><dt><code>vmm_user_ok(dir, p, len)</code></dt><dd>is every page present and user-accessible?</dd><dt><code>cr3</code></dt><dd>physical address of the active page directory</dd><dt><code>layout</code></dt><dd>0-RAM kernel identity, 0x40000000 user, 0xD0000000 heap</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://refspecs.linuxfoundation.org/elf/elf.pdf">ELF specification</a>, man 5 elf, <a href="https://wiki.osdev.org/ELF">OSDev Wiki: ELF</a>, xv6 book chapter 2 (address spaces); *Operating Systems: Three Easy Pieces* (address spaces)</p></section><nav class="pager"><a href="os10-user-mode.html">&lt; 10: system calls and user mode</a><span></span></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

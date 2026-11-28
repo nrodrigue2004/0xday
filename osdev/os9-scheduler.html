@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>9: tasks and scheduler :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 9: tasks and scheduler: Context switch in asm, preemptive round robin, sleep, exit.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os9-scheduler</p>
+<h1>~/osdev/os9-scheduler</h1>
+<p>Stage 9. Multitasking: kernel threads, the context switch in assembly, a preemptive round-robin scheduler driven by the timer, sleeping and exiting.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os9-scheduler">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> several functions run "at the same time" on one CPU. A thread that never yields still gets interrupted. Threads can sleep and exit, and their memory is reclaimed.</p>
+<h4>The trick</h4>
+<p>There is one CPU. Multitasking is the illusion made by switching between tasks fast enough. To switch, the kernel saves the registers of the running task, loads the saved registers of another, and continues. Each task has its <strong>own kernel stack</strong>, and the stack pointer is the real identity of the task: swap <code>esp</code> and you swap tasks, because everything the task needs (return addresses, locals, saved registers) lives on its stack.</p>
+<h4>What makes it preemptive</h4>
+<p>Cooperative multitasking waits for tasks to call <code>yield</code>. One infinite loop freezes the machine. Here the <strong>timer interrupt</strong> (stage 5) calls the scheduler every 20 ms. The running task is interrupted, the scheduler picks the next one, and the CPU is taken away whether the task likes it or not. The demo has three threads that do nothing but <code>count++</code> forever, and all three make progress.</p>
+<h4>Do it</h4>
+<p>Copy stage 8 and add <code>task.c</code>, <code>task.h</code>, <code>switch.asm</code> (mid tier or <code>os-src/s9-scheduler</code>). Run:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>Expected: three counters growing at about the same rate each second, a sleeper that wakes at ticks about 100, 200 and 300, a short-lived thread that runs once and disappears, and a monitor reporting once per second.</p>
+<p>Checkpoint: if the first task switch resets the machine, print <code>esp</code> values before and after. A bad initial stack layout makes the first <code>ret</code> jump to garbage.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The task structure</h4>
+<pre class="ex ex--code"><code>typedef struct task {
+    u32 esp;            // saved stack pointer
+    u32 id;
+    int state;          // RUNNABLE, SLEEPING, DEAD
+    u32 wake;           // tick to wake at
+    u8 *stack;          // 8 KiB kernel stack
+    void (*fn)(void *); void *arg;
+    struct task *next;  // circular list
+} task_t;</code></pre>
+<p>Task 0 is the <strong>idle task</strong>: the original boot flow. It runs <code>hlt</code> in a loop and the scheduler only picks it when nobody else can run.</p>
+<h4>The context switch</h4>
+<pre class="ex ex--code"><code>switch_context:                 ; (u32 *old_esp, u32 new_esp)
+    mov eax, [esp + 4]
+    mov edx, [esp + 8]
+    push ebp
+    push ebx
+    push esi
+    push edi
+    mov [eax], esp              ; save
+    mov esp, edx                ; switch
+    pop edi
+    pop esi
+    pop ebx
+    pop ebp
+    ret</code></pre>
+<p>Only the <strong>callee-saved</strong> registers (<code>ebp ebx esi edi</code>) are saved here. The compiler already assumes any function call destroys <code>eax ecx edx</code>, so a call to <code>switch_context</code> looks like a normal function call to the code around it. <code>ret</code> then pops the return address from the *new* stack, resuming whatever that task was doing when it last called <code>switch_context</code>. That is the whole mechanism.</p>
+<h4>Starting a new task</h4>
+<p>A new task has no history, so we forge one. We lay out its stack so that <code>switch_context</code> appears to return into <code>task_start</code>:</p>
+<pre class="ex ex--code"><code>*--sp = 0;                    // fake return address for task_start
+*--sp = (u32)task_start;      // popped by ret
+*--sp = 0; *--sp = 0; *--sp = 0; *--sp = 0;   // ebp ebx esi edi
+t-&gt;esp = (u32)sp;</code></pre>
+<p><code>task_start</code> enables interrupts (a task entered via <code>ret</code> has IF clear because we came from inside an interrupt handler), calls the thread function, and calls <code>task_exit</code> when it returns.</p>
+<h4>The scheduler</h4>
+<p><code>schedule()</code> is round robin: starting after the current task, find the next <code>RUNNABLE</code> one (waking sleepers whose time has come), skipping idle, then <code>switch_context(&amp;old-&gt;esp, new-&gt;esp)</code>. It runs with interrupts disabled for the list manipulation, restoring the previous interrupt state afterwards. Two small rules keep it correct:</p>
+<ul><li>It is called from the <strong>timer handler</strong> (preemption) and from **<code>yield</code>, <code>sleep</code> and <code>exit</code>** (voluntary).</li><li>The EOI is now sent <strong>before</strong> the handler runs (changed in <code>idt.c</code>). A timer handler that switches tasks might not return for a long time, and the PIC will not deliver more timer interrupts until it is acknowledged.</li></ul>
+<h4>Sleep and exit</h4>
+<p><code>task_sleep(n)</code> sets a wake tick, marks the task <code>SLEEPING</code> and schedules; sleeping tasks use no CPU. <code>task_exit</code> marks the task <code>DEAD</code> and schedules; it is never run again. A dead task cannot free its own stack because it is standing on it, so <code>reap()</code> frees dead tasks from the next task's context.</p>
+<h4>Where the switch happens inside an interrupt</h4>
+<p>When the timer fires, the CPU pushes an interrupt frame on the current task's stack, <code>isr_common</code> saves registers, <code>isr_handler</code> runs, <code>on_tick</code> calls <code>schedule</code>, and <code>switch_context</code> swaps to another task's stack in the <strong>middle</strong> of that handler. That task is resumed deep inside its own earlier handler call (or <code>yield</code>), unwinds through its own <code>isr_common</code>, and <code>iret</code>s back to where it was interrupted. Each stack therefore carries a complete suspended computation.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Why only callee-saved registers</h4>
+<p>C's calling convention splits registers into those a function may clobber (<code>eax ecx edx</code>) and those it must preserve (<code>ebx esi edi ebp</code>). <code>switch_context</code> is a function, so the caller has already saved what it cares about. An interrupt-driven switch also works because the full register set was saved by <code>isr_common</code> on the same stack.</p>
+<h4>Races and critical sections</h4>
+<p>Scheduler state is touched by both thread context and the timer interrupt. Without <code>cli</code> around the list walk, a timer tick in the middle of <code>task_create</code> would see a half-linked list. <code>irq_save</code> records the old flags and clears IF; <code>irq_restore</code> puts them back, so nested use is safe. On a multicore machine <code>cli</code> is not enough: you need a spinlock (stage 19).</p>
+<h4>Why printing garbles</h4>
+<p><code>printk</code> is not atomic. A tick in the middle of a line lets another task print, interleaving the output. Fixes: lock the console, or buffer a whole line and emit it in one critical section. The demo avoids it by having mostly one printer.</p>
+<h4>Scheduling policy</h4>
+<p>Round robin with a fixed 20 ms slice is the simplest fair policy. Real schedulers add:</p>
+<ul><li><strong>Priorities</strong> and aging so low-priority tasks are not starved.</li><li><strong>Multilevel feedback queues</strong>: tasks that use their whole slice drop in priority, interactive ones rise.</li><li><strong>Blocking on events</strong> instead of sleeping on a timer, so a task waiting for keyboard input costs nothing (wait queues).</li><li><strong>Fair scheduling</strong> (Linux CFS and its successor EEVDF): track each task's runtime and run whoever is furthest behind.</li></ul>
+<p>The scheduler simulators in <a href="../ossim.html">~/ossim</a> let you compare policies on paper before you implement them.</p>
+<h4>Threads versus processes</h4>
+<p>These are kernel <strong>threads</strong>: they share one address space and can corrupt each other. Stage 11 adds per-process address spaces, which is what turns a thread into a process.</p>
+<h4>Stack overflows</h4>
+<p>8 KiB per thread is small. Overflow silently corrupts the heap block next to it (the heap header magic will often show it). A guard page below each stack would catch it immediately: allocate stacks as whole pages, leave one page unmapped under each.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Yield test.</strong> Two threads that print and call <code>task_yield()</code>. Verify strict alternation.</li><li><strong>Priorities.</strong> Add a priority field and a longer slice for high priority. Measure counter ratios.</li><li><strong>Wait queues.</strong> Make <code>kb_getc_wait</code> put the task to sleep until the keyboard IRQ wakes it, instead of <code>hlt</code> in a loop.</li><li><strong>Mutex.</strong> Implement a mutex with a sleeping wait list. Use it to protect <code>console_putc</code> and show the garbling disappear.</li><li><strong>Measure the switch.</strong> Use <code>rdtsc</code> around <code>switch_context</code> and print cycles per switch.</li><li><strong>Stack guard.</strong> Give each thread a guard page and prove an overflow becomes a page fault.</li><li><strong>Idle accounting.</strong> Count how much time the idle task runs and print CPU use per task.</li><li><strong>Join.</strong> Add <code>task_join(t)</code> so one thread can wait for another to finish.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>scheduler terms</h3><dl class="man"><dt><code>context switch</code></dt><dd>save one task's registers, load another's</dd><dt><code>preemptive</code></dt><dd>the kernel takes the CPU away (timer interrupt); cooperative waits for yield</dd><dt><code>round robin</code></dt><dd>each runnable task gets a fixed slice in turn</dd><dt><code>idle task</code></dt><dd>runs when nothing else can: loops on hlt</dd><dt><code>kernel stack</code></dt><dd>per-task stack used while in the kernel; its esp is the task's saved context</dd><dt><code>callee-saved (i386)</code></dt><dd>ebx esi edi ebp; caller-saved: eax ecx edx</dd><dt><code>critical section</code></dt><dd>code that must not be interrupted halfway (cli ... sti)</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>*Operating Systems: Three Easy Pieces* (the scheduling and context-switch chapters); <a href="https://wiki.osdev.org/Context_Switching">OSDev Wiki: Context Switching</a>, <a href="https://wiki.osdev.org/Kernel_Multitasking">Kernel Multitasking</a>; xv6 book chapter 7</p></section><nav class="pager"><a href="os8-heap.html">&lt; 8: kernel heap</a><a href="os10-user-mode.html">10: system calls and user mode &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

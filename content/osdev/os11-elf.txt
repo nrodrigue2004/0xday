@@ -1,0 +1,94 @@
+tagline: Stage 11. Real processes: one address space each, an ELF loader, a tiny user-space library, and programs built with gcc that run side by side without seeing each other's memory.
+sheet: osdev
+sources: [ELF specification](https://refspecs.linuxfoundation.org/elf/elf.pdf), man 5 elf, [OSDev Wiki: ELF](https://wiki.osdev.org/ELF), xv6 book chapter 2 (address spaces); *Operating Systems: Three Easy Pieces* (address spaces)
+:: simple
+> **Goal:** compile C programs on your host, run them as separate processes on your OS, all at the same virtual addresses, each with its own memory.
+
+### What changes
+In stage 10 there was one set of page tables, so only one user program could exist. Now every process gets its own **page directory**. The kernel's mappings are copied into each (so the kernel is always reachable), and the user half is private. Two processes can both have a variable at `0x40000270` holding different values. The demo proves it.
+
+### What an ELF file is
+The format Linux and your toolchain produce. For loading, only three things matter:
+- The **ELF header**: magic `7F 45 4C 46`, 32-bit, little endian, type executable, machine i386, and the **entry point**.
+- The **program headers**: a table of segments. Each `PT_LOAD` entry says "put `filesz` bytes from file offset X at virtual address V, and zero-fill up to `memsz`".
+- Nothing else: sections, symbols and debug info are for tools.
+
+The loader reads the header, validates it, and for every `PT_LOAD` segment allocates frames, maps them at `vaddr`, copies the bytes. The zero-fill is the **bss**. Then it starts the process at the entry address.
+
+### Do it
+Copy stage 10 and add `elf.c`, a new `vmm.c`, the user programs in C and the changed Makefile (mid tier or `os-src/s11-elf`). Run `make run-nox`. Expected: two `hello` processes print the same virtual address for `secret`, and later each still sees *its own* value (222 and 333). Then a hostile program tries to pass a kernel pointer to `write`, gets refused, tries to write to kernel memory, and is killed. Finally a deliberately corrupt ELF is rejected.
+:: mid
+### Address spaces
+- `vmm_new_dir()` allocates a directory and copies the kernel's entries (identity map and heap tables). The user entries start empty.
+- The scheduler writes `cr3` on every switch: `vmm_switch(n->dir ? n->dir : kernel_dir)`.
+- `vmm_free_dir()` frees all user frames, all user page tables, and the directory when the process dies.
+
+**Why the heap's tables are created up front.** The directory entries for the kernel heap are copied at process creation. If the heap later needed a *new* table, only the kernel directory would see it, and an older process would fault on a heap address while in a system call. Creating every heap page table in `vmm_init` makes the entries identical everywhere. This is a classic bug: kernel mappings must be visible in every address space.
+
+### The user library
+`user/ulib.h` is a header-only mini libc: `syscall3`, `write`, `getpid`, `sleep_ticks`, `puts_`, `putu`. `user/crt0.asm` is `_start`: call `main`, pass its return value to `exit`. The programs are built with the same freestanding flags as the kernel plus a user linker script (`user/user.ld`, base `0x40000000`):
+```code
+gcc -m32 -ffreestanding -fno-pic -nostdlib -O1 -c hello.c
+ld -m elf_i386 -T user/user.ld -o hello.elf crt0.o hello.o
+readelf -l hello.elf          # look at the PT_LOAD segments you will load
+```
+`blobs.asm` embeds the three `.elf` files in the kernel with `incbin` until stage 12 provides a disk.
+
+### The loader
+```code
+for each PT_LOAD segment:
+    check: file range inside the image, vaddr + memsz inside USER_BASE..USER_LIMIT, filesz <= memsz
+    for each page of [vaddr, vaddr + memsz): allocate a zeroed frame, map it US|RW
+    copy filesz bytes into those frames (through their physical addresses: identity map)
+check entry is inside the user region
+```
+**Copying through physical addresses** means the loader can fill another process's memory without switching to its address space.
+
+### Validation is the point
+An ELF file is untrusted input. Every field is checked before use: bounds on the program header table, `filesz <= memsz`, file offsets inside the image, the segment inside user space, no integer overflow in `vaddr + memsz`. Skip one and a crafted ELF writes over the kernel. The demo feeds `7F 45 4C 46` followed by zeros; the loader rejects it. Fuzzing this function is the best exercise in the stage.
+
+### Syscall pointer checks now walk page tables
+`vmm_user_ok(dir, p, len)` checks every page in the range: present, and the user bit set in **both** the directory entry and the page table entry. This replaces the fixed-range check from stage 10, and it is what stops `write(1, 0x100000, 64)` from the evil program: the kernel page has no user bit.
+:: complex
+### What is still shared and what is private
+Private per process: the user half of the page tables, the user frames, the kernel stack, the saved registers. Shared: the kernel code, the heap, the identity map. This is the standard split. In a higher-half kernel the shared region is the top gigabyte of every address space.
+
+### Process lifecycle
+`proc_exec` is `fork` and `exec` rolled into one: create address space, load, create a task. `teardown` switches back to the kernel directory *before* freeing the process's directory, because you cannot free the page tables you are executing on. Add `wait` and parent/child relationships when you reach the shell in stage 14.
+
+### What is missing from the ELF loader
+- Honour `PF_W`: map read-only segments read-only (needs a text segment separate from data; use `-z separate-code`).
+- Dynamic linking (`PT_INTERP`, shared libraries). Out of scope for a long time.
+- `argc`/`argv`/environment on the stack. Stage 14 needs this for a shell.
+- Stack growth by page fault instead of a fixed one-page stack.
+- Randomised load addresses (ASLR): the loader chooses the base. Stage 20.
+
+### Security: the loader's attack surface
+This function parses attacker-controlled bytes in ring 0. Historic bugs in loaders are common: integer overflows in `vaddr + memsz`, `filesz > memsz` (copies past the mapping), program header table past the end of file, segments overlapping kernel space, and TOCTOU when the file is re-read. All of these are checked here. Compare with real ELF-loader bugs and the heap and format-string material in [~/rev](../rev.html).
+
+### Exercises
+1. **Fuzz the loader.** Write a host-side tool (or kernel test) that mutates a valid ELF thousands of times and calls `elf_load` on each. The kernel must never fault.
+2. **Honour permissions.** Map text read-only and data/bss read-write. Make a program write to its own code and watch it die.
+3. **argc and argv.** Push arguments on the new process's stack and pass them to `main`. Print them from a program.
+4. **fork.** Implement `fork()` by copying the address space (copy all user frames), then optimise with copy-on-write using the reference-count idea from stage 6.
+5. **More syscalls.** `getuid`-like stubs, `brk`/`sbrk` so user programs get a heap, `time`.
+6. **A bigger libc.** Add `strlen`, `memcpy`, `printf` to `ulib`, then a real `malloc` on top of `sbrk`.
+7. **Memory accounting.** Print free frames before and after each process lifetime and confirm nothing leaks.
+8. **Load from a file.** Wait for stage 12 and replace the embedded blobs.
+:: ref
+### elf32 (loading)
+ident | 7F 'E' 'L' 'F', class 1 (32-bit), data 1 (little endian)
+type 2 / machine 3 | executable / Intel 386
+entry | virtual address to start at
+phoff / phnum | where the program header table is and how many entries
+PT_LOAD | type 1: load filesz bytes from offset to vaddr, zero-fill to memsz
+PF_X PF_W PF_R | segment flags: 1 execute, 2 write, 4 read
+readelf -l f.elf | show segments
+readelf -h f.elf | show header and entry point
+objdump -d -M intel f.elf | disassemble
+### address spaces
+vmm_new_dir() | new directory sharing the kernel half
+vmm_switch(dir) | load cr3
+vmm_user_ok(dir, p, len) | is every page present and user-accessible?
+cr3 | physical address of the active page directory
+layout | 0-RAM kernel identity, 0x40000000 user, 0xD0000000 heap

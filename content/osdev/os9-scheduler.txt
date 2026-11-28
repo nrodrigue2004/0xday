@@ -1,0 +1,117 @@
+tagline: Stage 9. Multitasking: kernel threads, the context switch in assembly, a preemptive round-robin scheduler driven by the timer, sleeping and exiting.
+sheet: osdev
+sources: *Operating Systems: Three Easy Pieces* (the scheduling and context-switch chapters); [OSDev Wiki: Context Switching](https://wiki.osdev.org/Context_Switching), [Kernel Multitasking](https://wiki.osdev.org/Kernel_Multitasking); xv6 book chapter 7
+:: simple
+> **Goal:** several functions run "at the same time" on one CPU. A thread that never yields still gets interrupted. Threads can sleep and exit, and their memory is reclaimed.
+
+### The trick
+There is one CPU. Multitasking is the illusion made by switching between tasks fast enough. To switch, the kernel saves the registers of the running task, loads the saved registers of another, and continues. Each task has its **own kernel stack**, and the stack pointer is the real identity of the task: swap `esp` and you swap tasks, because everything the task needs (return addresses, locals, saved registers) lives on its stack.
+
+### What makes it preemptive
+Cooperative multitasking waits for tasks to call `yield`. One infinite loop freezes the machine. Here the **timer interrupt** (stage 5) calls the scheduler every 20 ms. The running task is interrupted, the scheduler picks the next one, and the CPU is taken away whether the task likes it or not. The demo has three threads that do nothing but `count++` forever, and all three make progress.
+
+### Do it
+Copy stage 8 and add `task.c`, `task.h`, `switch.asm` (mid tier or `os-src/s9-scheduler`). Run:
+```code
+make run-nox
+```
+Expected: three counters growing at about the same rate each second, a sleeper that wakes at ticks about 100, 200 and 300, a short-lived thread that runs once and disappears, and a monitor reporting once per second.
+
+Checkpoint: if the first task switch resets the machine, print `esp` values before and after. A bad initial stack layout makes the first `ret` jump to garbage.
+:: mid
+### The task structure
+```code
+typedef struct task {
+    u32 esp;            // saved stack pointer
+    u32 id;
+    int state;          // RUNNABLE, SLEEPING, DEAD
+    u32 wake;           // tick to wake at
+    u8 *stack;          // 8 KiB kernel stack
+    void (*fn)(void *); void *arg;
+    struct task *next;  // circular list
+} task_t;
+```
+Task 0 is the **idle task**: the original boot flow. It runs `hlt` in a loop and the scheduler only picks it when nobody else can run.
+
+### The context switch
+```code
+switch_context:                 ; (u32 *old_esp, u32 new_esp)
+    mov eax, [esp + 4]
+    mov edx, [esp + 8]
+    push ebp
+    push ebx
+    push esi
+    push edi
+    mov [eax], esp              ; save
+    mov esp, edx                ; switch
+    pop edi
+    pop esi
+    pop ebx
+    pop ebp
+    ret
+```
+Only the **callee-saved** registers (`ebp ebx esi edi`) are saved here. The compiler already assumes any function call destroys `eax ecx edx`, so a call to `switch_context` looks like a normal function call to the code around it. `ret` then pops the return address from the *new* stack, resuming whatever that task was doing when it last called `switch_context`. That is the whole mechanism.
+
+### Starting a new task
+A new task has no history, so we forge one. We lay out its stack so that `switch_context` appears to return into `task_start`:
+```code
+*--sp = 0;                    // fake return address for task_start
+*--sp = (u32)task_start;      // popped by ret
+*--sp = 0; *--sp = 0; *--sp = 0; *--sp = 0;   // ebp ebx esi edi
+t->esp = (u32)sp;
+```
+`task_start` enables interrupts (a task entered via `ret` has IF clear because we came from inside an interrupt handler), calls the thread function, and calls `task_exit` when it returns.
+
+### The scheduler
+`schedule()` is round robin: starting after the current task, find the next `RUNNABLE` one (waking sleepers whose time has come), skipping idle, then `switch_context(&old->esp, new->esp)`. It runs with interrupts disabled for the list manipulation, restoring the previous interrupt state afterwards. Two small rules keep it correct:
+- It is called from the **timer handler** (preemption) and from **`yield`, `sleep` and `exit`** (voluntary).
+- The EOI is now sent **before** the handler runs (changed in `idt.c`). A timer handler that switches tasks might not return for a long time, and the PIC will not deliver more timer interrupts until it is acknowledged.
+
+### Sleep and exit
+`task_sleep(n)` sets a wake tick, marks the task `SLEEPING` and schedules; sleeping tasks use no CPU. `task_exit` marks the task `DEAD` and schedules; it is never run again. A dead task cannot free its own stack because it is standing on it, so `reap()` frees dead tasks from the next task's context.
+
+### Where the switch happens inside an interrupt
+When the timer fires, the CPU pushes an interrupt frame on the current task's stack, `isr_common` saves registers, `isr_handler` runs, `on_tick` calls `schedule`, and `switch_context` swaps to another task's stack in the **middle** of that handler. That task is resumed deep inside its own earlier handler call (or `yield`), unwinds through its own `isr_common`, and `iret`s back to where it was interrupted. Each stack therefore carries a complete suspended computation.
+:: complex
+### Why only callee-saved registers
+C's calling convention splits registers into those a function may clobber (`eax ecx edx`) and those it must preserve (`ebx esi edi ebp`). `switch_context` is a function, so the caller has already saved what it cares about. An interrupt-driven switch also works because the full register set was saved by `isr_common` on the same stack.
+
+### Races and critical sections
+Scheduler state is touched by both thread context and the timer interrupt. Without `cli` around the list walk, a timer tick in the middle of `task_create` would see a half-linked list. `irq_save` records the old flags and clears IF; `irq_restore` puts them back, so nested use is safe. On a multicore machine `cli` is not enough: you need a spinlock (stage 19).
+
+### Why printing garbles
+`printk` is not atomic. A tick in the middle of a line lets another task print, interleaving the output. Fixes: lock the console, or buffer a whole line and emit it in one critical section. The demo avoids it by having mostly one printer.
+
+### Scheduling policy
+Round robin with a fixed 20 ms slice is the simplest fair policy. Real schedulers add:
+- **Priorities** and aging so low-priority tasks are not starved.
+- **Multilevel feedback queues**: tasks that use their whole slice drop in priority, interactive ones rise.
+- **Blocking on events** instead of sleeping on a timer, so a task waiting for keyboard input costs nothing (wait queues).
+- **Fair scheduling** (Linux CFS and its successor EEVDF): track each task's runtime and run whoever is furthest behind.
+
+The scheduler simulators in [~/ossim](../ossim.html) let you compare policies on paper before you implement them.
+
+### Threads versus processes
+These are kernel **threads**: they share one address space and can corrupt each other. Stage 11 adds per-process address spaces, which is what turns a thread into a process.
+
+### Stack overflows
+8 KiB per thread is small. Overflow silently corrupts the heap block next to it (the heap header magic will often show it). A guard page below each stack would catch it immediately: allocate stacks as whole pages, leave one page unmapped under each.
+
+### Exercises
+1. **Yield test.** Two threads that print and call `task_yield()`. Verify strict alternation.
+2. **Priorities.** Add a priority field and a longer slice for high priority. Measure counter ratios.
+3. **Wait queues.** Make `kb_getc_wait` put the task to sleep until the keyboard IRQ wakes it, instead of `hlt` in a loop.
+4. **Mutex.** Implement a mutex with a sleeping wait list. Use it to protect `console_putc` and show the garbling disappear.
+5. **Measure the switch.** Use `rdtsc` around `switch_context` and print cycles per switch.
+6. **Stack guard.** Give each thread a guard page and prove an overflow becomes a page fault.
+7. **Idle accounting.** Count how much time the idle task runs and print CPU use per task.
+8. **Join.** Add `task_join(t)` so one thread can wait for another to finish.
+:: ref
+### scheduler terms
+context switch | save one task's registers, load another's
+preemptive | the kernel takes the CPU away (timer interrupt); cooperative waits for yield
+round robin | each runnable task gets a fixed slice in turn
+idle task | runs when nothing else can: loops on hlt
+kernel stack | per-task stack used while in the kernel; its esp is the task's saved context
+callee-saved (i386) | ebx esi edi ebp; caller-saved: eax ecx edx
+critical section | code that must not be interrupted halfway (cli ... sti)
