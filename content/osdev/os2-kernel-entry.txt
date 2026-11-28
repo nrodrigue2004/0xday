@@ -1,0 +1,181 @@
+tagline: Stage 2. Hand the boot problem to a Multiboot loader, write the entry stub and linker script, and run your first C code in 32-bit protected mode.
+sheet: osdev
+sources: [Multiboot specification 0.6.96](https://www.gnu.org/software/grub/manual/multiboot/multiboot.html), [OSDev Wiki: Bare Bones](https://wiki.osdev.org/Bare_Bones), [OSDev Wiki: Multiboot](https://wiki.osdev.org/Multiboot), GNU ld manual (linker scripts)
+:: simple
+> **Goal:** a kernel written in C, loaded at 1 MiB, that clears the screen and prints a line by writing directly to video memory.
+
+### The idea
+Stage 1 showed what the BIOS gives you: 512 bytes and 16-bit mode. Getting from there to C code means loading a bigger file from disk, enabling the A20 line, building a GDT and switching to protected mode. That is a project of its own (stage 17).
+
+**Multiboot** skips it. It is a standard that says: put a small header in your kernel file, and any compliant loader will load it, switch to 32-bit protected mode and jump to your entry point. GRUB does this. So does QEMU when you pass `-kernel`.
+
+### The three files
+- `boot.asm`: the Multiboot header, a stack, and a call to C. About 20 lines.
+- `kernel.c`: your first C function, `kmain`.
+- `linker.ld`: tells `ld` where to put everything in memory.
+
+### Do it
+Type the files from the mid tier, then:
+```code
+make
+qemu-system-i386 -kernel kernel.elf
+```
+The window shows `0xday os: stage 2 kernel running in C` in green.
+
+Checkpoint: if QEMU refuses with an error about loading an uncompressed kernel (the exact text varies by version), the Multiboot header is missing or beyond the first 8 KiB. Check `linker.ld` puts `.multiboot` first.
+
+### Why video memory works like this
+In text mode the screen is memory at `0xB8000`: 80 columns by 25 rows, each cell 2 bytes (character, color). Writing there changes the screen. No driver, no system call. That is the next two stages' foundation.
+:: mid
+### boot.asm
+```code
+MB_MAGIC  equ 0x1BADB002
+MB_FLAGS  equ 0
+MB_CHECK  equ -(MB_MAGIC + MB_FLAGS)
+
+section .multiboot
+align 4
+    dd MB_MAGIC
+    dd MB_FLAGS
+    dd MB_CHECK
+
+section .bss
+align 16
+stack_bottom:
+    resb 16384
+stack_top:
+
+section .text
+global _start
+extern kmain
+
+_start:
+    mov esp, stack_top
+    push 0
+    popf
+    sub esp, 8
+    push ebx
+    push eax
+    call kmain
+.hang:
+    cli
+    hlt
+    jmp .hang
+```
+- **The header** is three 32-bit words: a magic number, flags, and a checksum chosen so the three sum to zero. The loader scans the first 8 KiB of the file for the magic, 4-byte aligned.
+- **The stack** is 16 KiB reserved in `.bss` (zero-initialised memory that takes no space in the file). The loader gives you no usable stack, so `mov esp, stack_top` comes first. The stack grows down, so we point at the end.
+- **State on entry** (from the spec): `eax = 0x2BADB002` proves a Multiboot loader started you, `ebx` points to an info structure (memory size, memory map, command line, modules), paging is off, interrupts are off, segments are flat. The GDT is the loader's, which you must not rely on. Stage 4 replaces it.
+- **The call.** The i386 C calling convention pushes arguments right to left: `push ebx` (second argument) then `push eax` (first). The `sub esp, 8` before them keeps the stack 16-byte aligned at the call, which matters once the compiler uses SSE or you call into libraries that assume it.
+- `kmain` should never return; if it does we `cli; hlt` forever.
+
+### linker.ld
+```code
+ENTRY(_start)
+SECTIONS
+{
+    . = 1M;
+    .text   : ALIGN(4K) { *(.multiboot) *(.text .text.*) }
+    .rodata : ALIGN(4K) { *(.rodata .rodata.*) }
+    .data   : ALIGN(4K) { *(.data .data.*) }
+    .bss    : ALIGN(4K) { *(COMMON) *(.bss .bss.*) }
+    kernel_end = .;
+}
+```
+- `. = 1M` sets the location counter. Everything below 1 MiB is a mess of BIOS, video and legacy memory, so kernels load at 1 MiB by convention.
+- Each section is aligned to 4 KiB. That matters in stage 7, when you map pages and want to mark code read-only and data non-executable.
+- `kernel_end` is a symbol the C code can read to know where the kernel stops. Stage 6 uses it to avoid handing out the kernel's own memory.
+
+### kernel.c
+```code
+typedef unsigned char  u8;
+typedef unsigned short u16;
+typedef unsigned int   u32;
+#define VGA ((volatile u16 *)0xB8000)
+
+void kmain(u32 magic, u32 mbi)
+{
+    (void)mbi;
+    for (int i = 0; i < 80 * 25; i++)
+        VGA[i] = (0x07 << 8) | ' ';
+    const char *s = "0xday os: stage 2 kernel running in C";
+    for (int i = 0; s[i]; i++)
+        VGA[i] = (0x0A << 8) | (u8)s[i];
+    if (magic != 0x2BADB002) {
+        const char *e = "bad multiboot magic";
+        for (int i = 0; e[i]; i++)
+            VGA[80 + i] = (0x0C << 8) | (u8)e[i];
+    }
+}
+```
+`volatile` matters: without it the compiler may decide those writes have no visible effect and delete them. Video memory is a device, not ordinary RAM.
+
+### Compiler flags, each with a reason
+| Flag | Why |
+| --- | --- |
+| `-m32` | build 32-bit code on a 64-bit host |
+| `-ffreestanding` | no hosted C library; `main` is not special; do not assume `memcpy` and friends are builtin |
+| `-fno-pic -fno-pie` | position-dependent code at a fixed address; PIE would add relocations the kernel cannot resolve |
+| `-fno-stack-protector` | the canary needs a runtime that does not exist yet |
+| `-mgeneral-regs-only` | never touch SSE registers; the kernel has not enabled them |
+| `-nostdlib` | link nothing by default |
+| `-Wall -Wextra` | free bug finding |
+
+The linker flags: `-m elf_i386` for 32-bit ELF output, `-T linker.ld` for your script, `-z noexecstack` so the toolchain does not warn about an executable stack.
+
+### Inspect what you built
+```code
+readelf -h kernel.elf | grep -E "Entry|Class|Machine"
+readelf -S kernel.elf
+nm kernel.elf | sort
+objdump -d -M intel kernel.elf | head -30
+grub-file --is-x86-multiboot kernel.elf && echo ok
+```
+The entry address should be at or just above `0x100000`. The `.multiboot` bytes should sit at the very start of `.text`. `grub-file` is in the `grub-common` package and is optional.
+:: complex
+### Debugging C in the kernel
+```code
+make debug
+gdb kernel.elf -ex "target remote :1234" -ex "break kmain" -ex continue
+```
+Because the kernel is 32-bit protected mode with flat segments, gdb works normally here: `bt`, `info locals`, `x/16xw 0xb8000`, `layout asm`. Use `stepi` through the `_start` stub once and watch `esp` change.
+
+### Multiboot internals
+- Flags in the header ask the loader for things: bit 0 page-align modules, bit 1 provide a memory map, bit 2 request a video mode. We set none. Stage 6 sets bit 1.
+- The info structure at `ebx` has a flags word first: always test the bit before using a field, because the loader only fills in what it knows.
+- Multiboot 1 loads 32-bit ELF only. **Multiboot 2** has a tag-based header and supports UEFI and 64-bit via a trampoline. We use version 1 because it is simpler and QEMU supports it directly.
+- QEMU's `-kernel` loads the ELF segments according to the program headers (`readelf -l kernel.elf`). The physical and virtual addresses are equal for now. In stage 7 you can link the kernel at a high virtual address, such as `0xC0000000`, and keep the physical load address at 1 MiB.
+
+### The loader's state is not yours
+Segment registers hold valid selectors for a GDT that lives in the loader's memory. If you overwrite that memory or reload a segment register before setting up your own GDT, you triple fault. This is the reason stage 4 is first, before anything touches `cs`, `ds` or interrupts.
+
+### Exercises
+1. **Wrong checksum.** Change `MB_CHECK` by one. What does QEMU say? Now move `.multiboot` after `.text` in the linker script and compare.
+2. **Stack overflow.** Make `kmain` recurse forever. Where does it crash? Add a guard: put a known magic value at the bottom of `stack_bottom` and check it. The real fix is a guard page (stage 7).
+3. **Read the Multiboot info.** Print `mbi->mem_lower` and `mem_upper` in hex using a hand-written `print_hex` that writes to VGA. Compare with QEMU's `-m` setting.
+4. **Memory layout.** Print the address of `kmain`, `kernel_end`, and a stack variable. Match them with `nm kernel.elf`.
+5. **Make it fail.** Initialise a large local array in `kmain` and build with `-O2`. Read the link error. This is why stage 3 adds `string.c`.
+6. **Without the loader.** Boot the same ELF through GRUB: build an ISO with `grub-mkrescue` (packages `grub-pc-bin`, `xorriso`, `mtools`) and run it with `-cdrom`. Confirm `eax` is still `0x2BADB002`.
+:: ref
+### multiboot (v1)
+header magic 0x1BADB002 | header: magic, flags, checksum; checksum = -(magic+flags); in the first 8 KiB, 4-byte aligned
+eax = 0x2BADB002 | on entry: proves a Multiboot loader started the kernel
+ebx | on entry: physical address of the multiboot info struct
+state on entry | protected mode, paging off, interrupts off, flat segments, no usable stack
+flags bit 1 | request a memory map from the loader (used from stage 6)
+### linker script
+ENTRY(sym) | set the entry point
+. = 1M | location counter: load at 1 MiB
+ALIGN(4K) | page-align a section (needed for paging later)
+sym = . | define a symbol from C-visible address (kernel_end)
+KEEP(*(.sect)) | stop --gc-sections removing a section
+### gcc for kernels
+-m32 -ffreestanding -nostdlib | 32-bit, no hosted libc
+-fno-pic -fno-pie | fixed-address, position-dependent code
+-fno-stack-protector | no canary until the runtime exists
+-mgeneral-regs-only | forbid SSE/FPU use in kernel code
+-Wall -Wextra -O2 | warnings and optimisation
+### i386 C calling convention (cdecl)
+args | pushed right to left on the stack
+return value | eax (edx:eax for 64-bit)
+caller-saved | eax ecx edx
+callee-saved | ebx esi edi ebp (and esp)

@@ -1,0 +1,184 @@
+tagline: Stage 1. Install the toolchain, learn QEMU and gdb, and boot a 512-byte program the BIOS loads for you. Your first code runs on bare hardware.
+sheet: osdev
+sources: [OSDev Wiki: Boot Sequence](https://wiki.osdev.org/Boot_Sequence), [OSDev Wiki: Real Mode](https://wiki.osdev.org/Real_Mode), Intel SDM vol. 3, chapter 9 (processor initialization)
+:: simple
+> **Goal:** build a 512-byte boot sector, run it in QEMU, and see your own message on screen with no operating system underneath.
+
+### Tools
+- **gcc** compiles C. **nasm** assembles x86 assembly. **ld** links object files using a script you control.
+- **QEMU** pretends to be a PC. You will run your kernel in it hundreds of times.
+- **gdb** can attach to QEMU and step through your kernel, even from the first instruction.
+
+```code
+sudo apt install build-essential nasm qemu-system-x86 gdb
+nasm -v && qemu-system-i386 --version && gcc --version | head -1
+```
+On Windows use WSL2. On macOS see the mid tier.
+
+### What happens at power on
+1. The CPU starts in **16-bit real mode** at a fixed address that maps to the firmware (BIOS).
+2. The BIOS tests hardware, then looks for a bootable disk.
+3. It reads the **first 512 bytes** (sector 0) of that disk to memory address `0x7C00`.
+4. If bytes 510 and 511 are `0x55 0xAA`, it jumps to `0x7C00`. Otherwise it says there is no bootable device.
+
+That is all a boot sector is: 512 bytes, the last two being a signature. Your code is whatever fits in the other 510.
+
+### Do it
+Make a folder, then type `boot.asm` from the mid tier. Build and run:
+```code
+nasm -f bin boot.asm -o boot.bin
+qemu-system-i386 -drive format=raw,file=boot.bin
+```
+After the BIOS banner you should see `0xday os: stage 1 boot sector alive`. Close the window to quit.
+
+Checkpoint: `ls -l boot.bin` says exactly 512 bytes. If it does not, the padding line is wrong.
+:: mid
+### The code
+```code
+[bits 16]
+[org 0x7C00]
+
+start:
+    cli
+    xor ax, ax
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov sp, 0x7C00
+    sti
+
+    mov si, msg
+    call puts
+
+hang:
+    hlt
+    jmp hang
+
+puts:
+    lodsb
+    test al, al
+    jz .done
+    mov ah, 0x0E
+    mov bx, 0x0007
+    int 0x10
+    jmp puts
+.done:
+    ret
+
+msg: db "0xday os: stage 1 boot sector alive", 13, 10, 0
+
+times 510 - ($ - $$) db 0
+dw 0xAA55
+```
+The commented version is [os-src/s1-boot-sector/boot.asm](https://github.com/nrodrigue2004/0xday/blob/main/os-src/s1-boot-sector/boot.asm).
+
+### Line by line
+- `[bits 16]` tells nasm to emit 16-bit instructions. The CPU is in real mode.
+- `[org 0x7C00]` tells nasm the code will sit at `0x7C00`, so labels like `msg` get correct addresses.
+- **Segments.** Real mode addresses are `segment * 16 + offset`. The BIOS leaves segment registers in an unknown state, so we zero them. Some BIOSes jump to `0x07C0:0000` instead of `0x0000:7C00`, which is the same physical address; zeroing `ds` makes our `org` math work either way.
+- **Stack.** `sp = 0x7C00` puts the stack just below our own code. It grows down, away from us. Nothing else is using that area yet.
+- `cli` and `sti` stop interrupts while we change `ss` and `sp`. Loading `ss` already delays interrupts by one instruction, but doing it explicitly is the safe habit.
+- **`int 0x10`, `ah = 0x0E`** is the BIOS "teletype output" call: print the character in `al`, advance the cursor. This is the only output you get for free, and only in real mode. The BIOS goes away once we leave real mode.
+- `lodsb` loads `[ds:si]` into `al` and increments `si`. We loop until a zero byte.
+- `hlt` stops the CPU until an interrupt arrives, then the loop halts again. Better than spinning at 100 percent.
+- **Padding.** `times 510 - ($ - $$) db 0` fills up to byte 510. `$` is the current address and `$$` is the section start. Then the 2-byte signature `0xAA55` (written little-endian, so it lands on disk as `55 AA`).
+
+### The Makefile
+```code
+all: boot.bin
+boot.bin: boot.asm
+	nasm -f bin $< -o $@
+run: boot.bin
+	qemu-system-i386 -drive format=raw,file=boot.bin
+debug: boot.bin
+	qemu-system-i386 -drive format=raw,file=boot.bin -S -s
+```
+`-S` freezes the CPU at the first instruction. `-s` opens a gdb server on port 1234. Makefile recipe lines start with a tab, not spaces.
+
+### Looking at the bytes
+```code
+xxd boot.bin | head -3
+xxd boot.bin | tail -2
+ndisasm -b 16 -o 0x7C00 boot.bin | head -20
+```
+`ndisasm` ships with nasm. The tail should end in `55aa`. The disassembly is your program turned back into instructions. Compare it with what you wrote.
+
+### macOS
+```code
+brew install nasm qemu i686-elf-gcc i686-elf-binutils
+```
+The brew formulas are cross compilers: use `i686-elf-gcc` and `i686-elf-ld` where the later Makefiles say `gcc -m32` and `ld -m elf_i386`. Check the formula names with `brew search i686-elf` if they have changed.
+:: complex
+### Debugging from the first instruction
+Two terminals:
+```code
+make debug
+gdb -ex "set architecture i8086" -ex "target remote :1234" -ex "break *0x7c00" -ex continue
+```
+Real mode in gdb is rough: it tracks `ip` and does not apply the segment base well. When it confuses you, use the QEMU monitor instead (Ctrl+Alt+2 in the window, or run with `-monitor stdio`):
+```code
+info registers
+xp /16i 0x7c00
+xp /8bx 0x7c00
+```
+`xp` reads physical memory, so there is no segment math to get wrong.
+
+### The flags that save weeks later
+```code
+qemu-system-i386 ... -d int,cpu_reset -no-reboot -D qemu.log
+```
+- `-d int` logs every interrupt and exception, with registers.
+- `-d cpu_reset` logs resets.
+- `-no-reboot` stops QEMU rebooting on a **triple fault**, so instead of a silent loop you get a frozen machine and a log showing the fault that started it.
+
+Learn this now. In stages 4 to 7 almost every bug looks like "the screen flickered and rebooted".
+
+### What the BIOS really does
+The CPU resets with `cs:ip` pointing at `0xFFFF0`, 16 bytes below the 1 MiB mark, which is mapped to the BIOS ROM. That address holds a jump into the BIOS proper. After POST it runs interrupt `0x19`, which loads the boot sector, and it passes the boot drive number in `dl`. A real bootloader saves `dl`, because it needs it to read more from the same disk. We ignore it, because a program that only prints does not read anything.
+
+BIOS services (`int 0x10` video, `int 0x13` disk, `int 0x15` memory map) are real-mode only. This is why bootloaders do everything they need from the BIOS first, then switch to protected mode and never call it again.
+
+### BIOS versus UEFI
+Modern PCs boot with **UEFI**, not BIOS. UEFI loads a PE executable (an `.efi` file) from a FAT partition, starts it already in 32 or 64-bit mode, and gives it a table of services including a framebuffer. There is no 512-byte sector and no real mode. QEMU's default firmware is a BIOS (SeaBIOS), and so is this course until stage 18, which covers UEFI properly. The Multiboot approach in stage 2 sidesteps both.
+
+### Exercises
+1. **Hex.** Print a byte as two hex digits with a routine called `print_hex`. You need it for everything that follows. (Number systems are in [~/basics](../basics.html).)
+2. **Register dump.** Print `ax`, `bx`, `cx`, `dx` at boot. Which values are the same every run? Which depend on the BIOS?
+3. **Keyboard.** Wait for a key with `int 0x16` and echo it. Then loop forever.
+4. **Read a sector.** Use `int 0x13` (`ah = 0x02`) to read sector 2 from the boot drive into `0x7E00` and print what is in it. Make a two-sector disk image with `cat boot.bin second.bin > disk.img`. This is the first half of a bootloader.
+5. **Break it on purpose.** Remove the `0xAA55`. Predict what QEMU says, then run it. Change `org` to `0x7000` and predict what breaks.
+6. **Triple fault.** Execute `lidt` with a null table, then `int 3`. Run with `-d int -no-reboot` and read the log.
+:: ref
+### qemu
+qemu-system-i386 -kernel k.elf | boot a Multiboot ELF directly, no disk needed
+qemu-system-i386 -drive format=raw,file=d.img | boot a raw disk image through the BIOS
+-serial stdio | connect the guest serial port (COM1) to this terminal
+-display none | no window (use with -serial stdio for SSH or CI)
+-S -s | freeze at the first instruction, gdb server on :1234
+-d int,cpu_reset -no-reboot -D qemu.log | log faults and stop rebooting on a triple fault
+-monitor stdio | QEMU monitor on this terminal (info registers, xp, quit)
+Ctrl+Alt+2 / Ctrl+Alt+1 | monitor / guest view in the window
+-m 128M | guest RAM size
+### qemu monitor
+info registers | CPU registers
+xp /16bx 0xb8000 | dump 16 bytes of physical memory in hex
+xp /8i 0x7c00 | disassemble 8 instructions at a physical address
+info mem / info tlb | show mapped virtual memory and the TLB (once paging is on)
+info lapic / info pic | interrupt controller state
+### nasm and binutils
+nasm -f bin x.asm -o x.bin | flat binary (boot sector)
+nasm -f elf32 x.asm -o x.o | 32-bit ELF object to link with C
+ndisasm -b 16 -o 0x7C00 boot.bin | disassemble raw 16-bit code
+ld -m elf_i386 -T linker.ld -o k.elf a.o b.o | link with your own script
+objdump -d -M intel k.elf | disassemble with Intel syntax
+readelf -h k.elf / readelf -S k.elf | ELF header / sections and their addresses
+nm k.elf | sort | symbol addresses (find where kmain landed)
+xxd boot.bin | hex dump a binary
+### real mode
+physical = segment * 16 + offset | how real mode forms addresses (up to about 1 MiB)
+0x7C00 | where the BIOS loads the boot sector
+0xAA55 | boot signature in the last 2 bytes of the sector
+int 0x10 ah=0x0E | BIOS teletype print
+int 0x13 ah=0x02 | BIOS read sectors (CHS)
+int 0x16 ah=0x00 | BIOS wait for a key
+int 0x15 eax=0xE820 | BIOS memory map
