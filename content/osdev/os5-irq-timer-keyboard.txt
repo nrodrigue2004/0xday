@@ -1,0 +1,117 @@
+tagline: Stage 5. Handle hardware interrupts: acknowledge them at the PIC, program the timer for a 100 Hz tick, and read the keyboard. The kernel starts reacting to the outside world.
+sheet: osdev
+sources: [OSDev Wiki: 8259 PIC](https://wiki.osdev.org/8259_PIC), [PIT](https://wiki.osdev.org/Programmable_Interval_Timer), [PS/2 Keyboard](https://wiki.osdev.org/PS/2_Keyboard), [Scan Codes](https://wiki.osdev.org/Keyboard_scancodes)
+:: simple
+> **Goal:** a clock that ticks 100 times a second and a keyboard you can type on, both driven by interrupts instead of polling.
+
+### Polling versus interrupts
+Polling means the CPU keeps asking a device whether it has something. Stage 3's serial wait loop does that. It burns the CPU and gets worse with every device. With **interrupts** the device taps the CPU on the shoulder, the CPU runs a handler, then goes back to what it was doing, or sleeps with `hlt` if there is nothing to do.
+
+### The path of an IRQ
+1. A device raises an IRQ line (the timer is IRQ 0, the keyboard is IRQ 1).
+2. The **PIC** (8259 interrupt controller) turns it into a vector number (32 + IRQ after our remap) and interrupts the CPU.
+3. The CPU looks up the IDT entry, runs your stub, and `isr_handler` calls the registered function.
+4. You tell the PIC you are done: the **EOI** (end of interrupt) command. Forget it and that IRQ never fires again. This is the classic first bug.
+
+### Do it
+Copy stage 4 to a new folder. Add `timer.c` and `keyboard.c` (mid tier or `os-src/s5-irq-timer-keyboard`). Then:
+```code
+make run
+```
+Click the QEMU window and type. Letters appear. Every second you see `[uptime Ns]`. In `make run-nox` the keyboard is not attached; use the QEMU monitor command `sendkey a` to inject keys.
+
+Checkpoint: if the uptime stops at 1, you forgot the EOI. If typing does nothing, you did not unmask IRQ1 or did not call `sti`.
+:: mid
+### Turning interrupts on
+Three separate things must all be true before an IRQ reaches your handler:
+1. The device is configured and its line is **unmasked** at the PIC (`pic_unmask`).
+2. The IDT has a gate for the vector.
+3. The CPU's interrupt flag is set (`sti`).
+
+`pic_init` masks everything. Each driver unmasks its own line. `kmain` calls `sti` last.
+
+### The PIC, briefly
+Two 8259 chips, master (IRQ 0-7) and slave (IRQ 8-15), the slave chained into the master's IRQ 2. They are programmed by four initialisation words (ICW1 to ICW4) sent in order: start init, vector offset, wiring, mode. The data port doubles as the **mask register**: bit set means that IRQ is blocked. For IRQs 8 to 15 the EOI goes to **both** chips. The handler dispatch in `isr_handler` does `pic_eoi(irq)` after calling the registered function.
+
+### The timer (PIT)
+The 8253/8254 counts down from a divisor at 1,193,182 Hz and fires IRQ 0 each time it hits zero. For 100 Hz the divisor is `1193182 / 100 = 11931`. You write a command byte to `0x43` (`0x36`: channel 0, low then high byte, mode 3) and then the divisor to `0x40`.
+```code
+static volatile u32 ticks;
+static void on_tick(struct regs *r) { (void)r; ticks++; }
+
+void timer_init(void)
+{
+    u32 div = 1193182 / TIMER_HZ;
+    outb(0x43, 0x36);
+    outb(0x40, div & 0xFF);
+    outb(0x40, (div >> 8) & 0xFF);
+    irq_install(0, on_tick);
+    pic_unmask(0);
+}
+```
+`ticks` is `volatile` because the interrupt handler changes it behind the compiler's back. `timer_sleep(n)` compares with a signed difference so it keeps working when the counter wraps.
+
+### The keyboard
+The PS/2 controller puts a **scancode** in port `0x60` and raises IRQ 1 for each byte. We use scancode set 1: pressing a key sends a code, releasing it sends the same code with bit 7 set. Two lookup tables map codes to ASCII, one normal and one for shift. Left and right shift (`0x2A`, `0x36`) set a flag, caps lock (`0x3A`) toggles another.
+
+The handler does as little as possible: read the byte, decode it, push the character into a 64-byte **ring buffer**, and return. Anything slow (printing, parsing) belongs in the main loop. `kb_getc()` pops one character or returns -1.
+
+### Main loop
+```code
+for (;;) {
+    int c = kb_getc();
+    if (c >= 0) console_putc((char)c);
+    /* once per second print uptime */
+    hlt();
+}
+```
+`hlt` sleeps until the next interrupt, so this loop uses almost no CPU, yet wakes 100 times a second.
+
+### Testing without a window
+```code
+(sleep 3; echo "sendkey h"; echo "sendkey shift-a"; sleep 1; echo quit) | \
+  qemu-system-i386 -kernel kernel.elf -display none -serial file:out.txt -monitor stdio
+```
+That gives you a scripted keyboard, which is how the reference stage was verified.
+:: complex
+### Interrupt handlers have rules
+- **Keep them short.** Interrupts are off (interrupt gate), so a slow handler delays every other IRQ.
+- **Do not block, do not sleep, do not call anything that might.** `printk` in a handler is tolerable for debugging, but it is slow and (with the serial polling loop) can stall.
+- **Shared data needs care.** `head` and `tail` are each written by only one side, so the ring buffer works without a lock. A counter incremented from both sides would not.
+- **Check-then-sleep races.** In `kb_getc_wait`, testing the buffer and then calling `hlt` has a window where the IRQ arrives between them and you sleep until the next keystroke. The fix is `cli`, test, `sti; hlt`, which works because `sti` takes effect after the next instruction.
+
+### Spurious interrupts
+The PIC can raise IRQ 7 (or 15) with nothing behind it. Check the PIC's in-service register (command `0x0B`, read from the command port) before treating it as real, and do not send EOI for a spurious IRQ 7. The code here ignores this because the unmasked lines are only IRQ 0 and 1; handle it before you unmask 7 or 15.
+
+### The APIC
+The 8259 is the legacy controller. Real multicore machines use the **local APIC** and **I/O APIC**. QEMU emulates both, and stage 19 moves to them. The PIC stays useful because every x86 machine still boots with it active.
+
+### Accuracy of the tick
+`1193182 / 100` truncates, so the real frequency is 100.0015 Hz. Over a day that drifts by about 130 ms. Fine for scheduling, not for timekeeping. The RTC (ports `0x70`/`0x71`) gives wall-clock time and is a good exercise.
+
+### Exercises
+1. **Keys.** Add backspace that erases on screen, arrow keys (scancode `0xE0` prefix, then a second byte), and ctrl combinations. Print unknown scancodes in hex so you can fill the table.
+2. **Line editor.** Build `readline(buf, n)` on top of `kb_getc_wait`: echo, backspace, Enter to finish. It is the core of the shell in stage 14.
+3. **Timer wheel.** Build a list of "call this function in N ticks" callbacks, run from the tick handler.
+4. **Measure the handler.** Read the TSC with `rdtsc` at entry and exit of the timer handler and print the cycle count once a second.
+5. **Serial interrupts.** Switch COM1 receive to interrupt-driven (IRQ 4, enable bit 0 of the interrupt-enable register) and feed it into the same ring buffer, so the kernel can be typed to over the serial port.
+6. **Starvation.** Make the timer handler spin for 50 ms. Type quickly. What happens to keystrokes, and why?
+7. **RTC clock.** Read the date and time from the CMOS RTC and print it at boot. Mind the BCD encoding and the update-in-progress flag.
+:: ref
+### pic and pit
+0x20 / 0x21 | master PIC command / data (data = mask register)
+0xA0 / 0xA1 | slave PIC command / data
+EOI = 0x20 | write to the command port at the end of every IRQ (both chips for IRQ 8-15)
+vectors 32-47 | where the PICs are remapped to (IRQ n = 32+n)
+IRQ0 timer, IRQ1 keyboard, IRQ2 cascade | IRQ4 COM1, IRQ6 floppy, IRQ8 RTC, IRQ12 mouse, IRQ14/15 IDE
+0x43 command 0x36 | PIT channel 0, lo/hi byte, mode 3
+0x40 | PIT channel 0 data; divisor = 1193182 / Hz
+### keyboard
+0x60 | PS/2 data port: scancode in, commands out
+0x64 | PS/2 status (bit 0 = output buffer full) / command
+scancode bit 7 | set on key release
+0x2A / 0x36 / 0x3A | left shift / right shift / caps lock (set 1 make codes)
+0xE0 prefix | extended key follows (arrows, right ctrl)
+### qemu keyboard
+sendkey a | inject a key from the QEMU monitor
+sendkey shift-a / ctrl-alt-del | with modifiers

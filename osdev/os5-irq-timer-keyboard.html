@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5: IRQs, timer, keyboard :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 5: IRQs, timer, keyboard: PIC, EOI, 100 Hz PIT tick, PS/2 scancodes, ring buffer input.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os5-irq-timer-keyboard</p>
+<h1>~/osdev/os5-irq-timer-keyboard</h1>
+<p>Stage 5. Handle hardware interrupts: acknowledge them at the PIC, program the timer for a 100 Hz tick, and read the keyboard. The kernel starts reacting to the outside world.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os5-irq-timer-keyboard">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> a clock that ticks 100 times a second and a keyboard you can type on, both driven by interrupts instead of polling.</p>
+<h4>Polling versus interrupts</h4>
+<p>Polling means the CPU keeps asking a device whether it has something. Stage 3's serial wait loop does that. It burns the CPU and gets worse with every device. With <strong>interrupts</strong> the device taps the CPU on the shoulder, the CPU runs a handler, then goes back to what it was doing, or sleeps with <code>hlt</code> if there is nothing to do.</p>
+<h4>The path of an IRQ</h4>
+<ol><li>A device raises an IRQ line (the timer is IRQ 0, the keyboard is IRQ 1).</li><li>The <strong>PIC</strong> (8259 interrupt controller) turns it into a vector number (32 + IRQ after our remap) and interrupts the CPU.</li><li>The CPU looks up the IDT entry, runs your stub, and <code>isr_handler</code> calls the registered function.</li><li>You tell the PIC you are done: the <strong>EOI</strong> (end of interrupt) command. Forget it and that IRQ never fires again. This is the classic first bug.</li></ol>
+<h4>Do it</h4>
+<p>Copy stage 4 to a new folder. Add <code>timer.c</code> and <code>keyboard.c</code> (mid tier or <code>os-src/s5-irq-timer-keyboard</code>). Then:</p>
+<pre class="ex ex--code"><code>make run</code></pre>
+<p>Click the QEMU window and type. Letters appear. Every second you see <code>[uptime Ns]</code>. In <code>make run-nox</code> the keyboard is not attached; use the QEMU monitor command <code>sendkey a</code> to inject keys.</p>
+<p>Checkpoint: if the uptime stops at 1, you forgot the EOI. If typing does nothing, you did not unmask IRQ1 or did not call <code>sti</code>.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Turning interrupts on</h4>
+<p>Three separate things must all be true before an IRQ reaches your handler:</p>
+<ol><li>The device is configured and its line is <strong>unmasked</strong> at the PIC (<code>pic_unmask</code>).</li><li>The IDT has a gate for the vector.</li><li>The CPU's interrupt flag is set (<code>sti</code>).</li></ol>
+<p><code>pic_init</code> masks everything. Each driver unmasks its own line. <code>kmain</code> calls <code>sti</code> last.</p>
+<h4>The PIC, briefly</h4>
+<p>Two 8259 chips, master (IRQ 0-7) and slave (IRQ 8-15), the slave chained into the master's IRQ 2. They are programmed by four initialisation words (ICW1 to ICW4) sent in order: start init, vector offset, wiring, mode. The data port doubles as the <strong>mask register</strong>: bit set means that IRQ is blocked. For IRQs 8 to 15 the EOI goes to <strong>both</strong> chips. The handler dispatch in <code>isr_handler</code> does <code>pic_eoi(irq)</code> after calling the registered function.</p>
+<h4>The timer (PIT)</h4>
+<p>The 8253/8254 counts down from a divisor at 1,193,182 Hz and fires IRQ 0 each time it hits zero. For 100 Hz the divisor is <code>1193182 / 100 = 11931</code>. You write a command byte to <code>0x43</code> (<code>0x36</code>: channel 0, low then high byte, mode 3) and then the divisor to <code>0x40</code>.</p>
+<pre class="ex ex--code"><code>static volatile u32 ticks;
+static void on_tick(struct regs *r) { (void)r; ticks++; }
+
+void timer_init(void)
+{
+    u32 div = 1193182 / TIMER_HZ;
+    outb(0x43, 0x36);
+    outb(0x40, div &amp; 0xFF);
+    outb(0x40, (div &gt;&gt; 8) &amp; 0xFF);
+    irq_install(0, on_tick);
+    pic_unmask(0);
+}</code></pre>
+<p><code>ticks</code> is <code>volatile</code> because the interrupt handler changes it behind the compiler's back. <code>timer_sleep(n)</code> compares with a signed difference so it keeps working when the counter wraps.</p>
+<h4>The keyboard</h4>
+<p>The PS/2 controller puts a <strong>scancode</strong> in port <code>0x60</code> and raises IRQ 1 for each byte. We use scancode set 1: pressing a key sends a code, releasing it sends the same code with bit 7 set. Two lookup tables map codes to ASCII, one normal and one for shift. Left and right shift (<code>0x2A</code>, <code>0x36</code>) set a flag, caps lock (<code>0x3A</code>) toggles another.</p>
+<p>The handler does as little as possible: read the byte, decode it, push the character into a 64-byte <strong>ring buffer</strong>, and return. Anything slow (printing, parsing) belongs in the main loop. <code>kb_getc()</code> pops one character or returns -1.</p>
+<h4>Main loop</h4>
+<pre class="ex ex--code"><code>for (;;) {
+    int c = kb_getc();
+    if (c &gt;= 0) console_putc((char)c);
+    /* once per second print uptime */
+    hlt();
+}</code></pre>
+<p><code>hlt</code> sleeps until the next interrupt, so this loop uses almost no CPU, yet wakes 100 times a second.</p>
+<h4>Testing without a window</h4>
+<pre class="ex ex--code"><code>(sleep 3; echo &quot;sendkey h&quot;; echo &quot;sendkey shift-a&quot;; sleep 1; echo quit) | \
+  qemu-system-i386 -kernel kernel.elf -display none -serial file:out.txt -monitor stdio</code></pre>
+<p>That gives you a scripted keyboard, which is how the reference stage was verified.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Interrupt handlers have rules</h4>
+<ul><li><strong>Keep them short.</strong> Interrupts are off (interrupt gate), so a slow handler delays every other IRQ.</li><li><strong>Do not block, do not sleep, do not call anything that might.</strong> <code>printk</code> in a handler is tolerable for debugging, but it is slow and (with the serial polling loop) can stall.</li><li><strong>Shared data needs care.</strong> <code>head</code> and <code>tail</code> are each written by only one side, so the ring buffer works without a lock. A counter incremented from both sides would not.</li><li><strong>Check-then-sleep races.</strong> In <code>kb_getc_wait</code>, testing the buffer and then calling <code>hlt</code> has a window where the IRQ arrives between them and you sleep until the next keystroke. The fix is <code>cli</code>, test, <code>sti; hlt</code>, which works because <code>sti</code> takes effect after the next instruction.</li></ul>
+<h4>Spurious interrupts</h4>
+<p>The PIC can raise IRQ 7 (or 15) with nothing behind it. Check the PIC's in-service register (command <code>0x0B</code>, read from the command port) before treating it as real, and do not send EOI for a spurious IRQ 7. The code here ignores this because the unmasked lines are only IRQ 0 and 1; handle it before you unmask 7 or 15.</p>
+<h4>The APIC</h4>
+<p>The 8259 is the legacy controller. Real multicore machines use the <strong>local APIC</strong> and <strong>I/O APIC</strong>. QEMU emulates both, and stage 19 moves to them. The PIC stays useful because every x86 machine still boots with it active.</p>
+<h4>Accuracy of the tick</h4>
+<p><code>1193182 / 100</code> truncates, so the real frequency is 100.0015 Hz. Over a day that drifts by about 130 ms. Fine for scheduling, not for timekeeping. The RTC (ports <code>0x70</code>/<code>0x71</code>) gives wall-clock time and is a good exercise.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Keys.</strong> Add backspace that erases on screen, arrow keys (scancode <code>0xE0</code> prefix, then a second byte), and ctrl combinations. Print unknown scancodes in hex so you can fill the table.</li><li><strong>Line editor.</strong> Build <code>readline(buf, n)</code> on top of <code>kb_getc_wait</code>: echo, backspace, Enter to finish. It is the core of the shell in stage 14.</li><li><strong>Timer wheel.</strong> Build a list of "call this function in N ticks" callbacks, run from the tick handler.</li><li><strong>Measure the handler.</strong> Read the TSC with <code>rdtsc</code> at entry and exit of the timer handler and print the cycle count once a second.</li><li><strong>Serial interrupts.</strong> Switch COM1 receive to interrupt-driven (IRQ 4, enable bit 0 of the interrupt-enable register) and feed it into the same ring buffer, so the kernel can be typed to over the serial port.</li><li><strong>Starvation.</strong> Make the timer handler spin for 50 ms. Type quickly. What happens to keystrokes, and why?</li><li><strong>RTC clock.</strong> Read the date and time from the CMOS RTC and print it at boot. Mind the BCD encoding and the update-in-progress flag.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>pic and pit</h3><dl class="man"><dt><code>0x20 / 0x21</code></dt><dd>master PIC command / data (data = mask register)</dd><dt><code>0xA0 / 0xA1</code></dt><dd>slave PIC command / data</dd><dt><code>EOI = 0x20</code></dt><dd>write to the command port at the end of every IRQ (both chips for IRQ 8-15)</dd><dt><code>vectors 32-47</code></dt><dd>where the PICs are remapped to (IRQ n = 32+n)</dd><dt><code>IRQ0 timer, IRQ1 keyboard, IRQ2 cascade</code></dt><dd>IRQ4 COM1, IRQ6 floppy, IRQ8 RTC, IRQ12 mouse, IRQ14/15 IDE</dd><dt><code>0x43 command 0x36</code></dt><dd>PIT channel 0, lo/hi byte, mode 3</dd><dt><code>0x40</code></dt><dd>PIT channel 0 data; divisor = 1193182 / Hz</dd></dl><h3>keyboard</h3><dl class="man"><dt><code>0x60</code></dt><dd>PS/2 data port: scancode in, commands out</dd><dt><code>0x64</code></dt><dd>PS/2 status (bit 0 = output buffer full) / command</dd><dt><code>scancode bit 7</code></dt><dd>set on key release</dd><dt><code>0x2A / 0x36 / 0x3A</code></dt><dd>left shift / right shift / caps lock (set 1 make codes)</dd><dt><code>0xE0 prefix</code></dt><dd>extended key follows (arrows, right ctrl)</dd></dl><h3>qemu keyboard</h3><dl class="man"><dt><code>sendkey a</code></dt><dd>inject a key from the QEMU monitor</dd><dt><code>sendkey shift-a / ctrl-alt-del</code></dt><dd>with modifiers</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://wiki.osdev.org/8259_PIC">OSDev Wiki: 8259 PIC</a>, <a href="https://wiki.osdev.org/Programmable_Interval_Timer">PIT</a>, <a href="https://wiki.osdev.org/PS/2_Keyboard">PS/2 Keyboard</a>, <a href="https://wiki.osdev.org/Keyboard_scancodes">Scan Codes</a></p></section><nav class="pager"><a href="os4-interrupts.html">&lt; 4: GDT, IDT, exceptions</a><span></span></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
