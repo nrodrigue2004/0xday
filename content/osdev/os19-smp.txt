@@ -1,0 +1,163 @@
+tagline: Stage 19. Wake up the other CPUs: find them in the ACPI tables, start them with INIT and SIPI from a 16-bit trampoline, and learn why shared data needs locks by watching 400000 additions come out wrong.
+sheet: osdev
+sources: *Intel SDM Vol. 3A* ch. 8 (multiple-processor management) and ch. 10 (APIC); *ACPI Specification* ch. 5.2.12 (MADT); *Intel MultiProcessor Specification 1.4*; [OSDev Wiki: SMP, APIC, Spinlock](https://wiki.osdev.org/SMP); *Is Parallel Programming Hard* (McKenney)
+:: simple
+> **Goal:** boot with `-smp 4`, print that all four CPUs came up, then run the same counting loop on all of them, first with no lock (the answer is wrong) and then with a spinlock (the answer is exact).
+
+### What multicore means
+Everything so far ran on **one** CPU: the **BSP** (bootstrap processor). Real machines have several. At power-on the firmware starts only the BSP; the others, the **APs** (application processors), sit halted until the OS sends them a signal. Each CPU has its own registers, its own stack, its own local interrupt controller, and they share **all of RAM**.
+
+Two new problems appear at once:
+1. **Bringing the APs up.** They start in 16-bit real mode, like the BSP did in stage 1.
+2. **Sharing memory safely.** Two CPUs can read-modify-write the same variable at the same moment.
+
+### The plan
+| Step | What happens | Where |
+| --- | --- | --- |
+| Find the CPUs | read the ACPI MADT table: one entry per CPU with its APIC id | `acpi.c` |
+| Copy a trampoline | 16-bit code at physical `0x8000` that switches to protected mode and calls C | `trampoline.asm` |
+| Wake each AP | send INIT, then a Startup IPI (SIPI) with vector 8 (= address `0x8000`) | `smp.c` |
+| Run a test | all CPUs add 1 to a shared counter 100000 times | `work.c` |
+
+### Do it
+```code
+cd os-src/s19-smp
+make run-nox        # qemu-system-i386 -smp 4
+```
+Expected output:
+```code
+acpi: 4 CPUs in the MADT, local APIC at 0xfee00000
+this is the bootstrap processor: apic id 0
+cpu 1 (apic id 1): started
+cpu 2 (apic id 2): started
+cpu 3 (apic id 3): started
+4 of 4 CPUs running
+
+no lock: counter = 132244, expected 400000, lost 267756 updates
+spinlock: counter = 400000, expected 400000, lost 0 updates
+```
+The first counter is different on every run: that is a **data race**. The second is always exact. The whole lesson of the stage is the gap between those two lines.
+
+Checkpoint: if `no lock` prints exactly 400000 on your machine, QEMU is running all virtual CPUs on one host thread. Add `-accel tcg,thread=multi`. Races need real parallelism to show.
+:: mid
+### Finding the CPUs: ACPI
+ACPI is the firmware's description of the machine, as tables in memory.
+1. **RSDP**: the signature `"RSD PTR "` on a 16-byte boundary somewhere in `0xE0000-0xFFFFF` (also possibly in the EBDA). Verify its checksum (the first 20 bytes sum to 0 mod 256). It holds the address of the RSDT.
+2. **RSDT**: a header (36 bytes: signature, length, revision, checksum, ids) followed by 32-bit pointers to other tables.
+3. **MADT**, signature `"APIC"`: header, then the **local APIC address** (`0xFEE00000` on essentially all PCs), flags, then variable-length records. Each record is `type, length, ...`. **Type 0** is a processor: `acpi_id, apic_id, flags`, and flag bit 0 says the CPU is enabled.
+Always verify table checksums and lengths before trusting them. They come from firmware, which can be buggy or hostile.
+
+### The local APIC
+Each CPU has a local APIC, a block of registers **memory-mapped at the same address on every CPU**, and each CPU sees its own. Reading offset `0x20` returns the *calling CPU's* id, so identical code can behave differently per CPU.
+| Offset | Register | Use |
+| --- | --- | --- |
+| 0x20 | ID | bits 31:24 = this CPU's APIC id |
+| 0xB0 | EOI | write 0 to end an interrupt |
+| 0xF0 | Spurious vector | bit 8 enables the APIC |
+| 0x300 / 0x310 | ICR low / high | send an inter-processor interrupt (IPI) |
+The ICR is how CPUs signal each other. High word: destination APIC id in bits 31:24. Low word: delivery mode, vector, flags. Bit 12 of the low word reads 1 while the IPI is still being delivered.
+
+### Waking an AP: INIT, SIPI
+```code
+write ICR: destination = id, 0x4500    ; INIT, level assert: reset the CPU into a halted state
+wait ~10 ms
+write ICR: destination = id, 0x4608    ; SIPI, vector 0x08: start executing at physical 0x08000
+wait; if the AP has not reported in, send the SIPI again
+```
+A SIPI's vector is a *page number*: the AP starts in real mode at `vector * 4096`. So the code must sit in the first megabyte, 4 KiB aligned. The kernel copies `trampoline.bin` to `0x8000` first. That memory must not be given out by the frame allocator; here the loader area is already unused.
+
+### The trampoline
+It is stage 17's mode switch squeezed into one page:
+1. `cli`, zero `ds` (the AP entered with `cs=0x0800`, so data addresses need a fresh base).
+2. `lgdt` a flat GDT, set `CR0.PE`, far jump to the 32-bit code.
+3. Load the data segments and **`esp` from a mailbox** at `0x8F00`.
+4. `call [0x8F04]`: the C function `ap_main`.
+Each AP needs its **own stack**. The BSP writes the AP's stack top and entry point into the mailbox before sending the SIPI, then waits until the AP sets its `started` flag. APs are started one at a time, so one mailbox is enough.
+
+The trampoline is assembled with `nasm -f bin` (it runs at a fixed address, so no linking) and linked into the kernel as raw data with `objcopy -I binary -O elf32-i386`, which exposes `_binary_trampoline_bin_start` and `_end` symbols.
+
+### What an AP does in C
+`ap_main` loads the shared IDT, enables its own local APIC, finds its slot (`cpu_index()` compares its APIC id with the table), sets `started`, and then waits for work. **It does not call `printk`.** VGA and serial have no locking, so two CPUs printing at once would interleave garbage. APs report through memory; only the BSP prints.
+
+### Why the unlocked count is wrong
+`counter = counter + 1` is three steps: load, add, store. If CPU A and CPU B both load 5, both store 6, one increment is lost. The CPU's caches and the interconnect do not make that sequence indivisible, and it gets *worse* the more CPUs there are.
+
+### The spinlock
+```code
+lock:   mov eax, 1
+        xchg [l], eax        ; atomically swap: eax gets the old value
+        test eax, eax
+        jnz  spin            ; it was already 1: someone else holds it
+        ...critical section...
+unlock: mov dword [l], 0
+```
+`xchg` with a memory operand locks the bus (or the cache line) for the swap, so exactly one CPU sees the old value 0. While waiting, spin on an ordinary *read* with `pause` (tells the CPU this is a spin loop, saving power and avoiding a pipeline flush on exit), and only retry the `xchg` when the lock looks free. Spinning with `xchg` itself would hammer the cache line and slow the CPU that holds the lock.
+
+The barrier between rounds uses `__sync_fetch_and_add`, which compiles to `lock xadd`: the same idea, a locked read-modify-write.
+
+### Rules for kernel locks
+- **Never hold a spinlock and sleep.** Other CPUs would spin forever.
+- **Disable interrupts while you hold a lock that an interrupt handler also takes.** Otherwise the handler interrupts you on this CPU and spins on a lock you hold: instant deadlock. Linux's `spin_lock_irqsave` does both.
+- **Keep critical sections short.**
+- **Always take locks in the same order** (A before B everywhere), or two CPUs can each hold one and wait for the other.
+:: complex
+### What this stage does not do
+| Missing | What a real kernel does |
+| --- | --- |
+| APs have no interrupts | each CPU runs its own timer (local APIC timer), receives IPIs for TLB shootdowns and rescheduling |
+| PIC only | the PIC is replaced by the **I/O APIC**, which routes device interrupts to chosen CPUs |
+| One scheduler on one CPU | per-CPU run queues, load balancing, CPU affinity |
+| Locking only in the test | every shared structure (heap, frame bitmap, fd tables, disk) needs a lock or a per-CPU copy |
+| Global `cpus[]` indexed by search | per-CPU data reached through a segment register (`gs` base) or a table indexed by the APIC id |
+| printk unlocked | a lock around the console, or per-CPU log buffers |
+| No TLB shootdown | when one CPU changes a page mapping, it must send an IPI so every CPU that might cache it runs `invlpg` |
+
+### Memory ordering
+x86 is a fairly strong model (**TSO**: stores are seen in order, a store can be delayed past a later *load*), which is why this stage works with `volatile` and a compiler barrier. ARM and RISC-V are weaker: there you need explicit barriers or acquire/release atomics in the lock itself. Two things to take from it: `volatile` only stops the *compiler* from caching a value, it does nothing across CPUs, and portable kernel code uses the atomic and barrier primitives, not hardware luck.
+
+### The multicore bug zoo
+- **Lost update**: the demo.
+- **Deadlock**: two locks in opposite order; or a lock taken in an interrupt handler while held below it.
+- **Priority inversion**, **lock convoys**, **false sharing** (two variables on one 64-byte cache line make CPUs fight over it though they never share data).
+- **Time-of-check to time-of-use (TOCTOU)**: check a user pointer, then another CPU or thread unmaps it before the use. Kernels defend with copy-in then validate the copy.
+- **Heisenbugs**: the failure depends on timing and vanishes under a debugger or a `printk`. Run the stress test many times, on several `-smp` values.
+
+### Security notes
+- **Races are vulnerabilities.** Dirty COW (2016) was a race between a write and a memory-management operation that allowed writing to read-only files. Many "use after free" kernel bugs are races between a free on one CPU and a use on another.
+- **Spectre and Meltdown** (2018) came from CPU speculation across privilege and process boundaries; mitigations (KPTI, retpolines, IBRS) cost real performance. Multicore and SMT make cross-thread leaks (MDS, L1TF) possible, and cloud providers disable SMT or schedule it carefully for that reason.
+- **IPI abuse**: whoever can write the ICR can reset or redirect CPUs. In a hypervisor, the guest's APIC is emulated for this reason.
+
+### Exercises
+1. **Count on any number of CPUs.** Run with `-smp 1,2,3,8`. Plot the lost updates against CPUs.
+2. **Ticket lock.** Replace `xchg` with a fair ticket lock (`next_ticket`, `now_serving`). Why does it help when many CPUs compete?
+3. **Atomic counter.** Replace the locked counter with `lock xadd`. Compare the time to the spinlock.
+4. **Per-CPU counters.** Give each CPU its own counter on its own cache line and add them at the end. Compare the speed: that is why Linux uses per-CPU data.
+5. **False sharing.** Put the per-CPU counters in one array of `u32` next to each other, then pad each to 64 bytes. Measure.
+6. **Timer per CPU.** Program the local APIC timer on each CPU and have it count its own ticks.
+7. **Console lock.** Put a spinlock (with interrupts disabled while held) around `console_putc`, and let every AP print its id.
+8. **Deadlock on purpose.** Build two locks acquired in opposite order by two CPUs; observe the hang; fix it with a global lock order.
+9. **Scheduler on all CPUs.** Give stage 9's scheduler a lock around the run queue and let each AP pick tasks from it.
+10. **I/O APIC.** Parse the MADT type 1 record, route the keyboard IRQ through the I/O APIC to CPU 1.
+:: ref
+### starting an application processor
+madt (acpi "APIC") | header 44 bytes, then records; type 0 = cpu (acpi id, apic id, flags bit0 = enabled); local apic address at offset 36
+rsdp | "RSD PTR " on a 16-byte boundary in 0xE0000-0xFFFFF; rsdt address at offset 16
+icr 0x300 / 0x310 | 0x310 = destination id << 24; 0x300 = command; bit 12 = delivery pending
+INIT | icr low 0x4500; wait about 10 ms
+SIPI | icr low 0x4600 | page number; AP starts in real mode at page * 4096; send twice if needed
+trampoline | copied below 1 MiB, flat binary, mode switch, esp and entry from a mailbox
+### local apic registers (base 0xFEE00000)
+0x20 id (bits 31:24) | 0xB0 eoi (write 0) | 0xF0 spurious vector (bit 8 = enable) | 0x300/0x310 icr | 0x320 lvt timer
+### locking
+xchg reg, [mem] | implicitly locked atomic swap: the spinlock primitive
+lock xadd / lock inc / lock cmpxchg | atomic add, increment, compare-and-swap
+pause | spin-loop hint: always in a spin loop
+volatile | stops compiler caching only; no cross-CPU guarantee
+rules | no sleeping with a spinlock; irq-disable if a handler takes the lock; short sections; fixed lock order
+### commands
+make run-nox | qemu-system-i386 -smp 4 -kernel kernel.elf
+-smp 4 | four virtual CPUs
+-accel tcg,thread=multi | one host thread per virtual CPU (needed for real races)
+info cpus | QEMU monitor: list CPUs and where each one is
+nasm -f bin tramp.asm -o tramp.bin | assemble raw code for a fixed address
+objcopy -I binary -O elf32-i386 -B i386 tramp.bin tramp.o | embed it, giving _binary_tramp_bin_start/_end

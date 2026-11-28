@@ -35,10 +35,10 @@ A hobby operating system for 32-bit x86 that you wrote: it boots in QEMU, prints
 | 16 | Networking | Ethernet, ARP, IP, ICMP, UDP, client TCP, sockets | built |
 | 17 | Your own bootloader | real mode to protected mode, A20, loading the kernel from disk | built |
 | 18 | 64-bit and UEFI | long mode, 4-level paging, booting from UEFI | built |
-| 19 | Multicore | APIC, starting other CPUs, spinlocks, per-CPU data | planned |
-| 20 | Hardening and fuzzing | NX, SMEP and SMAP, stack canaries, KASLR, fuzz your own syscalls | planned |
+| 19 | Multicore | APIC, starting other CPUs, spinlocks, per-CPU data | built |
+| 20 | Hardening and fuzzing | NX, SMEP and SMAP, stack canaries, KASLR, fuzz your own syscalls | built |
 
-Built stages are marked **built**. Planned stages get written in batches, in order. Do not skip ahead: every stage uses the one before it.
+Built stages are marked **built**. Do not skip ahead: every stage uses the one before it.
 :: mid
 ### Decisions made up front, and why
 **32-bit x86 (i686), not 64-bit.** x86-64 is the real world, but long mode adds a mandatory page-table setup before you can run any C, a bigger mode-switch dance and 4-level paging, none of which teach you anything the 32-bit version does not. Protected mode with 2-level paging is the clean version of every idea. Stage 18 enters long mode and builds a 64-bit kernel with paging, NX and exception handling, plus a UEFI application, and lists what moving the rest of the kernel over involves.
