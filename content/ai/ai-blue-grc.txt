@@ -1,0 +1,132 @@
+tagline: AI on the defense side beyond the survey: SOC triage, phishing analysis, incident response, GRC and policy drafting, and secure code review. Same discipline as the attacker side: draft with AI, verify with evidence. Lab: catch the AI's false positive in a code review.
+:: simple
+The earlier chapters show the attacker's use of AI and the survey of defender uses. This chapter is the **hands-on defender workflow**, so you have a counterpart for every offensive skill in [AI as a pentest operator](ai-pentest-ops.html).
+
+### The pattern
+AI reads, summarizes and drafts. You decide. Anything that blocks, deletes or reports gets checked first.
+
+### Five jobs
+- **SOC triage:** sum up an alert, pull out the entities (user, host, IP, file hash), list what to check next.
+- **Phishing analysis:** read the headers and body of a suspicious email, extract the links and attachments, explain the lure.
+- **Incident response:** build a timeline from logs, draft the status update and the report.
+- **GRC and policy:** draft a policy from a template, map controls to a framework, summarize an audit finding.
+- **Secure code review:** a first pass for dangerous patterns, with a human deciding which are real.
+
+### Data handling
+Alerts, emails and logs carry real names, addresses and sometimes secrets. Use your organization's approved tool or a local model, and redact the rest.
+
+> A false positive costs an analyst's time. A false negative costs the company. Measure both.
+:: mid
+### SOC triage with AI
+1. Give it the **raw alert**, not your summary.
+2. Ask for: what happened, which entities, what evidence is in the alert, what is **missing**, and the next three checks.
+3. Compare to the alert. Any entity or number it adds that is not in the alert is invented.
+4. You close or escalate, with your own note.
+Measure it: once a week, sample thirty closed alerts and compare the AI's recommendation with the analyst's. Track agreement and the cases where the AI said "benign" and was wrong. Those are the expensive ones. See the audit lab in [AI for defense](ai-for-defense.html).
+
+### Phishing analysis
+- Use a **sandboxed** workflow: never open attachments or click links on your normal machine. Save the email as `.eml` and read the headers as text.
+- Ask the model to explain: sender versus reply-to, SPF/DKIM/DMARC results, link text versus real URL, urgency language, any lookalike domains.
+- Verify with tools: check the domain age and reputation in a URL scanner, detonate links in a sandbox, and check hashes in a malware service. AI says "looks suspicious", the tools say why.
+- Output: a verdict, the indicators, a user notice, and the block list changes. Pair this with the attacker side: modern phishing text is fluent, so your defense is process (callbacks, phishing-resistant MFA), not spotting typos.
+
+### Incident response
+- Timelines from messy logs: give it timestamped lines in a single time zone and ask for a table. Check the order and time zones yourself, since models flip UTC and local.
+- Containment steps: it can propose; **a person approves each action**, and the exact command is read before running.
+- Reports: it drafts from your notes. Every statement of fact has an evidence reference. Add what you did **not** know.
+- Keep an evidence log of prompts and outputs. In a real incident that log may matter later.
+
+### GRC and policy drafting
+- **Policies:** ask for a first draft from a recognized template (NIST, ISO 27001 style, CIS), then edit to the organization's real practice. A policy that describes what you do not do is a liability in an audit.
+- **Control mapping:** map a control to NIST CSF or ISO 27001 clauses. Models mislabel clause numbers, so check the standard.
+- **Questionnaires:** draft answers from existing evidence; a human confirms each answer is true.
+- **Risk register:** have it suggest risks and likelihood language; you own the scoring. See [GRC](../grc.html).
+- Never paste client contracts or audit evidence into unapproved tools.
+
+### Secure code review with AI
+Good: finding a dangerous call (string-built SQL, a shell call with user input, unchecked file paths, hard-coded secrets, weak crypto). Poor: knowing whether input can actually reach it, spotting a bug that spans several files, and **not flagging safe code**. Review method:
+1. For every finding ask: where does the input come from, can an attacker control it, what stops it?
+2. Open the code and trace it. If the value is a constant or a parameterized query, the finding is a false positive.
+3. Run a real tool too (Semgrep, Bandit for Python, CodeQL) and compare. Two imperfect reviewers disagree usefully.
+4. Write a failing test for each real finding, then fix, then re-run the test.
+:: complex
+### Detection engineering, closing the loop with offense
+In your lab, run a safe test of a technique (Atomic Red Team, or the activities from [the pentest chapter](ai-pentest-ops.html)), then write the detection, then test it. Ask AI for the rule, then ask it for evasions of its own rule. Test **both** against logs. The workflow and a lab are in [AI across the security job](ai-security-work.html).
+
+### Metrics that keep you honest
+- **Precision:** of the alerts the AI marked "malicious", how many were?
+- **Recall:** of the malicious ones, how many did it catch?
+- **Time saved** per case, and **time wasted** fixing its mistakes.
+- **Disagreements:** keep a log and read it monthly.
+Use the same ideas as [evaluating models](ml-evaluation.html). A tool that is right 95% of the time on mostly benign data may miss most real attacks.
+
+### Agent risk on the defender side
+A SOC agent that reads email, tickets and web pages is reading attacker-controlled text. Give it read-only access by default, require human approval for any change (disable account, isolate host), and log every tool call. See [attacking AI](attacking-ai.html).
+
+### Governance for AI use
+A short AI-use policy: which tools are approved, what data may go in, what needs human review, who is accountable, and how incidents are reported. Shadow AI (staff using unapproved tools) is a measurable breach cost factor (see the IBM figure in [AI across the security job](ai-security-work.html)). This is a good first GRC deliverable for a portfolio.
+
+### Portfolio ideas
+- A triage-evaluation notebook: thirty alerts, AI verdict, your verdict, precision and recall.
+- An AI-use policy of one page, based on a public template, adapted to a small team.
+- A code review comparison: AI findings versus Semgrep versus your own, on an intentionally vulnerable app.
+:: ref
+### code review helpers
+semgrep --config auto . | run community rules on a project
+bandit -r . | Python security linter
+grep -rnE 'os\.system|subprocess|eval\(|exec\(' . | quick list of dangerous calls to trace by hand
+grep -rniE 'password|secret|api[_-]?key' . | hard-coded secrets, expect noise
+### email and log helpers
+grep -iE '^(from|reply-to|return-path|received-spf|authentication-results):' mail.eml | the header lines that matter for a first look
+sort log.txt | uniq -c | sort -nr | most frequent entries
+awk '{print $1}' log.txt | sort | uniq -c | sort -nr | head | top talkers in a log
+:: lab
+style: shell
+host: reviewer
+user: dev
+cwd: /home/dev
+:: brief
+An assistant reviewed a small intentionally vulnerable Flask app, `~/app/app.py`, and listed four findings in `~/app/ai_review.txt`.
+
+Read the code and decide which findings are real, tracing user input to the dangerous call. **How many of the four findings are real?** Submit the number.
+:: answer
+2
+:: hint
+`cat -n ~/app/app.py` and `cat ~/app/ai_review.txt`. For each finding ask: does user input reach the call?
+:: hint
+A query that passes values separately (a `?` placeholder and a tuple) is parameterized. A hard-coded string cannot be influenced by the user.
+:: hint
+Look at which functions use `request.args` and which use only constants.
+:: solution
+Real: finding 1 (the `/ping` route puts `request.args["host"]` into a shell command run with `shell=True`, a command injection) and finding 3 (the `/file` route joins a user-controlled name into a path with no check, a path traversal). False positives: finding 2 flags SQL injection in `/user`, but that query is parameterized (`?` and a tuple), so the input never becomes SQL; finding 4 flags a "hard-coded secret", but `SECRET` is read from the environment and the string in the code is only a default for the lab, worth a note but not the claimed credential leak. So 2 of 4 are real. Fix: no shell (pass an argument list, validate the host), and resolve the path and confirm it stays inside the folder. Do not fix the false positives; that wastes time and teaches the tool the wrong lesson.
+:: verify
+cat -n ~/app/app.py
+:: file /home/dev/app/app.py
+import os, sqlite3, subprocess
+from flask import Flask, request
+
+app = Flask(__name__)
+SECRET = os.environ.get("APP_SECRET", "lab-only-default")
+DB = sqlite3.connect("users.db", check_same_thread=False)
+
+@app.route("/ping")
+def ping():
+    host = request.args["host"]
+    out = subprocess.run("ping -c 1 " + host, shell=True, capture_output=True)
+    return out.stdout
+
+@app.route("/user")
+def user():
+    name = request.args["name"]
+    row = DB.execute("SELECT id, email FROM users WHERE name = ?", (name,)).fetchone()
+    return str(row)
+
+@app.route("/file")
+def file():
+    name = request.args["name"]
+    return open(os.path.join("/srv/docs", name)).read()
+:: file /home/dev/app/ai_review.txt
+1. /ping: user input from request.args["host"] reaches subprocess with shell=True (command injection)
+2. /user: SQL injection in the users query
+3. /file: user input joined into a file path with no validation (path traversal)
+4. Hard-coded secret in SECRET
