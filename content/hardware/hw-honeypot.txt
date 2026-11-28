@@ -1,0 +1,129 @@
+tagline: A honeypot is a fake server that exists to be attacked. Put one on an isolated network, watch what internet scanners actually try, and feed it to your SIEM.
+sheet: honeypot
+sheet_summary: Cowrie and T-Pot honeypot setup, isolation checks and log analysis with jq
+:: simple
+A **honeypot** is a machine that looks like a target but has no real data and no real job. Nothing legitimate should ever touch it, so *every* connection is interesting. Defenders use them to learn what attackers try, and to get cheap early warning.
+
+Two good starting points:
+- **Cowrie**: a lightweight SSH and Telnet honeypot. It presents a fake Linux shell, accepts weak passwords, and records every login attempt, every command typed, and every file the attacker tries to download. Medium-interaction: it emulates a shell rather than running a real system.
+- **T-Pot**: an all-in-one install that runs many honeypots (including Cowrie) in Docker with a dashboard. Heavier, with more to look at.
+
+Start with Cowrie. It is small, the logs are clean JSON, and the lessons carry over.
+
+The thing to understand first: **a honeypot is a deliberately weak machine, so the whole project is about isolation.** If an attacker could use it to reach your real network, you have built a backdoor with extra steps. The rule is that the honeypot can be attacked and can *reach nothing*.
+
+The easiest start needs no internet exposure at all: put Cowrie on a lab VLAN and attack it yourself from another VM with `ssh`. That is enough to learn the tool. Exposing it to the real internet is a second step, covered below.
+
+> Authorized use: you run the honeypot, so the only machines you ever attack are your own. The traffic you will see comes from other people's compromised machines and scanners; you only *observe* it. Do not try to hack back or investigate sources by connecting to them.
+:: mid
+### Network first, software second
+Before installing anything, build the cage:
+- A separate **VLAN or subnet**, say `10.0.66.0/24`, with its own firewall interface (the pfSense lab from [~/guides](../learn/firewalls-pfsense.html) covers VLANs).
+- Firewall rules on that interface, in order: **allow** replies to inbound sessions, **allow** DNS and package updates only if you must, **block everything to your other internal networks**, then default deny. Test that it works: from the honeypot you should not be able to ping your laptop or reach your SIEM except on the one port you allow for log shipping.
+- No shared folders, no stored credentials, no SSH keys that open anything real.
+- Run it in a VM on hardware that is not your main workstation, or on a spare Pi, so it can be wiped.
+
+### Install Cowrie (run it as an unprivileged user)
+```
+sudo adduser --disabled-password cowrie
+sudo -iu cowrie
+git clone https://github.com/cowrie/cowrie
+cd cowrie
+python3 -m venv cowrie-env
+source cowrie-env/bin/activate
+pip install -r requirements.txt
+cp etc/cowrie.cfg.dist etc/cowrie.cfg
+bin/cowrie start
+```
+Cowrie listens on port **2222**, deliberately not 22, so it runs without root. Check the project's README for the current install steps, which change between releases. Your real SSH for admin moves to a high port or stays on the management network only: otherwise you lock yourself out or, worse, the honeypot is the thing answering on 22 while your real one is open too.
+
+### Make attacks arrive
+Test it yourself from another lab VM:
+```
+ssh -p 2222 root@HONEYPOT-IP
+```
+Cowrie accepts logins from a configurable list. Type a few commands (`uname -a`, `ls`, `cat /etc/passwd`). All of it lands in `var/log/cowrie/cowrie.json`.
+
+### Read the log
+Each event is a JSON line with an `eventid`:
+```
+cowrie.session.connect      a connection opened
+cowrie.login.failed         bad guess (username and password included)
+cowrie.login.success        an accepted login
+cowrie.command.input        a command the attacker typed
+cowrie.session.file_download  they tried to fetch a file
+```
+`grep` and `jq` get you answers fast, for example the top passwords tried:
+```
+jq -r 'select(.eventid=="cowrie.login.failed") | .password' cowrie.json | sort | uniq -c | sort -rn | head
+```
+:: complex
+### Letting the internet in, safely
+Real scanning traffic starts within minutes of exposing SSH on a public address, which is what makes this fun. It is also where the risk is. Options, safest first:
+1. **No exposure** (lab only). You still learn the tool and the logs. Fine to stop here.
+2. **A cheap VPS** running Cowrie, with **no VPN or link back to your home network** and nothing of yours on it. If it is compromised, you delete it. Check the provider's terms first; most allow honeypots, some do not.
+3. **A port forward from your home router to the isolated VLAN.** Only do this with the firewall cage above tested, a dedicated spare device, and an understanding that your home address is now being probed. Use a forward of port 22 to the honeypot's 2222 only, never a DMZ-host setting. Your ISP's terms may restrict servers; check them.
+
+Whichever you choose, **never reuse a real password** in the honeypot's accepted-login list, and keep real admin SSH on keys, off the public interface.
+
+### What you will see
+Mostly automated: credential stuffing with a short list of default usernames and passwords (`root`, `admin`, `pi`, `ubuntu`, `123456`), then, when a guess works, a scripted sequence: `uname -a`, `cat /proc/cpuinfo`, `wget` or `curl` of a shell script, `chmod +x`, run. Look for the same payload host appearing in many sessions: that is how you see a botnet spreading.
+
+### Handle downloaded files like malware
+Cowrie saves what attackers try to download in `var/lib/cowrie/downloads/`. Those are **real malware samples**. Treat them as live: never execute them, analyse only in an isolated VM with no network (the [reversing chapters](../rev.html) cover safe handling), and hash them first (`sha256sum`) so you can look the hash up on a public database instead of opening the file at all.
+
+### Ship it to the SIEM
+Install a Wazuh agent on the honeypot, point it at `cowrie.json` with a `<localfile>` block (`log_format` json), and write a rule from [the SIEM chapter](hw-home-siem.html) that alerts on `cowrie.login.success` and on `cowrie.session.file_download`. Now the honeypot is a sensor feeding a real detection pipeline.
+
+### Report on what you learned
+A one-page summary after two weeks: sessions per day, top usernames and passwords, top countries *by address* (not by blame; addresses are often hijacked machines), any payload hashes, and what you would change on a real SSH server because of it. Disable password logins, use keys, and rate-limit are the usual answers.
+:: ref
+### cowrie
+bin/cowrie start | start the honeypot (as the cowrie user)
+bin/cowrie status | is it running
+bin/cowrie stop | stop it
+tail -f var/log/cowrie/cowrie.log | human-readable live log
+ssh -p 2222 root@HONEYPOT-IP | test it from another of your own machines
+### log analysis
+jq -r '.eventid' var/log/cowrie/cowrie.json | count events by type with sort and uniq
+jq -r 'select(.eventid=="cowrie.login.failed") | .password' var/log/cowrie/cowrie.json | every failed password tried
+jq -r 'select(.eventid=="cowrie.command.input") | .input' var/log/cowrie/cowrie.json | every command typed
+grep login.success var/log/cowrie/cowrie.json | accepted logins (the interesting ones)
+sha256sum var/lib/cowrie/downloads/* | hash captured samples without opening them
+### isolation checks
+ip route | the honeypot's routes: should show only its own subnet and a gateway
+ping -c1 192.168.1.1 | from the honeypot this MUST fail, or the cage leaks
+sudo ss -tlnp | what is listening: only 2222 and your management port
+### t-pot
+sudo ./install.sh | T-Pot installer (read it first; needs a dedicated machine)
+dps | T-Pot helper: list its running honeypot containers
+:: lab
+style: shell
+host: honeypot
+user: cowrie
+cwd: /home/cowrie/cowrie/var/log/cowrie
+:: brief
+**Scenario (fictional, simulated):** your Cowrie honeypot ran for a day. `cowrie.json` is the log. All addresses are documentation ranges. Several sources guessed passwords. **One of them got a login accepted.**
+
+**Submit the source IP address of the accepted login.**
+:: answer
+198.51.100.23
+:: hint
+The event name for a successful login is `cowrie.login.success`.
+:: hint
+`grep login.success cowrie.json` and look at the `src_ip` field.
+:: solution
+`198.51.100.23` guessed `root` / `123456`, which the honeypot is configured to accept, then ran `uname -a` and tried to `wget` a script. The other sources only ever failed. In a real log this is the session to read in full, and the downloaded file's hash is what you would look up.
+:: file /home/cowrie/cowrie/var/log/cowrie/cowrie.json
+{"eventid":"cowrie.session.connect","src_ip":"203.0.113.9","session":"a1"}
+{"eventid":"cowrie.login.failed","src_ip":"203.0.113.9","username":"admin","password":"admin","session":"a1"}
+{"eventid":"cowrie.login.failed","src_ip":"203.0.113.9","username":"root","password":"password","session":"a1"}
+{"eventid":"cowrie.session.connect","src_ip":"192.0.2.77","session":"b2"}
+{"eventid":"cowrie.login.failed","src_ip":"192.0.2.77","username":"pi","password":"raspberry","session":"b2"}
+{"eventid":"cowrie.session.connect","src_ip":"198.51.100.23","session":"c3"}
+{"eventid":"cowrie.login.failed","src_ip":"198.51.100.23","username":"root","password":"root","session":"c3"}
+{"eventid":"cowrie.login.success","src_ip":"198.51.100.23","username":"root","password":"123456","session":"c3"}
+{"eventid":"cowrie.command.input","src_ip":"198.51.100.23","input":"uname -a","session":"c3"}
+{"eventid":"cowrie.session.file_download","src_ip":"198.51.100.23","url":"http://203.0.113.200/x.sh","session":"c3"}
+:: verify
+grep login.success cowrie.json

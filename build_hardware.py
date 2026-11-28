@@ -14,11 +14,19 @@ CHAPTERS = [
     ("hw-knowledge-base", "knowledge base", "A self-hosted second brain: Markdown, sync, backups you have restored, local search. Lab: find the backup that quietly failed"),
     ("hw-pi-server", "Raspberry Pi server", "A Pi with a touchscreen as a hardened always-on mini server. Lab: find the brute-forcing address in an SSH log"),
     ("hw-voice-assistant", "voice assistant", "Wake word, speech to text, a model, text to speech, and a privacy threat model. Lab: find the setting that leaks audio"),
+    ("hw-home-siem", "home SIEM", "Wazuh on your own homelab: agents, custom detection rules and testing them. Lab: find the agent whose authorized_keys changed"),
+    ("hw-honeypot", "honeypot", "Cowrie or T-Pot in an isolated network: observe real scanning safely and feed the SIEM. Lab: find the accepted login"),
+    ("hw-phish-sim", "phishing simulation", "GoPhish against test accounts you own, then the report-and-triage workflow. Lab: find who clicked, submitted and never reported"),
+    ("hw-rf-badges", "badges and radio", "Flipper Zero and RTL-SDR on your own gear: badge types, rolling codes, legal limits. Lab: find the card that cannot be cloned"),
     ("hw-solar-power", "solar power basics", "Watts, watt-hours, battery and panel sizing, with safety first. Lab: total a homelab's daily energy use"),
 ]
 SHEET_DEFAULTS = {"ollama": ("ollama", "Ollama and GPU commands for running local models on a Linux server"),
                   "selfhost": ("selfhost", "Self-hosting commands: Docker, Syncthing, restic backups and notes search"),
                   "pi": ("pi", "Raspberry Pi setup, SSH hardening, audio checks and service commands"),
+                  "wazuh": ("wazuh", "Wazuh home SIEM: install, agents, custom rules, logtest and alert searching"),
+                  "honeypot": ("honeypot", "Cowrie and T-Pot honeypot setup, isolation checks and log analysis"),
+                  "gophish": ("gophish", "GoPhish setup, safe mail catching, campaign workflow and metrics"),
+                  "rf": ("rf", "Flipper Zero and RTL-SDR basics: badge types, sub-GHz and rtl_433 commands"),
                   "power": ("power", "Power maths for homelabs and solar: watts, watt-hours and sizing")}
 HOWMAP = {"shell": ("sandbox shell", "Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated."),
           "ticket": ("ticket queue", "Open the attachments, investigate in the console, then resolve the ticket with your answer. Everything is simulated.")}
@@ -72,8 +80,8 @@ def build(page, SHEETS):
         f'''<li class="guiderow" data-skill="{s}"><a class="ls-row" href="hardware/{s}.html"><span class="ls-perm gprog">[----]</span><span class="ls-title">{esc(n)} <span class="muted small">{esc(b)}</span></span><span class="ls-tags">{g["lab"].get("style", "shell") if g["lab"].get("brief") else "read"}</span></a></li>'''
         for s, n, b, g in chs)
     page("hardware.html", "hardware :: 0xDay", f'''<p class="cmd">ls ~/hardware</p><h1>~/hardware</h1>
-<p>Hands-on hardware projects, easiest to hardest: a local AI server, a self-hosted knowledge base, a Raspberry Pi mini server, a voice assistant that runs on both, and the power maths for running it all off solar. Each one builds on the one before, and each goes <strong>simple, mid, complex</strong> with a lab at the end.</p>
-<p class="callout">This path builds on <a href="homelab.html">~/homelab</a> rather than repeating it: same habits (segmented network, remote access over a VPN, a weekly routine), new hardware. The labs are simulated. The guides cover real gear, so the safety notes on power and the privacy notes on microphones are part of the work. Commands are on the cheatsheets: <a href="man/ollama.html">man ollama</a>, <a href="man/selfhost.html">man selfhost</a>, <a href="man/pi.html">man pi</a>, <a href="man/power.html">man power</a>.</p>
+<p>Hands-on hardware projects, easiest to hardest: a local AI server, a self-hosted knowledge base, a Raspberry Pi mini server, a voice assistant that runs on both, a home SIEM, an isolated honeypot, a phishing simulation and a Flipper/SDR badge audit (all aimed only at your own gear), and the power maths for running it all off solar. Each one builds on the one before, and each goes <strong>simple, mid, complex</strong> with a lab at the end.</p>
+<p class="callout">This path builds on <a href="homelab.html">~/homelab</a> rather than repeating it: same habits (segmented network, remote access over a VPN, a weekly routine), new hardware. The labs are simulated. The guides cover real gear, so the safety notes on power and the privacy notes on microphones are part of the work. Commands are on the cheatsheets: <a href="man/ollama.html">man ollama</a>, <a href="man/selfhost.html">man selfhost</a>, <a href="man/pi.html">man pi</a>, <a href="man/power.html">man power</a>, <a href="man/wazuh.html">man wazuh</a>, <a href="man/honeypot.html">man honeypot</a>, <a href="man/gophish.html">man gophish</a>, <a href="man/rf.html">man rf</a>. The security chapters are authorized-use only: your own machines, accounts, badges and radios.</p>
 <ul class="ls guides">{rows}</ul>
 <p class="muted small">progress: <span class="bar__on">[####]</span> = all levels read (plus lab solved, if any). Saved in your browser. The finished builds are listed on <a href="projects.html">~/projects</a>.</p>''',
          cur="learn", scripts=("learn.js",), desc="Hands-on hardware projects: local LLM server, knowledge base, Raspberry Pi server, voice assistant and solar power basics, with simulated labs.")

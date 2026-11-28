@@ -1,0 +1,132 @@
+tagline: A SIEM at home turns your homelab's logs into alerts you wrote yourself. Stand up Wazuh, enrol a few machines, then write detection rules and prove each one fires.
+sheet: wazuh
+sheet_summary: Wazuh home SIEM: install, agents, custom rules, logtest and alert searching
+:: simple
+**Why bother:** reading logs one machine at a time does not scale, even with seven VMs. A **SIEM** collects them in one place, normalises them, and raises alerts. Running one at home is the closest thing to a SOC analyst's day job you can practise on your own hardware. The concepts (collect, parse, correlate, alert) are covered in [Security Onion and SIEMs](../learn/siem-security-onion.html); this chapter is the build-it-yourself version, and it is about **detection engineering**, writing rules, not just clicking dashboards.
+
+**Wazuh** is a free, open-source SIEM and endpoint security platform. It has three parts:
+- **The server (manager):** receives events, decodes them, matches rules, raises alerts.
+- **The indexer:** stores and searches alerts (an OpenSearch fork).
+- **The dashboard:** the web UI.
+- **Agents** on each machine you want to watch: they ship logs, check file integrity, and report installed software.
+
+The alternative is **Security Onion**, which leans toward network monitoring (Suricata and Zeek). Wazuh leans toward what happens *on* hosts. Use Wazuh first: it is lighter, and host logs are where beginner detections are easiest to write. Security Onion is a good second project once you want packet-level visibility; the [log-hunt drill](../drills/security-onion-intrusion-hunt.html) shows what that looks like.
+
+What you need: one VM or spare box for the server (**4 vCPU and 8 GB RAM is a sensible floor, with 50 GB or more of disk**; check Wazuh's current requirements before you size it), and two or three machines to watch, such as a Linux VM, a Windows VM and the Raspberry Pi from [~/hardware/hw-pi-server](hw-pi-server.html).
+
+> Authorized use: you are monitoring and attacking **your own** machines. Anything you do to generate test events happens inside your lab network, against VMs you own.
+:: mid
+### Install the single-node stack
+Wazuh ships an assisted installer that sets up the server, indexer and dashboard on one machine. Download it, **read it**, then run it:
+```
+curl -sO https://packages.wazuh.com/4.x/wazuh-install.sh
+less wazuh-install.sh
+sudo bash ./wazuh-install.sh -a
+```
+It prints an admin password at the end. Save it to your password manager immediately; it will not be shown again in that form. The dashboard is on `https://SERVER-IP`. The version in the URL changes over time, so confirm the current install command in Wazuh's own documentation.
+
+### Enrol an agent
+In the dashboard, "Deploy new agent" generates the install command for your OS with your server's address filled in. On a Debian-style box it adds the Wazuh repo, then:
+```
+sudo WAZUH_MANAGER="10.0.20.5" apt install wazuh-agent
+sudo systemctl enable --now wazuh-agent
+```
+On the server, `sudo /var/ossec/bin/agent_control -l` lists connected agents. Do three: a Linux VM, the Pi, and a Windows VM (the Windows installer is an MSI; the dashboard gives you the PowerShell line). Add Sysmon on Windows later for far richer events.
+
+### What you get for free
+Out of the box agents ship auth logs, syslog, and run **syscheck** (file integrity monitoring), rootkit checks and vulnerability detection. Open the dashboard, hit the SSH port on a Linux VM with a few wrong passwords from another of your own VMs, and watch the alerts appear. Each alert has a **rule id**, a **level** (0 to 15), and a description. Levels 10 and up are the ones worth waking up for.
+
+### Read alerts on the command line
+Alerts are JSON lines on the server in `/var/ossec/logs/alerts/alerts.json`. The dashboard is nice; being able to `grep` that file is faster and works over SSH:
+```
+sudo grep '"id":"5710"' /var/ossec/logs/alerts/alerts.json
+```
+:: complex
+### Write your own rules
+Custom rules go in `/var/ossec/etc/rules/local_rules.xml`, with ids from **100000 up** so they never clash with the built-in set. A rule can build on another: this one fires when the built-in "SSH authentication failed" rule (5760) matches five times from the same source in two minutes:
+```
+<group name="local,homelab,">
+  <rule id="100100" level="10" frequency="5" timeframe="120">
+    <if_matched_sid>5760</if_matched_sid>
+    <same_srcip />
+    <description>Repeated SSH failures from one source</description>
+    <mitre><id>T1110</id></mitre>
+  </rule>
+</group>
+```
+Wazuh already has a similar built-in, so treat this as practice: the point is the mechanics (`if_matched_sid`, `frequency`, `timeframe`, `same_srcip`) and tagging with a MITRE ATT&CK id so your dashboard groups alerts by technique.
+
+### Test before you trust
+Never edit rules and hope. Paste a raw log line into the test tool and see which decoder and rule match:
+```
+sudo /var/ossec/bin/wazuh-logtest
+sudo /var/ossec/bin/wazuh-analysisd -t
+sudo systemctl restart wazuh-manager
+```
+`wazuh-analysisd -t` checks the rule files for syntax errors **before** you restart the manager, so one typo does not silently kill your detection. A rule you never saw fire is not a detection; it is a hope.
+
+### Detection ideas that fit a homelab (each is a rule plus a test)
+- **A new key in `authorized_keys`**: file integrity monitoring on `/home/*/.ssh/`, alert when it changes (ATT&CK T1098.004). Test by adding a key yourself.
+- **Login at an odd hour or from an unexpected source**: your own subnets only should ever log in.
+- **Root login, or `sudo` to a shell**: rare on a quiet box, so every one is worth a look.
+- **A new listening port**: schedule `ss -tlnp` output collection and alert on change.
+- **Windows: failed logons then a success** from one source (T1110), and **PowerShell with encoded commands** once Sysmon is in.
+
+### The attacker half, to prove it works
+For each rule, generate the behaviour from another VM you own, then confirm the alert. Failed SSH logins with `ssh` and a wrong password need no tools. For a broader set of repeatable tests, **Atomic Red Team** has small scripted tests per ATT&CK technique. If you want an assistant to help write test cases or rules, the pairing habit from [AI-assisted network work](../ai/ai-wireless-network.html) applies: verify every rule it suggests with `wazuh-logtest`.
+
+### Operating it like a real SOC
+- **Tune.** Silence known-noisy rules by *rule*, not by blanket disabling. Write down why.
+- **Retention.** Decide how many days of alerts you keep and watch disk; indexers fill drives.
+- **Forward other sources.** Syslog from pfSense, and the honeypot in [the next chapter](hw-honeypot.html), turn this into a real multi-source SIEM.
+- **Put a rule in your portfolio:** the XML, the test log line, a screenshot of the alert, and one false positive you tuned out. That is a stronger story than "I installed a SIEM".
+- **Protect the SIEM itself.** It holds every log you own. Keep it on the management VLAN, behind your VPN, with a unique admin password and backups of `/var/ossec/etc`.
+:: ref
+### install and status
+sudo bash ./wazuh-install.sh -a | assisted single-node install (read the script first)
+sudo systemctl status wazuh-manager | is the server up
+sudo systemctl restart wazuh-manager | reload after rule changes
+sudo /var/ossec/bin/agent_control -l | list agents and their state
+sudo systemctl enable --now wazuh-agent | start the agent now and at boot
+### rules and testing
+sudo nano /var/ossec/etc/rules/local_rules.xml | your custom rules (ids 100000 and up)
+sudo /var/ossec/bin/wazuh-analysisd -t | syntax-check rules before restarting
+sudo /var/ossec/bin/wazuh-logtest | paste a log line, see decoder and rule matched
+sudo tail -f /var/ossec/logs/ossec.log | manager log: errors and rule load failures
+### reading alerts
+sudo grep '"id":"5710"' /var/ossec/logs/alerts/alerts.json | find one rule id in the alert file
+sudo tail -f /var/ossec/logs/alerts/alerts.log | human-readable live alert stream
+sudo grep -c '"level":1[0-5]' /var/ossec/logs/alerts/alerts.json | count high-level alerts
+### rule attributes
+level | 0 to 15 severity; 10 and up is worth a look
+if_matched_sid | fire after another rule matched
+frequency and timeframe | N matches within M seconds
+same_srcip | require the same source address across matches
+mitre id | tag an ATT&CK technique such as T1110
+:: lab
+style: shell
+host: wazuh-server
+user: nate
+cwd: /home/nate/siem
+:: brief
+**Scenario (fictional, simulated):** your Wazuh server's `alerts.json` from last night is in `~/siem/alerts.json`, one alert per line, from three of your machines: `lab-web`, `pi-kiosk` and `win-dev`. Everything is your own gear. You expected a quiet night.
+
+One agent reported a **file integrity change on an `authorized_keys` file** (rule `550`). **Submit the name of that agent.**
+:: answer
+pi-kiosk
+:: hint
+`grep` for `authorized_keys` in the alert file.
+:: hint
+Each line has an `agent` field with a `name`. Only one line mentions both the rule id 550 and the file.
+:: solution
+`pi-kiosk` had its `/home/nate/.ssh/authorized_keys` modified at 03:41. Nothing else touched that file. On a real box you would check whether you did it, and if not, treat the key as hostile: remove it, find how it got there, and rotate anything the Pi could reach. This is exactly why file integrity rules are worth writing.
+:: file /home/nate/siem/alerts.json
+{"timestamp":"2026-11-27T22:14:03","rule":{"id":"5710","level":5,"description":"sshd: attempt to login using a non-existent user"},"agent":{"name":"lab-web"},"full_log":"Failed password for invalid user test from 10.0.20.15"}
+{"timestamp":"2026-11-27T22:14:09","rule":{"id":"5760","level":5,"description":"sshd: authentication failed"},"agent":{"name":"lab-web"},"full_log":"Failed password for nate from 10.0.20.15"}
+{"timestamp":"2026-11-27T23:02:51","rule":{"id":"5402","level":3,"description":"Successful sudo to ROOT executed"},"agent":{"name":"lab-web"},"full_log":"nate : TTY=pts/0 ; COMMAND=/bin/bash"}
+{"timestamp":"2026-11-28T01:30:12","rule":{"id":"60106","level":3,"description":"Windows logon success"},"agent":{"name":"win-dev"},"full_log":"Logon type 2 user nate"}
+{"timestamp":"2026-11-28T03:41:20","rule":{"id":"550","level":7,"description":"Integrity checksum changed"},"agent":{"name":"pi-kiosk"},"syscheck":{"path":"/home/nate/.ssh/authorized_keys"}}
+{"timestamp":"2026-11-28T03:44:02","rule":{"id":"550","level":7,"description":"Integrity checksum changed"},"agent":{"name":"lab-web"},"syscheck":{"path":"/etc/hosts"}}
+{"timestamp":"2026-11-28T06:10:44","rule":{"id":"5710","level":5,"description":"sshd: attempt to login using a non-existent user"},"agent":{"name":"pi-kiosk"},"full_log":"Failed password for invalid user admin from 10.0.20.15"}
+:: verify
+grep authorized_keys alerts.json
