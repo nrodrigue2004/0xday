@@ -8,7 +8,8 @@ Content lives in `content/`:
 
 - `content/posts.json` lists posts (slug, title, date, tags)
 - `content/posts/<slug>.html` holds each post body
-- `content/projects.json` lists projects
+- `content/projects.json` lists projects: `{"name","slug","category":"it|cyber|software|general","desc","tags","url","status":"active|done|planned"}` (grouped by category on ~/projects)
+- `content/hardware/*.txt` is ~/hardware, the hands-on hardware path (same format as ~/cloud, built by `build_hardware.py`)
 - `content/certs.json` holds the cert roadmap, Security+ domain progress (0-100), practice scores (`{"date","score","source"}`, scaled 100-900), study log, and your TryHackMe username (`thm_username`)
 - `content/skills.json` holds the skills matrix (levels 1-5, each with a proof link)
 - `content/now.json` is the ~/now page (update monthly)

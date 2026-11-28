@@ -1,0 +1,95 @@
+tagline: Before you power a homelab from the sun, measure what it draws. The whole problem is watts times hours, and the numbers are smaller than you fear.
+sheet: power
+sheet_summary: Power maths for homelabs and solar: watts, watt-hours and sizing
+:: simple
+Powering a homelab from **solar panels** is a real project and the hardest one on this path, because it mixes computing with electrical work. The good news: the thinking is simple arithmetic.
+
+The three units:
+- **Watts (W)**: how much power a device draws right now.
+- **Watt-hours (Wh)**: energy used over time. A 10 W device running for 5 hours uses 50 Wh.
+- **Kilowatt-hours (kWh)**: 1000 Wh. This is what the electric bill uses.
+
+The method:
+1. **Measure** what each device draws, with a plug-in power meter (a cheap one is fine).
+2. **Multiply** watts by hours per day for each, and add them up. That is your daily Wh.
+3. **Size the battery** to cover the load for the time you need, with margin.
+4. **Size the panels** to refill that battery during your usable sun hours.
+
+Always-on loads dominate. A Pi at 5 W for 24 hours is 120 Wh. A mini PC at 35 W is 840 Wh. A desktop with a GPU idling at 60 W is 1440 Wh a day, a lot more than a Pi. This is why **small, efficient hardware makes solar practical**, and why a Pi plus a small model server is a better first target than a gaming box.
+
+> **Safety first.** Batteries can start fires and low-voltage DC at high current can melt wires. Start with an off-the-shelf **portable power station** or an all-in-one kit with a built-in controller, fusing and protection. Don't improvise battery banks or connect anything to house wiring or the grid without a qualified electrician.
+:: mid
+### The sizing worked through
+Suppose a load of 60 W always on: 60 x 24 = **1440 Wh a day**.
+- **Battery.** To run 24 hours with no sun you need 1440 Wh, but you shouldn't drain a battery fully. LiFePO4 batteries tolerate roughly 80 to 90 percent depth of discharge, and inverters lose around 10 percent. So 1440 / 0.8 / 0.9 gives about **2000 Wh** of battery. Many people size for a night, not a day, which cuts it sharply.
+- **Panels.** If you get about 4 usable sun hours a day, the panels must produce 1440 Wh x 1.25 (losses) in that time: 1800 / 4 = **450 W of panels**. Cloudy days and winter cut this in half or worse, so people either oversize, accept outages or keep a grid fallback.
+
+### The parts, in order of the current
+1. **Panels** produce DC at a voltage that varies with light.
+2. **Charge controller (MPPT)** turns that into a safe charge for the battery. Never connect panels straight to a battery.
+3. **Battery** stores the energy. LiFePO4 is the safer lithium chemistry for home use.
+4. **Fuse or breaker** between battery and everything else, sized for the wire.
+5. **Inverter** if you need AC. Better: run DC devices directly (a Pi or mini PC on a 12 V or USB-C supply wastes less in conversions).
+
+### Reduce the load first
+Cutting 20 W of idle draw is cheaper than adding 100 W of panels. Options: a fanless mini PC, wake-on-demand for the GPU box, SSDs instead of spinning disks, turning off Wi-Fi where Ethernet works, and scheduling heavy jobs (model downloads, backups) for sunny hours.
+
+### Monitor it like any other system
+A shunt or smart meter plus a small script lets you log battery voltage, watts in and watts out. Graph it next to your homelab stats. When the battery drops below a threshold, a script can safely shut the server down (`sudo shutdown -h now`) before the battery's own protection cuts power and corrupts a disk.
+:: complex
+### A staged path that doesn't start with a roof
+1. **Measure** your real loads for a week and write the numbers down.
+2. **Cut** the idle draw with the load-reduction options above.
+3. **Buy a power station** with a stated Wh capacity and a pass-through, and run only the Pi and router from it for a night. Check how long it lasts against your math.
+4. **Add one portable panel** to that station and log how much it really gives on a clear day and on a cloudy one.
+5. **Only then** consider a fixed install, which brings roof work, permits and local electrical rules, and should involve a licensed professional.
+
+### Failure modes worth designing for
+- **Brownouts and cut-offs** corrupt filesystems. Use a UPS-style safe shutdown, journaling filesystems and backups.
+- **Heat.** Batteries are rated for a temperature range. Not in a hot attic, not in freezing garages unless rated for it.
+- **Surge and wiring faults.** Fuse every positive conductor close to the battery, use the right gauge, and make connections that won't vibrate loose.
+- **Over-trusting the numbers.** Panel ratings are lab maximums. Real output is often 60 to 80 percent.
+
+### Is it worth it?
+Be honest in the write-up. For a 60 W load, the grid costs a few dollars a month, and solar equipment costs hundreds, so the payback is long. The reasons to do it are learning, resilience during outages and curiosity, and that's a fine reason. Put the real numbers in your write-up: measured watts, expected Wh, battery size, what you measured on a cloudy day, and what you'd change.
+
+### Connecting back to the lab
+The same numbers feed [the weekly routine](../weekly.html): record watts per device, and note when you add something that raises the baseline. Power is a resource budget, exactly like RAM on the model server.
+:: ref
+### the maths
+watts x hours = watt-hours | energy a device uses in a day
+Wh / 1000 = kWh | what the electric bill counts
+daily Wh / 0.8 / 0.9 | battery size with depth-of-discharge and inverter loss
+daily Wh x 1.25 / sun hours | panel watts needed, with 25% loss margin
+amps = watts / volts | current, needed to size wire and fuses
+### measuring on Linux
+vcgencmd get_throttled | Pi power health (0x0 is fine)
+sudo powertop | per-device power use on x86 laptops and mini PCs
+upsc UPSNAME | read an NUT-supported UPS: charge, load, runtime
+sudo shutdown -h now | clean shutdown, run it from a low-battery script
+:: lab
+host: power-log
+user: nate
+cwd: /home/nate/power
+:: brief
+**Scenario (fictional, simulated):** you metered every device in a small solar-powered setup. `loads.txt` lists the name, watts, hours per day and watt-hours per day.
+
+Add up the **Wh column** to get the total daily energy use. Submit the **total in Wh**.
+:: answer
+1456
+:: hint
+The last column is watt-hours already. Skip the header and sum it.
+:: hint
+`awk 'NR > 1 {s += $4} END {print s}' loads.txt`
+:: solution
+Mini PC 840 + Pi 144 + router 192 + switch 120 + disk 144 + display 16 = **1456 Wh a day**. The mini PC alone is more than half. Replacing it with a lower-power board, or running it only part of the day, is where the biggest saving is. Sizing: 1456 / 0.8 / 0.9 is about 2022 Wh of battery for a full day without sun.
+:: file /home/nate/power/loads.txt
+name watts hours wh
+mini-pc 35 24 840
+pi 6 24 144
+router 8 24 192
+switch 5 24 120
+disk 6 24 144
+display 4 4 16
+:: verify
+awk 'NR > 1 {s += $4} END {print s}' loads.txt
