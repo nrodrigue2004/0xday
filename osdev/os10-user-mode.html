@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>10: system calls and user mode :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 10: system calls and user mode: TSS, ring 3 via iret, int 0x80, validating user pointers, containing a bad program.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os10-user-mode</p>
+<h1>~/osdev/os10-user-mode</h1>
+<p>Stage 10. Ring 3: the TSS, user segments, entering user mode with iret, the int 0x80 system call gate, validating user pointers, and surviving a hostile program.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os10-user-mode">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> run a program in ring 3, where it cannot touch hardware or kernel memory, and give it a way to ask the kernel for things: system calls. A buggy or hostile program must not be able to crash the kernel.</p>
+<h4>Why it matters</h4>
+<p>Everything so far ran in ring 0 with full power. An OS only means something if untrusted code can run without being able to take it over. x86 has four <strong>privilege levels</strong>, and two are used: ring 0 (kernel) and ring 3 (user). The hardware enforces three rules:</p>
+<ol><li>Ring 3 cannot execute privileged instructions (<code>cli</code>, <code>hlt</code>, <code>in</code>/<code>out</code>, <code>mov cr3</code>). They raise #GP.</li><li>Ring 3 can only access pages marked <strong>user</strong> in the page tables. Kernel pages fault.</li><li>The only way in to the kernel is through gates the kernel set up. For us: <code>int 0x80</code>.</li></ol>
+<h4>The pieces</h4>
+<ul><li><strong>User segments</strong> in the GDT (already there since stage 4): <code>0x18</code> code, <code>0x20</code> data, accessed with RPL 3 as <code>0x1B</code> and <code>0x23</code>.</li><li><strong>The TSS</strong> (task state segment). We do not use hardware task switching, but the CPU still reads one field from it: when an interrupt arrives while in ring 3, it needs a kernel stack, and it takes <code>ss0:esp0</code> from the TSS.</li><li>**<code>iret</code> into ring 3.** The only way to lower privilege on purpose is to fake an interrupt return.</li><li><strong>The syscall gate</strong>: IDT entry 128 with DPL 3, the one gate user code may invoke.</li></ul>
+<h4>Do it</h4>
+<p>Copy stage 9. Add <code>syscall.c</code>, <code>user.c</code>, the user programs, and the TSS changes (mid tier or <code>os-src/s10-user-mode</code>). Run <code>make run-nox</code>. Expected:</p>
+<pre class="ex ex--code"><code>[launcher] starting hello
+hello from ring 3
+my pid is 2
+[kernel] user process 2 exited with code 0
+[launcher] starting evil (writes to kernel memory)
+EXCEPTION 14: page fault ... user write while page present (protection violation)
+  -&gt; fault came from ring 3: killing the process, the kernel lives
+[kernel] user process 3 killed
+[launcher] kernel still alive after both. done.</code></pre>
+<p>The second program is the real test: it did exactly what malware does, and the kernel contained it.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The TSS</h4>
+<pre class="ex ex--code"><code>struct tss_entry { u32 prev, esp0, ss0, unused[22], iomap_base; } __attribute__((packed));</code></pre>
+<p>We fill <code>ss0 = 0x10</code> once and update <code>esp0</code> on <strong>every task switch</strong> to the top of the incoming task's kernel stack (<code>tss_set_kstack</code> in <code>schedule</code>). It gets a GDT descriptor (access <code>0x89</code>, a 32-bit TSS) and <code>ltr</code> loads it. Setting <code>iomap_base</code> to the size of the struct means "no I/O permission bitmap", so ring 3 may not touch ports at all.</p>
+<h4>Entering ring 3</h4>
+<pre class="ex ex--code"><code>mov eax, 0x23
+mov ds, ax  / es / fs / gs        ; user data selector
+push 0x23                         ; ss
+push user_esp                     ; esp
+push 0x202                        ; eflags with IF set
+push 0x1B                         ; cs
+push user_eip                     ; eip
+iret</code></pre>
+<p><code>iret</code> normally pops three values; when the target privilege is lower it pops five and switches stacks. The data segment registers must be set first. If they still hold ring 0 selectors the CPU zeroes them on the privilege drop and the first memory access faults.</p>
+<h4>The user program</h4>
+<p><code>user/hello.asm</code> is a flat binary assembled for address <code>0x40000000</code>. The kernel maps user pages with the <strong>US</strong> bit, copies the blob in (the kernel can write them; ring 3 cannot touch kernel pages), and enters at the first byte. The kernel's identity-mapped pages have no US bit, so the program cannot read or write them.</p>
+<h4>System calls</h4>
+<p>Same shape as Linux i386: number in <code>eax</code>, arguments in <code>ebx</code>, <code>ecx</code>, <code>edx</code>, result in <code>eax</code>. The program runs <code>int 0x80</code>; the CPU consults the DPL 3 gate, switches to the kernel stack from the TSS, and pushes the user's <code>ss esp eflags cs eip</code>. <code>isr_handler</code> sees vector 128 and calls <code>syscall_dispatch</code>. The result goes back by writing <code>r-&gt;eax</code> into the saved frame; <code>iret</code> restores it.</p>
+<div class="tbl"><table><thead><tr><th>Number</th><th>Name</th><th>What it does</th></tr></thead><tbody><tr><td>0</td><td>exit(code)</td><td>end the process, free its memory</td></tr><tr><td>1</td><td>write(fd, buf, len)</td><td>print to the console (fd 1 only)</td></tr><tr><td>2</td><td>getpid()</td><td>process id</td></tr><tr><td>3</td><td>sleep(ticks)</td><td>block for a while</td></tr><tr><td>4</td><td>yield()</td><td>give up the CPU</td></tr></tbody></table></div>
+<h4>Never trust a pointer</h4>
+<p><code>write(1, buf, len)</code> takes a pointer from user mode. If the kernel just dereferenced it, a program could pass a kernel address and read kernel memory through the kernel's own privileges (the classic <strong>confused deputy</strong>). <code>user_range_ok</code> rejects anything outside the user region. Rules for every syscall: check the pointer, check the length, check for integer overflow in <code>p + len</code>, cap the length.</p>
+<h4>Faults from user mode</h4>
+<p>A user #PF is normal behaviour for a buggy program. The handler looks at <code>cs &amp; 3</code>: if the fault came from ring 3, kill the process and carry on; only a ring 0 fault means a kernel bug and a panic. That is the difference between "the program crashed" and "the computer crashed".</p>
+<h4>Limitation of this stage</h4>
+<p>There is only <strong>one address space</strong>, so only one user program can run at a time. Stage 11 fixes that.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>What the hardware does on <code>int 0x80</code> from ring 3</h4>
+<ol><li>Checks the gate's DPL (3) against CPL (3): allowed. (A DPL 0 gate would give #GP.)</li><li>Loads <code>ss0:esp0</code> from the TSS. The CPU does this before pushing anything.</li><li>Pushes <code>ss, esp, eflags, cs, eip</code> on the new stack.</li><li>Loads <code>cs:eip</code> from the gate (ring 0) and, for an interrupt gate, clears IF.</li></ol>
+<p>The kernel code never runs on the user's stack. That is a security property: a user could set <code>esp</code> to anything, including kernel memory.</p>
+<h4>Faster system calls</h4>
+<p><code>int</code> is slow because it goes through the IDT. Modern CPUs have <code>sysenter</code>/<code>sysexit</code> and <code>syscall</code>/<code>sysret</code>, which use MSRs for the entry point and skip the descriptor lookup. Linux uses them (via the vDSO on 32-bit). They are an exercise once the basic path works. x86-64 only has <code>syscall</code>.</p>
+<h4>Security checklist for syscalls</h4>
+<ul><li><strong>TOCTOU</strong>: if a user can change a buffer from another thread between your check and your use, the check is meaningless. Copy into kernel memory first, then validate the copy.</li><li><strong>Integer overflow</strong> in sizes: <code>len &gt; LIMIT - p</code> instead of <code>p + len &gt; LIMIT</code>.</li><li><strong>Information leak</strong>: kernel stack bytes copied to user without being initialised.</li><li><strong>Return values</strong> carry errors as negative numbers; never return kernel pointers.</li><li><strong>SMEP/SMAP</strong> (stage 20) make the CPU fault if the kernel executes or accidentally reads user pages.</li></ul>
+<p>Many real kernel CVEs are one of these. See the <a href="../cases.html">~/cases</a> studies for the shape of such bugs.</p>
+<h4>The I/O permission bitmap</h4>
+<p>Ring 3 can be allowed specific ports by a bitmap after the TSS. We put none, so any <code>in</code>/<code>out</code> raises #GP. Try it as an exercise: it is how you see the protection working.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Evil gallery.</strong> Write user programs that: run <code>cli</code>, execute <code>hlt</code>, <code>out</code> to a port, jump to a kernel address, overflow the stack, divide by zero, and call a syscall with bad arguments. Make sure every one is contained and produces a different message.</li><li><strong>A real read syscall.</strong> Add <code>read(fd, buf, len)</code> that returns keyboard characters, blocking the task while none are available.</li><li><strong>Syscall table.</strong> Replace the <code>switch</code> with an array of function pointers and a bounds check on the number.</li><li><strong>Kill on exception types.</strong> Divide-by-zero in ring 3 should kill the process, not the kernel. Check each exception vector.</li><li><strong>Sysenter.</strong> Implement <code>sysenter</code> entry with the MSRs <code>0x174</code>, <code>0x175</code>, <code>0x176</code>.</li><li><strong>Count syscalls.</strong> Per-process syscall counters printed on exit.</li><li><strong>Strace.</strong> A debug flag that logs every syscall with arguments and return values, like <code>strace</code>.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>rings and gates</h3><dl class="man"><dt><code>CPL</code></dt><dd>current privilege level = low 2 bits of cs (0 kernel, 3 user)</dd><dt><code>0x1B / 0x23</code></dt><dd>user code / data selector with RPL 3</dd><dt><code>IDT flags 0xEE</code></dt><dd>DPL 3 gate: callable from ring 3 (used for int 0x80)</dd><dt><code>TSS esp0 / ss0</code></dt><dd>stack the CPU switches to on ring 3 -&gt; 0</dd><dt><code>ltr 0x28</code></dt><dd>load the task register with the TSS selector</dd><dt><code>iret to ring 3</code></dt><dd>pops eip, cs, eflags, esp, ss</dd><dt><code>iomap_base = sizeof(tss)</code></dt><dd>no I/O bitmap: ring 3 has no port access</dd></dl><h3>system calls (this OS, i386 int 0x80)</h3><dl class="man"><dt><code>eax</code></dt><dd>syscall number (0 exit, 1 write, 2 getpid, 3 sleep, 4 yield)</dd><dt><code>ebx, ecx, edx</code></dt><dd>arguments 1 to 3</dd><dt><code>eax on return</code></dt><dd>result; negative = error</dd><dt><code>user_range_ok(p, len)</code></dt><dd>validate every user pointer, check overflow</dd></dl><h3>privileged instructions (fault in ring 3)</h3><dl class="man"><dt><code>cli sti hlt</code></dt><dd>interrupt flag and halt</dd><dt><code>in out</code></dt><dd>port I/O</dd><dt><code>mov crN, lgdt, lidt, ltr</code></dt><dd>control registers and descriptor tables</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>Intel SDM vol. 3 chapters 5 (protection) and 6 (interrupts); <a href="https://wiki.osdev.org/Getting_to_Ring_3">OSDev Wiki: Getting to Ring 3</a>, <a href="https://wiki.osdev.org/System_Calls">System Calls</a>, <a href="https://wiki.osdev.org/Task_State_Segment">TSS</a>; Linux i386 syscall conventions</p></section><nav class="pager"><a href="os9-scheduler.html">&lt; 9: tasks and scheduler</a><a href="os11-elf.html">11: ELF and processes &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
