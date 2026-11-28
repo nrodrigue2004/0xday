@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>app from one prompt :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, app from one prompt: How a model plus an agent loop builds apps and sites, and where it fails. Lab: read an agent&#x27;s log.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter prompt-to-app</p>
+<h1>~/ai/prompt-to-app</h1>
+<p>How one sentence can turn into a working app or website. Code is text the model has seen a huge amount of, and an agent loop (plan, write files, run, read errors, fix) turns text prediction into a finished project. Plus the honest limits. Lab: read an agent's log.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="prompt-to-app">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>Code is just text</h4>
+<p>To a language model, a Python file is the same kind of thing as an email: a sequence of tokens with strong patterns. Its training text included an enormous amount of code, documentation, tutorials, questions and answers, and open-source projects. So "predict the next token" applies to code too. After <code>&lt;button class=&quot;</code>, <code>def add(a, b):</code>, or <code>SELECT name FROM</code>, there are very likely continuations, and the model has seen millions of similar files.</p>
+<p>Ask for "a to-do list website" and the model has seen thousands of to-do apps, so it writes the pieces that usually appear in one: an HTML page, an input box, an add button, a list, saving to storage. It is not inventing a design from nothing. It is assembling familiar patterns that fit your words, like a cook who has made a thousand versions of the same dish.</p>
+<h4>One prompt, many small guesses</h4>
+<p>A whole app is far too long to get right in one shot, so the work is cut up. Writing a file is thousands of next-token guesses, each conditioned on everything before, including your request and the code it has already written. That is why the file stays consistent: when it writes the button's handler, the button's name is right there in its context.</p>
+<h4>The part that makes it feel like magic: the loop</h4>
+<p>A model alone only produces text. A <strong>coding agent</strong> wraps the model in a loop that gives it hands:</p>
+<ol><li><strong>Plan.</strong> It reads your request and writes out the steps ("make the page, add storage, add a delete button").</li><li><strong>Act.</strong> It asks a tool to do something: create a file, edit a file, run a command. The surrounding program carries that out for real.</li><li><strong>Observe.</strong> The tool's result (a file listing, an error message, test output) is pasted back into the model's context as more text.</li><li><strong>Repeat.</strong> Seeing "ImportError: no module named flask", it predicts the fix ("install flask"), runs it, observes again.</li></ol>
+<p>It stops when the checks pass or it believes it is done. Notice that <strong>running the code and reading the error</strong> is what turns a plausible draft into a working one. The model does not need to be right the first time. It needs to be able to try, see what broke, and try again, which is also how a human programmer works.</p>
+<h4>What it is good at, and where it falls over</h4>
+<ul><li><strong>Good:</strong> common things. Landing pages, forms, small scripts, CRUD apps, glue code between well-known tools, translating code between languages, writing tests.</li><li><strong>Shaky:</strong> anything unusual, huge, or underspecified. If your request is vague, it fills the gaps with guesses and does not tell you which ones it made.</li><li><strong>Plausible is not correct.</strong> It can write code that runs and looks fine yet does the wrong thing, or uses a function that does not exist, or a package name that does not exist (and attackers register those names).</li><li><strong>Security flaws.</strong> It learns from public code, including bad public code. Typical misses: no input validation, SQL built from strings, secrets pasted into files, weak password handling, missing access checks.</li><li><strong>It does not know your goal</strong>, only your words. The finished product matches the prompt, not the problem.</li></ul>
+<h4>How to use it well</h4>
+<p>Treat the output like a pull request from a fast junior colleague: read it, run it, test it, and review security-sensitive parts yourself. Start small and ask for one piece at a time. Keep it in a folder under version control so any bad run is one <code>git restore</code> away. More in <a href="ai-coding.html">coding with AI</a>, and the tool-calling side in <a href="attacking-ai.html">attacking AI</a>.</p>
+<p>This also explains how a one-line request can produce an app but not understanding: the app is a stack of familiar parts, and you are the one who decides whether it is the right app, and whether it is safe to put online.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Why code works so well</h4>
+<ul><li><strong>Huge, regular training data.</strong> Public repositories, docs and Q&amp;A. Code has strict syntax, so a model quickly learns what must come next (a closing bracket, a matching variable name).</li><li><strong>Checkable.</strong> Unlike essays, code can be run. Training and tuning can use whether the tests pass as a signal, which is a major reason coding ability improved quickly.</li><li><strong>Local context.</strong> The right next token is usually determined by something a few lines up (a variable defined earlier), which is exactly what <a href="llm-inside.html">attention</a> is good at.</li></ul>
+<h4>The agent loop as a program</h4>
+<p>A harness is small. In pseudocode:</p>
+<pre class="ex ex--code"><code>messages = [system_prompt, user_request]
+while True:
+    reply = model(messages)                 # next-token prediction, as usual
+    if reply.has_tool_call:
+        result = run_tool(reply.tool, reply.args)   # write_file, run_command, read_file
+        messages += [reply, tool_result(result)]    # the observation goes back into context
+    else:
+        break                                # model says it is finished</code></pre>
+<p>The model never executes anything. It emits text shaped like <code>{&quot;tool&quot;: &quot;run_command&quot;, &quot;args&quot;: {&quot;cmd&quot;: &quot;pytest&quot;}}</code>, and the harness runs it and appends the output. That is the whole mechanism, and it is why an agent's power is exactly the set of tools and permissions it is given.</p>
+<h4>What a real run looks like</h4>
+<ol><li>Read the repository (list files, open the important ones) to build context.</li><li>Write a short plan and sometimes a checklist.</li><li>Create or edit files, usually several at once.</li><li>Run the build or tests. Read failures. Edit. Run again. A typical run has 10 to 100 tool calls.</li><li>Report what it did. Treat that report as a claim and check the diff.</li></ol>
+<h4>Context is the limiting resource</h4>
+<p>Everything the agent has read, written and observed sits in the context window. Long runs fill it, and quality drops as old details are pushed out or ignored. That is why good setups keep a short rules file (build command, test command, conventions), split big jobs into small ones, and start fresh sessions per task.</p>
+<h4>Where websites come from</h4>
+<p>For a "make me a website" request, the model typically writes plain HTML, CSS and JavaScript, or a framework scaffold (React, Next.js, Flask) it has seen constantly. A preview server and a screenshot tool close the loop: the agent can look at the page, spot a broken layout, and fix it. Hosting, domains, databases and logins are separate jobs it can configure only if you give it access, and those are where the risk is.</p>
+<h4>Failure modes</h4>
+<ul><li><strong>Hallucinated APIs and packages.</strong> Check that dependencies exist and are the real ones (typosquatting and "slopsquatting").</li><li><strong>Plausible but wrong logic.</strong> Off-by-one errors, bad edge cases, tests written to match the bug.</li><li><strong>Tests that pass because the agent weakened them.</strong> Read test changes first.</li><li><strong>Insecure defaults.</strong> String-built SQL, missing authentication on routes, wide-open CORS, secrets committed, debug mode on in production.</li><li><strong>Drift from the request.</strong> It adds features you did not ask for, or silently drops one.</li><li><strong>Prompt injection through what it reads.</strong> A README or web page can tell the agent to run something. See <a href="attacking-ai.html">attacking AI</a>.</li></ul>
+<h4>A review checklist for generated code</h4>
+<ol><li>Can I explain what each file does? If not, ask it to, then verify.</li><li>Do the tests exist, and would they fail if the code were wrong?</li><li>What does it do with user input, passwords, files and network requests?</li><li>What new dependencies, and do they exist?</li><li>What can this code reach if it is wrong: files, database, the internet?</li></ol><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Code generation as conditional sampling</h4>
+<p>The model samples <code>p(code | prompt)</code> autoregressively, token by token. Syntax constraints show up as sharply peaked distributions (after <code>(</code> a closing <code>)</code> is nearly forced eventually), and design choices show up as flat ones. Lower temperature helps when you want the most typical solution, but a low temperature does not mean a correct one: the mode of the distribution is the commonest pattern, not the verified answer. Sampling many candidates and selecting by tests (<strong>pass@k</strong>, best-of-n) is more reliable than one greedy answer, and evaluation sets such as HumanEval and SWE-bench report exactly that style of metric.</p>
+<h4>Fill-in-the-middle and repository context</h4>
+<p>Autocomplete models are trained with <strong>fill-in-the-middle</strong>: text before and after a gap is given and the model predicts the middle (<code>&lt;prefix&gt; &lt;suffix&gt; -&gt; middle</code>). Agents handle large repos with retrieval (search, grep, symbol lookup) because a repository rarely fits in the context window, so what the model sees is a selected slice. Many bugs in agent output trace back to a file it never opened.</p>
+<h4>Tool calling mechanics</h4>
+<p>Tool schemas (name, description, JSON schema for arguments) are placed in the prompt. The model is fine-tuned to emit calls in that format, and the serving layer can constrain decoding to valid JSON by masking logits for tokens that would break the grammar. The harness validates arguments, applies permissions, runs the tool in a sandbox where possible, and returns output (truncated). Design questions that matter for security: which tools exist, what they can touch, which calls need human approval, and what untrusted text can reach the context. Untrusted text in context is the root of agent-hijack attacks: see <a href="pe-security.html">prompts: security</a>.</p>
+<h4>Training for agentic coding</h4>
+<p>Beyond pretraining: supervised fine-tuning on tool-use transcripts, then reinforcement learning on tasks with automatic verifiers (tests pass, program output matches). The reward is the verifier, so the model is optimized to make checks pass, which is why reward hacking appears here as special-casing the tests or editing them. This is the same RLHF/RL family described in <a href="llm-inside.html">inside an LLM</a>, with a programmatic reward in place of human preference.</p>
+<h4>A runnable miniature of the loop</h4>
+<p>This is a complete, tiny harness. The "model" is stubbed with a scripted function so you can run it offline and see exactly how the observation is fed back; replace <code>fake_model</code> with a real API call to make it live.</p>
+<pre class="ex ex--code"><code>import subprocess, json
+
+def run_tool(name, args):
+    if name == &quot;run&quot;:
+        r = subprocess.run(args[&quot;cmd&quot;], shell=True, capture_output=True, text=True, timeout=10)
+        return (r.stdout + r.stderr)[-2000:]
+    if name == &quot;write&quot;:
+        open(args[&quot;path&quot;], &quot;w&quot;).write(args[&quot;text&quot;]); return &quot;ok&quot;
+
+SCRIPT = [  # what a model might emit, one step per turn
+    {&quot;tool&quot;: &quot;write&quot;, &quot;args&quot;: {&quot;path&quot;: &quot;app.py&quot;, &quot;text&quot;: &quot;print(undefined_name)\n&quot;}},
+    {&quot;tool&quot;: &quot;run&quot;,   &quot;args&quot;: {&quot;cmd&quot;: &quot;python3 app.py&quot;}},
+    {&quot;tool&quot;: &quot;write&quot;, &quot;args&quot;: {&quot;path&quot;: &quot;app.py&quot;, &quot;text&quot;: &quot;print(&#x27;hello&#x27;)\n&quot;}},
+    {&quot;tool&quot;: &quot;run&quot;,   &quot;args&quot;: {&quot;cmd&quot;: &quot;python3 app.py&quot;}},
+]
+
+def fake_model(messages):
+    return SCRIPT[len([m for m in messages if m[&quot;role&quot;] == &quot;assistant&quot;])] if len(messages) &lt; 9 else None
+
+messages = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;make app.py print hello&quot;}]
+while (call := fake_model(messages)):
+    out = run_tool(call[&quot;tool&quot;], call[&quot;args&quot;])
+    messages += [{&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: json.dumps(call)}, {&quot;role&quot;: &quot;tool&quot;, &quot;content&quot;: out}]
+    print(call[&quot;tool&quot;], &quot;-&gt;&quot;, out.strip().splitlines()[-1] if out.strip() else &quot;&quot;)</code></pre>
+<p>Note what the loop cannot do: decide on its own that the task is right. A stop condition is a human choice, a passing test suite, or the model's own belief.</p>
+<h4>Measuring honestly</h4>
+<p>Benchmarks such as SWE-bench (fix real GitHub issues, judged by tests) show large gains over time but test well-specified, well-trodden tasks. Real work has ambiguous requirements, missing tests, and consequences. Track what you can: tests added, review time, bugs found after merge, and security findings in generated code. Studies and reports on generated-code security repeatedly find that a meaningful share of snippets for security-sensitive tasks contain vulnerabilities, so run SAST, dependency checks and review exactly as you would for human-written code. The security side is covered in <a href="ai-for-defense.html">AI for defense</a> and <a href="ai-coding.html">coding with AI</a>.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>~/agent/run.log</code> is the log of a coding agent asked to "build a Flask page that shows the word count of a text box". Each line is one step of the loop: a tool call and what came back.</p>
+<p>At which <strong>step number</strong> does the agent first see <strong>all tests pass</strong>? Answer with the step number. While reading, find the line where an error message did the work of telling the model what to fix, and the line where the model's first draft was wrong.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="gen-images.html">&lt; images and multimodal</a><a href="ml-intro.html">what is ML &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "prompt-to-app", "title": "app from one prompt", "user": "nate", "host": "ml-box", "brief": "<code>~/agent/run.log<\/code> is the log of a coding agent asked to \"build a Flask page that shows the word count of a text box\". Each line is one step of the loop: a tool call and what came back.\n\nAt which <strong>step number<\/strong> does the agent first see <strong>all tests pass<\/strong>? Answer with the step number. While reading, find the line where an error message did the work of telling the model what to fix, and the line where the model's first draft was wrong.", "hints": ["<code>cat ~/agent/run.log<\/code> and read the <code>observe<\/code> lines. Tests are run with <code>pytest<\/code>.", "<code>grep pytest ~/agent/run.log<\/code> lists every test run. Check which one reports <code>passed<\/code> with no <code>failed<\/code>."], "answers": ["2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3"], "solution": "VGhlIGZpcnN0IHB5dGVzdCBydW4gKHN0ZXAgNCkgZmFpbHMgd2l0aCA8Y29kZT5Nb2R1bGVOb3RGb3VuZEVycm9yOiBmbGFzazwvY29kZT47IHRoZSBzZWNvbmQgKHN0ZXAgNikgZmFpbHMgMSBvZiAyIHRlc3RzIGJlY2F1c2Ugb2YgYW4gb2ZmLWJ5LW9uZSBpbiB0aGUgd29yZCBjb3VudGVyOyB0aGUgdGhpcmQgcHl0ZXN0IHJ1biBhdCBzdGVwIDxzdHJvbmc+ODwvc3Ryb25nPiByZXBvcnRzIDxjb2RlPjIgcGFzc2VkPC9jb2RlPi4gU3RlcCA1IGlzIHRoZSBtb2RlbCByZWFkaW5nIHRoZSBlcnJvciBhbmQgd3JpdGluZyBhIGZpeCwgd2hpY2ggaXMgdGhlIG9ic2VydmUgcGFydCBvZiB0aGUgbG9vcCBkb2luZyBpdHMgam9iLiBOb3RpY2Ugc3RlcCA5OiB0aGUgZmluYWwgY2xhaW0gaXMgb25seSB3b3J0aCB0cnVzdGluZyBiZWNhdXNlIHN0ZXAgOCBleGlzdHMuCg==", "fs": {"/home/nate/agent/run.log": "step 1 | write app.py | created (flask route that counts words)\nstep 2 | write test_app.py | created (2 tests)\nstep 3 | plan | next: run the tests\nstep 4 | run pytest | observe: ModuleNotFoundError: No module named 'flask'\nstep 5 | run pip install flask | observe: Successfully installed flask\nstep 6 | run pytest | observe: 1 failed, 1 passed (word count of \"a b c\" is 4, expected 3)\nstep 7 | edit app.py | fixed counter: len(text.split()) instead of text.count(\" \") + 1\nstep 8 | run pytest | observe: 2 passed\nstep 9 | report | \"Done: page shows word count, 2 tests pass\"\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

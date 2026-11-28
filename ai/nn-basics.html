@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>neural nets :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, neural nets: How a network learns: neurons, layers, loss, gradient descent and backprop, with a from-scratch NumPy network. Lab: read a training log.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../sandbox.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter nn-basics</p>
+<h1>~/ai/nn-basics</h1>
+<p>How a neural network learns, from one artificial neuron up to backpropagation. Plain English first, then the math, then a working NumPy network you can run.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="nn-basics">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><h4>The one-sentence version</h4>
+<p>A neural network is a big pile of small adjustable formulas wired together. You show it examples, it checks how wrong it was, and it nudges every adjustable number a tiny bit in the direction that makes it less wrong. Repeat a few million times. That is all of it.</p>
+<p>Nothing in there understands anything. It is arithmetic, and the arithmetic gets tuned. The surprising part is how much a tuned pile of arithmetic can do.</p>
+<h4>A neuron is a vote counter</h4>
+<p>One <strong>neuron</strong> does three things:</p>
+<ol><li>It takes some numbers in (say, the features of a login: failed attempts, hour, new country).</li><li>It multiplies each by a <strong>weight</strong> (how much that input matters), adds them up, and adds a <strong>bias</strong> (a built-in lean, like a starting opinion).</li><li>It squashes the total through an <strong>activation function</strong> so the output is a clean number, like 0 to 1.</li></ol>
+<p>Think of a bouncer with a checklist. Each item on the list has a weight: "fake ID" counts +5, "on the guest list" counts -4, "wearing a hoodie" counts +1. The bouncer adds it up and lets you in if the total stays under a threshold. The weights and the threshold are the neuron. Training is the process of finding good weights.</p>
+<p class="callout">The "squash" step matters. Without it, stacking neurons is pointless, because a stack of plain weighted sums collapses into one big weighted sum. The squash is what lets a network bend.</p>
+<h4>A layer is many neurons side by side</h4>
+<p>A <strong>layer</strong> is a group of neurons that all look at the same inputs, each with its own weights, so each one can learn to notice a different thing. A <strong>network</strong> feeds one layer's outputs into the next layer as inputs. "Deep" learning just means many layers.</p>
+<p>An analogy: the first layer notices simple clues ("lots of failed logins", "3 a.m."), the second layer combines clues into patterns ("failed logins at 3 a.m. from a new country"), and the last layer turns patterns into an answer ("probably an attack"). Nobody tells the network which clues to look for. It finds useful ones because they reduce its mistakes.</p>
+<h4>How it learns: guess, measure, nudge</h4>
+<ol><li><strong>Guess.</strong> Push an example through the network (the <strong>forward pass</strong>) and get a prediction.</li><li><strong>Measure.</strong> The <strong>loss</strong> is one number saying how wrong the guess was. Zero is perfect. Bigger is worse.</li><li><strong>Nudge.</strong> Work out, for every weight, whether turning it up or down would lower the loss, and by how much. Move each weight a small step in the helpful direction.</li></ol>
+<p>Picture standing on a foggy hillside, trying to reach the valley floor. You cannot see far, but you can feel which way the ground slopes under your feet. So you take a small step downhill, feel again, step again. The hillside is the loss, your position is the set of weights, and the downhill step is <strong>gradient descent</strong>. The size of each step is the <strong>learning rate</strong>: too big and you overshoot the valley, too small and you are there all week.</p>
+<h4>Backpropagation is just bookkeeping</h4>
+<p>A network can have billions of weights. To nudge each one correctly you need to know how much each contributed to the mistake. <strong>Backpropagation</strong> is an efficient way to work that out. It starts at the output, where the blame is obvious, and passes blame backward layer by layer, splitting it up in proportion to how much each weight mattered. Think of a team project that failed: the grade lands on the whole team, and then someone works backward to see who did what.</p>
+<p>You never do this by hand. Libraries do it for you. But knowing it is bookkeeping, not magic, is the useful part.</p>
+<h4>What to remember</h4>
+<ul><li>Training adjusts numbers (weights) to shrink a loss. It is not "teaching" in the human sense.</li><li>More layers and neurons means more capacity: it can fit more complicated patterns, and also memorize more easily (see <a href="ml-intro.html">overfitting</a>).</li><li>Everything in ChatGPT-style models is this same loop, just enormous. Next stop: <a href="llm-inside.html">inside an LLM</a>.</li></ul><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The neuron as a formula</h4>
+<p>For input vector <code>x</code>, weights <code>w</code>, bias <code>b</code>: <code>z = w . x + b</code>, then <code>a = f(z)</code>. If you read the <a href="ml-math.html">math refresher</a> the dot product will look familiar. Common choices for <code>f</code>:</p>
+<div class="tbl"><table><thead><tr><th>activation</th><th>formula</th><th>where it is used</th></tr></thead><tbody><tr><td>sigmoid</td><td><code>1 / (1 + e^-z)</code>, output 0 to 1</td><td>final layer for yes/no</td></tr><tr><td>tanh</td><td>squashes to -1 to 1</td><td>older hidden layers</td></tr><tr><td>ReLU</td><td><code>max(0, z)</code></td><td>the default hidden activation</td></tr><tr><td>softmax</td><td>exponentiate all, divide by the sum</td><td>final layer for "pick one of N"</td></tr></tbody></table></div>
+<p>A layer is the same thing for many neurons at once, as a matrix multiply: <code>A = f(X @ W + b)</code> where <code>X</code> is a batch of examples (rows) and <code>W</code> has one column per neuron. GPUs exist because this is the operation they are best at.</p>
+<h4>Loss functions</h4>
+<ul><li><strong>Mean squared error</strong>: average of <code>(prediction - truth)^2</code>. For predicting numbers.</li><li><strong>Cross-entropy</strong> (log loss): <code>-log(probability the model gave to the right answer)</code>. Give the right answer probability 0.9 and the loss is 0.105. Give it 0.01 and the loss is 4.6. It punishes confident wrong answers hard, and it is the loss used for classification and for language models.</li></ul>
+<h4>Worked example: one gradient descent step</h4>
+<p>A single neuron with no squash: prediction <code>p = w * x</code>. One example: <code>x = 2</code>, true answer <code>y = 10</code>. Start with <code>w = 1</code>. Loss <code>L = (p - y)^2</code>.</p>
+<ul><li>Forward: <code>p = 1 * 2 = 2</code>, <code>L = (2 - 10)^2 = 64</code>.</li><li>Slope of the loss with respect to <code>w</code> (chain rule): <code>dL/dw = 2 * (p - y) * x = 2 * (-8) * 2 = -32</code>. Negative means "raising <code>w</code> lowers the loss."</li><li>Step with learning rate 0.05: <code>w = 1 - 0.05 * (-32) = 2.6</code>.</li><li>Forward again: <code>p = 5.2</code>, <code>L = 23.04</code>. Loss fell from 64 to 23. Repeat and <code>w</code> heads to 5, where <code>p = 10</code>.</li></ul>
+<p>Try it with learning rate 0.3: <code>w = 1 + 9.6 = 10.6</code>, <code>p = 21.2</code>, loss 125. It overshot and got worse. That is a learning rate that is too big.</p>
+<h4>Backprop is the chain rule</h4>
+<p>With two stages, <code>h = f(w1 * x)</code> then <code>p = g(w2 * h)</code>, the slope for <code>w1</code> is the product of local slopes along the path: <code>dL/dw1 = dL/dp * dp/dh * dh/dw1</code>. Backprop computes each local slope once while walking backward from the loss and reuses it, so the cost is about the same as one forward pass instead of one pass per weight.</p>
+<h4>Training in practice</h4>
+<ul><li><strong>Epoch</strong>: one full pass over the training data. <strong>Batch</strong>: the slice used for one step. Using small random batches (<strong>stochastic</strong> gradient descent) is noisier but much cheaper per step, and the noise even helps.</li><li><strong>Optimizers</strong>: plain gradient descent, or <strong>Adam</strong>, which keeps a running average of past slopes and adapts the step per weight. Adam is the common default.</li><li><strong>Initialization</strong> matters: all-zero weights make every neuron identical, so random small values are used to break the symmetry.</li><li><strong>Overfitting</strong> shows up as training loss falling while loss on held-out data rises. Defenses: more data, a smaller network, <strong>dropout</strong> (randomly switch off neurons while training), and <strong>early stopping</strong>.</li><li><strong>Vanishing gradients</strong>: in deep stacks of squashing functions the slope shrinks toward zero as it travels backward, so early layers stop learning. ReLU, careful initialization and residual connections (see <a href="llm-inside.html">inside an LLM</a>) are the fixes.</li></ul>
+<p>Play with all of this live in the <a href="ml-lab.html">ML playground</a>, then come back for the code.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>The network, in matrices</h4>
+<p>For a two-layer network on a batch <code>X</code> of shape <code>(n, d)</code>: <code>H = tanh(X W1 + b1)</code>, <code>P = sigmoid(H W2 + b2)</code>. With cross-entropy loss <code>L = -(1/n) sum[ y log P + (1 - y) log(1 - P) ]</code>. A useful fact: for a sigmoid output with cross-entropy, the gradient of the loss with respect to the output pre-activation <code>Z2</code> collapses to <code>(P - y) / n</code>. That is why the pairing is standard.</p>
+<h4>Deriving backprop for it</h4>
+<p>Define <code>Z2 = H W2 + b2</code> and <code>Z1 = X W1 + b1</code>.</p>
+<ul><li><code>dZ2 = (P - y) / n</code></li><li><code>dW2 = H^T dZ2</code>, <code>db2 = column sums of dZ2</code></li><li><code>dH = dZ2 W2^T</code></li><li><code>dZ1 = dH * (1 - H^2)</code> (elementwise; tanh' = 1 - tanh^2)</li><li><code>dW1 = X^T dZ1</code>, <code>db1 = column sums of dZ1</code></li></ul>
+<p>Each line is the multivariable chain rule written as a matrix product. The shapes are the check: <code>dW</code> always has the same shape as <code>W</code>. If your shapes do not line up, your derivation is wrong.</p>
+<h4>A working network, from scratch</h4>
+<p>This is the file the lab below uses. It learns XOR, the function a single straight-line classifier provably cannot learn, which is why hidden layers matter.</p>
+<pre class="ex ex--code"><code>import numpy as np
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+y = np.array([[0], [1], [1], [0]], dtype=float)
+
+rng = np.random.default_rng(1)
+W1 = rng.normal(0, 1, (2, 4)); b1 = np.zeros((1, 4))
+W2 = rng.normal(0, 1, (4, 1)); b2 = np.zeros((1, 1))
+lr = 0.1
+
+def sigmoid(z): return 1 / (1 + np.exp(-z))
+
+for epoch in range(1, 1501):
+    h = np.tanh(X @ W1 + b1)
+    p = sigmoid(h @ W2 + b2)
+    loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+    dz2 = (p - y) / len(X)
+    dW2 = h.T @ dz2;  db2 = dz2.sum(0, keepdims=True)
+    dh  = dz2 @ W2.T
+    dz1 = dh * (1 - h ** 2)
+    dW1 = X.T @ dz1;  db1 = dz1.sum(0, keepdims=True)
+
+    W1 -= lr * dW1;  b1 -= lr * db1
+    W2 -= lr * dW2;  b2 -= lr * db2
+
+    if epoch % 100 == 0:
+        print(f&quot;epoch {epoch:4d}  loss {loss:.4f}&quot;)</code></pre>
+<p>It runs as written and ends with predictions near <code>[0, 1, 1, 0]</code>. Parameter count: <code>2*4 + 4 + 4*1 + 1 = 17</code>. A frontier language model has hundreds of billions, but each one is updated by the same rule.</p>
+<h4>Check your gradients numerically</h4>
+<p>The standard sanity test for hand-written backprop is a <strong>finite-difference check</strong>: nudge one weight by <code>eps = 1e-5</code>, recompute the loss, and compare <code>(L(w + eps) - L(w - eps)) / (2 eps)</code> against your analytic gradient. They should agree to around 6 digits. If they do not, you have a bug, and this catches it before you spend a day wondering why training stalls.</p>
+<h4>Things worth knowing next</h4>
+<ul><li><strong>Universal approximation</strong>: a single wide enough hidden layer can approximate any continuous function on a bounded region. It says nothing about how to find the weights or how much data you need.</li><li><strong>Why depth</strong>: deep nets reuse features compositionally, which is far more parameter-efficient than one huge layer for structured data like images and language.</li><li><strong>Automatic differentiation</strong>: PyTorch and JAX record the operations of the forward pass and replay them in reverse. You write the forward pass only. Try rewriting the lab with <code>torch.tensor(..., requires_grad=True)</code> and <code>loss.backward()</code> and confirm the gradients match your hand-derived ones.</li><li><strong>Exploding gradients</strong>: the opposite failure; fix with gradient clipping.</li><li>Optimizer update for Adam: <code>m = b1*m + (1-b1)*g</code>, <code>v = b2*v + (1-b2)*g^2</code>, <code>w -= lr * m_hat / (sqrt(v_hat) + eps)</code>. Implement it as an exercise.</li></ul><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><code>~/nn/train.py</code> is the from-scratch NumPy network from the complex tier, and <code>~/nn/log.txt</code> is its real output (one line per 100 epochs). Read the log like a training run.</p>
+<p>At which <strong>epoch</strong> (the first logged one) does the loss first drop <strong>below 0.1</strong>? Answer with the epoch number. While you are in there, notice that the loss falls slowly at first and then quickly: that bend is the network discovering that XOR needs its hidden layer.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="how-ai-works.html">&lt; how it works</a><a href="llm-inside.html">inside an LLM &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "nn-basics", "title": "neural nets", "user": "nate", "host": "ml-box", "brief": "<code>~/nn/train.py<\/code> is the from-scratch NumPy network from the complex tier, and <code>~/nn/log.txt<\/code> is its real output (one line per 100 epochs). Read the log like a training run.\n\nAt which <strong>epoch<\/strong> (the first logged one) does the loss first drop <strong>below 0.1<\/strong>? Answer with the epoch number. While you are in there, notice that the loss falls slowly at first and then quickly: that bend is the network discovering that XOR needs its hidden layer.", "hints": ["<code>cat ~/nn/log.txt<\/code> prints the whole run. Look down the loss column.", "The sandbox awk can filter on a column: <code>awk &#x27;$4 &lt; 0.1&#x27; ~/nn/log.txt<\/code> prints every line below 0.1, and the first one is your answer."], "answers": ["284b7e6d788f363f910f7beb1910473e23ce9d6c871f1ce0f31f22a982d48ad4"], "solution": "RXBvY2ggNTAwIGlzIGF0IDAuMTIyOCBhbmQgZXBvY2ggNjAwIGlzIGF0IDAuMDg3Niwgc28gPHN0cm9uZz42MDA8L3N0cm9uZz4gaXMgdGhlIGZpcnN0IGxvZ2dlZCBlcG9jaCB1bmRlciAwLjEuIFRoZSBsb3NzIG5ldmVyIHJlYWNoZXMgZXhhY3RseSB6ZXJvOiBjcm9zcy1lbnRyb3B5IGtlZXBzIHNocmlua2luZyBhcyB0aGUgcHJlZGljdGlvbnMgZ2V0IG1vcmUgY29uZmlkZW50LiBUcnkgY2hhbmdpbmcgPGNvZGU+bHI8L2NvZGU+IHRvIDAuNSBpbiA8Y29kZT50cmFpbi5weTwvY29kZT4gYW5kIHJlLXJ1bm5pbmcgaXQgb24gYSByZWFsIG1hY2hpbmU6IHRoZSBzYW1lIGxvc3MgYXJyaXZlcyBiZWxvdyAwLjEgd2l0aGluIGFib3V0IDEwMCBlcG9jaHMsIGFuZCBuZWFyIDAuMDQgYnkgZXBvY2ggMjAwLgo=", "fs": {"/home/nate/nn/log.txt": "epoch  100  loss 0.5987\nepoch  200  loss 0.4740\nepoch  300  loss 0.3120\nepoch  400  loss 0.1888\nepoch  500  loss 0.1228\nepoch  600  loss 0.0876\nepoch  700  loss 0.0669\nepoch  800  loss 0.0536\nepoch  900  loss 0.0446\nepoch 1000  loss 0.0380\nepoch 1100  loss 0.0330\nepoch 1200  loss 0.0292\nepoch 1300  loss 0.0261\nepoch 1400  loss 0.0236\nepoch 1500  loss 0.0216\npredictions: [0.005 0.977 0.976 0.033]\n", "/home/nate/nn/train.py": "import numpy as np\n\n# XOR: the classic \"a straight line cannot do this\" problem\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([[0], [1], [1], [0]], dtype=float)\n\nrng = np.random.default_rng(1)\nW1 = rng.normal(0, 1, (2, 4)); b1 = np.zeros((1, 4))   # layer 1: 2 inputs -> 4 neurons\nW2 = rng.normal(0, 1, (4, 1)); b2 = np.zeros((1, 1))   # layer 2: 4 neurons -> 1 output\nlr = 0.1\n\ndef sigmoid(z): return 1 / (1 + np.exp(-z))\n\nfor epoch in range(1, 1501):\n    h = np.tanh(X @ W1 + b1)          # forward pass\n    p = sigmoid(h @ W2 + b2)\n    loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))\n\n    dz2 = (p - y) / len(X)            # backward pass\n    dW2 = h.T @ dz2;  db2 = dz2.sum(0, keepdims=True)\n    dh  = dz2 @ W2.T\n    dz1 = dh * (1 - h ** 2)\n    dW1 = X.T @ dz1;  db1 = dz1.sum(0, keepdims=True)\n\n    W1 -= lr * dW1;  b1 -= lr * db1   # gradient descent\n    W2 -= lr * dW2;  b2 -= lr * db2\n\n    if epoch % 100 == 0:\n        print(f\"epoch {epoch:4d}  loss {loss:.4f}\")\nprint(\"predictions:\", np.round(p.ravel(), 3))\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
