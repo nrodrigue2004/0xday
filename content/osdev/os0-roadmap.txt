@@ -1,0 +1,86 @@
+tagline: The whole plan for building an operating system from nothing: 20 stages, what each one teaches, and the decisions made up front. No deadline.
+sheet: osdev
+sources: [OSDev Wiki](https://wiki.osdev.org/), the Intel SDM volumes 1 and 3, [Multiboot spec](https://www.gnu.org/software/grub/manual/multiboot/multiboot.html), Operating Systems: Three Easy Pieces (free online), xv6 and its book, Modern Operating Systems (Tanenbaum)
+:: simple
+> **This is a long project and it is meant to be.** There is no deadline. Each stage is a small kernel that builds and boots on its own, so you always have something working and a clear next step. Stop after any stage and you still own a real, bootable system.
+
+### What you end up with
+A hobby operating system for 32-bit x86 that you wrote: it boots in QEMU, prints to the screen and serial port, handles interrupts, manages memory, runs multiple processes, switches into user mode, reads a filesystem, loads programs, and runs a shell. The stretch stages add drivers, networking, your own bootloader and a 64-bit port.
+
+### How each stage works
+1. Read the chapter (simple, mid, complex).
+2. Type the code yourself in your own folder. Do not paste it. Typing is where the learning is.
+3. Build, run in QEMU, compare with the working copy in `os-src/` in the [repo](https://github.com/nrodrigue2004/0xday/tree/main/os-src).
+4. Do the exercises in the complex tier. They are the real work.
+5. Tick the progress box. Move on only when you can explain every line.
+
+### The stages
+| Stage | Topic | What it teaches | Status |
+| --- | --- | --- | --- |
+| 1 | Toolchain and a boot sector | gcc, nasm, ld, QEMU, gdb; BIOS boot; real mode | built |
+| 2 | Boot to C | Multiboot, linker scripts, stack setup, first C code | built |
+| 3 | Screen, serial and printk | VGA text memory, port I/O, UART, varargs, panic | built |
+| 4 | GDT, IDT, exceptions | segmentation, descriptors, fault handlers, stack frames | planned |
+| 5 | PIC, timer, keyboard | hardware interrupts, IRQs, the PIT, PS/2 scancodes | planned |
+| 6 | Physical memory manager | Multiboot memory map, frame bitmap allocator | planned |
+| 7 | Paging | page directories and tables, virtual memory, page faults | planned |
+| 8 | Kernel heap | kmalloc and kfree, free lists, fragmentation | planned |
+| 9 | Processes and scheduler | task structs, context switch in asm, round robin | planned |
+| 10 | System calls and user mode | ring 3, the TSS, int 0x80, copying from user memory | planned |
+| 11 | ELF loader and user programs | loading binaries, per-process address spaces, a tiny libc | planned |
+| 12 | Block device and filesystem | ATA PIO driver, an on-disk filesystem you design | planned |
+| 13 | VFS and file syscalls | open, read, write, close, file descriptors | planned |
+| 14 | Shell | fork, exec, wait, pipes, a prompt that runs programs | planned |
+| 15 | PCI and device drivers | bus enumeration, a network card driver | planned |
+| 16 | Networking | Ethernet, ARP, IP, UDP, then TCP | planned |
+| 17 | Your own bootloader | real mode to protected mode, A20, loading the kernel from disk | planned |
+| 18 | 64-bit and UEFI | long mode, 4-level paging, booting from UEFI | planned |
+| 19 | Multicore | APIC, starting other CPUs, spinlocks, per-CPU data | planned |
+| 20 | Hardening and fuzzing | NX, SMEP and SMAP, stack canaries, KASLR, fuzz your own syscalls | planned |
+
+Built stages are marked **built**. Planned stages get written in batches, in order. Do not skip ahead: every stage uses the one before it.
+:: mid
+### Decisions made up front, and why
+**32-bit x86 (i686), not 64-bit.** x86-64 is the real world, but long mode adds a mandatory page-table setup before you can run any C, a bigger mode-switch dance and 4-level paging, none of which teach you anything the 32-bit version does not. Protected mode with 2-level paging is the clean version of every idea. Stage 18 ports the finished kernel to 64-bit, which is also a good lesson in what changes and what does not.
+
+**Multiboot and QEMU kernel loading, not your own bootloader (yet).** Writing a bootloader is its own project and it hides the interesting part of an OS behind a pile of BIOS quirks. Stage 1 gives you a real boot sector so you meet real mode and the BIOS, then stages 2 to 16 use Multiboot, which hands the kernel a loaded ELF file in protected mode. Stage 17 comes back and writes the bootloader properly.
+
+**C and NASM.** C for the kernel, because it is what real kernels use and what you used in systems programming. NASM for the few things C cannot express: the entry stub, loading descriptor tables, context switches, interrupt stubs. Not Rust, not C++. You can rewrite later parts in Rust once the C version works and you know what the abstractions cost.
+
+**QEMU as the machine.** Fast to restart, scriptable, exposes serial to your terminal, has a built-in monitor, and a gdb server. Real hardware comes at the end, as a stretch, once everything works in QEMU.
+
+**One kernel per stage.** `os-src/s1-...`, `s2-...`, and so on. Each folder is complete and buildable. For your own work, keep one repo and commit at the end of each stage so you can go back.
+
+### What you already know (and what this adds)
+You have taken operating systems, systems programming, computer organization and digital logic. So the chapters do not explain what a process or a page table is in general. They show what the x86 does with one: which bits, which instructions, which structure the CPU reads. The course is the gap between knowing the concept and having a machine that boots.
+
+### Setup in one place
+Linux (or WSL2 on Windows) is the easiest host.
+```code
+sudo apt install build-essential nasm qemu-system-x86 gdb
+```
+macOS: `brew install nasm qemu i686-elf-gcc i686-elf-binutils`, and use `i686-elf-gcc` and `i686-elf-ld` in the Makefiles. The details are in stage 1.
+:: complex
+### What can go wrong over a project this long
+- **Stalling at stage 4 to 7.** Interrupts and paging are where most hobby kernels die, because failures there are silent: the machine resets with no message. The fix is tooling. Stage 1 teaches the QEMU flags (`-d int -no-reboot`) that turn a silent reset into a readable trace. Learn them early.
+- **Copying instead of understanding.** If you paste code you will hit a bug in stage 6 that stage 3 caused and you will not recognise the code. Type it.
+- **Scope creep.** Do not add a GUI, a compiler port, or "just one more driver" before stage 14. A shell that runs programs is a complete OS.
+- **Skipping the debugger.** `printk` debugging stops working exactly when you most need it (inside the page-fault handler). Get comfortable with gdb and the QEMU monitor.
+
+### How this connects to the rest of the site
+- Security: OS internals are the base of exploit development. Stage 20 turns the finished kernel around and attacks it. See [~/rev](../rev.html) and [~/cases](../cases.html).
+- Theory: [~/learn: operating systems](../learn/operating-systems.html) covers the concepts. The [ossim](../ossim.html) simulators show scheduling and paging in the abstract. This course is the concrete version.
+- Practice: [~/basics](../basics.html) has number systems and binary and hex, which you will use constantly here.
+
+### Rough time, honest version
+First three stages: a weekend or two. Stages 4 to 8: a few weeks each part-time, and these are the hard ones. Stages 9 to 14: a couple of months. The result at stage 14 is a working small OS. Everything after is optional depth. Treat any schedule as a guess.
+:: ref
+### osdev: stage map
+stage 1 | toolchain and a boot sector (real mode, BIOS)
+stage 2 | Multiboot entry, linker script, first C code
+stage 3 | VGA text, serial UART, printk, panic
+stages 4-5 | GDT, IDT, exceptions, PIC, timer, keyboard
+stages 6-8 | physical memory, paging, kernel heap
+stages 9-11 | processes, syscalls, user mode, ELF loader
+stages 12-14 | disk, filesystem, VFS, shell
+stages 15-20 | drivers, networking, own bootloader, 64-bit and UEFI, SMP, hardening

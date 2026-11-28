@@ -395,6 +395,8 @@ import build_sectracks
 SECT = {S["dir"]: chs for S, chs in build_sectracks.build(page, SHEETS)}
 import build_history
 HISTORY, CASES = build_history.build(page, SHEETS)
+import build_osdev
+OSDEV = build_osdev.build(page, SHEETS)
 
 def empty(what, file, example):
     # public pages show a short placeholder; the entry format lives in README.md
@@ -554,6 +556,7 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("grc", "grc.html", "frameworks, risk, policy, audits, privacy, ethics (GRC200)", f'{len(SECT["grc"])} chapters + worksheet'),
        ("history", "history.html", "Ada Lovelace to quantum computers, hacking timeline", f'{len(HISTORY)} chapters'),
        ("cases", "cases.html", "real exploits and malware: code, patches, labs", f'{len(CASES)} cases'),
+       ("osdev", "osdev.html", "build your own OS in stages: boot, kernel, memory, processes", f'{len(OSDEV)} chapters'),
        ("careers", "careers.html", "paths, skills, projects, interview Q&A", f'{len(CAREERS["paths"])} paths'),
        ("interview", "interview.html", "pitches + questions for each resume project", f'{INTERVIEW["questions"]} questions'),
        ("log", "log.html", "weekly study log + streak", "saved in browser"),
@@ -591,7 +594,7 @@ page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>E
 # ---------- study hub: every lab tile, grouped ----------
 GROUPS = [("start here", ["start", "courses", "transcript", "capstones", "log"]),
           ("cert prep", ["secplus", "comptia", "certs"]),
-          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "history", "cases"]),
+          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "history", "cases", "osdev"]),
           ("practice", ["dojo", "bigo", "arcade", "drills", "glossary", "ossim", "dbsim", "ctf", "man"]),
           ("career prep", ["careers", "interview", "jobs", "bullets"])]
 _seen = set(); _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
@@ -671,6 +674,7 @@ data = {"name": NAME, "gh": GH, "li": LI,
         "sect": {k: [{"slug": c[0], "name": c[1]} for c in v] for k, v in SECT.items()},
         "history": [{"slug": c[0], "name": c[1]} for c in HISTORY],
         "cases": [{"slug": c[0], "name": c[1]} for c in CASES],
+        "osdev": [{"slug": c[0], "name": c[1]} for c in OSDEV],
         "secplus_objs": [{"id": o["id"], "title": o["title"]} for o in SP["objectives"]]}
 open("data.js", "w").write("window.OXDAY=" + json.dumps(data) + ";\n")
 print("built", len(POSTS), "posts,", len(PROJECTS), "projects,", len(TAGS), "tags,", len(GUIDES), "guides,", len(SP["objectives"]), "objectives,", NCARDS, "cards")
