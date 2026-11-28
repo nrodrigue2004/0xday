@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>14: a shell :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 14: a shell: Line discipline, pipes, redirection, cwd, ls/cat/grep/wc, a shell that runs them.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os14-shell</p>
+<h1>~/osdev/os14-shell</h1>
+<p>Stage 14. A shell: a line-editing terminal, pipes, redirection, a working directory, and a handful of real programs. The OS is now usable.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os14-shell">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> type commands at a prompt and watch programs run, connect them with <code>|</code>, and redirect their output into files, on your own kernel.</p>
+<pre class="ex ex--code"><code>0xday:/# ls
+0xday:/# echo hello &gt; a.txt
+0xday:/# cat a.txt | grep hello | wc
+0xday:/# mkdir work
+0xday:/# cd work</code></pre>
+<h4>The pieces</h4>
+<ul><li><strong>Console input.</strong> The kernel reads the keyboard and the serial port, echoes characters, handles Backspace, and returns one finished line at a time. Ctrl-D ends input.</li><li><strong>Pipes.</strong> <code>a | b</code> connects a's stdout to b's stdin through a kernel buffer.</li><li><strong>A working directory</strong> per process, so relative paths work.</li><li><strong>A shell program</strong> (<code>user/sh.c</code>): reads a line, splits it, runs it.</li><li><strong>Tools</strong>: <code>ls cat echo mkdir rm wc grep hello</code>, each a small C program in <code>/bin</code>.</li></ul>
+<h4>How a shell works</h4>
+<p>It is an ordinary user program. For a normal command it does what the kernel does for any program:</p>
+<ol><li>Read a line.</li><li>Split into words. The first is the program, the rest are arguments.</li><li>Start it with <code>spawn(&quot;/bin/&lt;name&gt;&quot;, args)</code>.</li><li><code>wait</code> for it to exit.</li><li>Print the prompt again.</li></ol>
+<p>A few commands (<code>cd</code>, <code>exit</code>, <code>pwd</code>) are <strong>builtins</strong>, because they must change the shell's own state; a separate process cannot change its parent's directory.</p>
+<h4>Do it</h4>
+<p>Copy stage 13 and add <code>console.c</code>, pipes in <code>file.c</code>, the new syscalls, and the programs (mid tier or <code>os-src/s14-shell</code>).</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>You get the prompt right in your terminal over the serial port. The same shell works in the QEMU window with the keyboard (<code>make run</code>). Type <code>help</code>, <code>halt</code> powers the machine off, Ctrl-A then X quits QEMU from the terminal.</p>
+<p>Checkpoint: if the first command hangs, the console is probably waiting on the wrong input source: check <code>kb_getc</code> and <code>serial_getc</code> both feed <code>console_read</code>.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Console input</h4>
+<p><code>console_read(buf, n)</code> is a tiny <strong>line discipline</strong>: it collects characters into a line buffer, echoing as it goes. Backspace (<code>0x08</code> or <code>0x7F</code>) removes the last character and prints <code>\b \b</code>, which moves back, overwrites with a space and moves back again. Enter ends the line; the whole line is returned, including the <code>\n</code>. If the caller asked for fewer bytes, the rest stays buffered for the next read. Ctrl-D on an empty line returns 0, which every Unix program treats as end of file. While waiting for a key the task sleeps 10 ms at a time, so the CPU can run other tasks.</p>
+<h4>Pipes</h4>
+<pre class="ex ex--code"><code>struct pipe { u8 buf[1024]; u32 head, tail, count; int readers, writers; };</code></pre>
+<p>A pipe is a circular buffer plus a count of open <strong>read ends</strong> and <strong>write ends</strong>. Two <code>struct file</code>s point at it: one readable, one writable.</p>
+<ul><li><strong>Read</strong>: if there is data, take it. If empty and no writers remain, return 0 (end of file). Otherwise sleep and retry.</li><li><strong>Write</strong>: if full, sleep and retry. If no readers remain, fail.</li></ul>
+<p>Why the counts matter: <code>cat motd.txt | wc</code> only terminates because <code>cat</code> exiting closes the last write end, so <code>wc</code>'s read finally returns 0. **If the shell keeps its own copy of the write end open, <code>wc</code> waits forever.** That is the classic pipe bug, and the reason <code>sh</code> closes every descriptor it opened as soon as the children have been spawned.</p>
+<h4>Redirection</h4>
+<p><code>cmd &gt; file</code> opens the file (<code>O_CREAT | O_WRONLY | O_TRUNC</code>, or <code>O_APPEND</code> for <code>&gt;&gt;</code>) and passes the descriptor as the child's stdout. <code>cmd &lt; file</code> passes a file as stdin. The program does not know. That is the entire point of descriptors.</p>
+<h4>The shell's parser</h4>
+<p><code>parse</code> walks the line once, splitting on spaces. The tokens <code>|</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&gt;&gt;</code> are operators; everything else is a word. The result is an array of <strong>stages</strong> (one per <code>|</code>), each with its argument list and optional input or output file. No quoting, no variables, no globbing: a few dozen lines that do the useful 90 percent.</p>
+<h4>Running a pipeline</h4>
+<p>For each stage: create a pipe to the next stage if any, open redirections, resolve the program (<code>/bin/&lt;name&gt;</code> unless it contains a <code>/</code>), <code>spawn</code>. Afterwards close all descriptors the shell opened, then <code>wait</code> for each child; the exit status of the last one is the status of the pipeline.</p>
+<h4>The working directory</h4>
+<p>Each process has a <code>cwd</code> string (inherited by children). Every path syscall goes through <code>get_path</code>: absolute paths are used as given; relative ones are prefixed with the cwd; then the filesystem normalises <code>.</code> and <code>..</code>. <code>chdir</code> checks it is a directory, and stores the normalised path. Notice the kernel keeps the cwd, not the shell, because the <strong>kernel</strong> must resolve paths for every process.</p>
+<h4>The programs</h4>
+<div class="tbl"><table><thead><tr><th>Program</th><th>What it does</th></tr></thead><tbody><tr><td><code>ls [dir]</code></td><td>list a directory with sizes (default: the current one)</td></tr><tr><td><code>cat files...</code></td><td>print files</td></tr><tr><td><code>echo args...</code></td><td>print arguments</td></tr><tr><td><code>mkdir</code>, <code>rm</code></td><td>create directories, remove files and empty directories</td></tr><tr><td><code>wc [file]</code></td><td>lines, words, bytes of a file or standard input</td></tr><tr><td><code>grep pattern [file]</code></td><td>print lines containing a substring</td></tr><tr><td><code>hello</code></td><td>print pid and arguments</td></tr></tbody></table></div>
+<p>All use only <code>ulib.h</code>: no libc, no printf, no malloc yet.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>What fork gives a real shell</h4>
+<p>Unix shells call <code>fork</code>, and the child sets up its own descriptors, then <code>exec</code>s. This kernel's <code>spawn</code> takes the two descriptors as arguments, so the shell never has a window of "child that shares my terminal but runs my code". You can see the trade-off: <code>spawn</code> cannot do <code>2&gt;&amp;1</code> or a <code>setsid</code>, but also cannot have fork-then-forget-to-close bugs. The exercises add <code>fork</code> and <code>exec</code> and rebuild the shell on them.</p>
+<h4>Signals, jobs, and the terminal</h4>
+<p>Missing on purpose: <strong>signals</strong> (Ctrl-C kills the foreground job), <strong>job control</strong> (<code>&amp;</code>, <code>fg</code>, <code>bg</code>), a <strong>tty</strong> abstraction with process groups, and terminal modes (raw versus cooked). They are a large part of what makes a Unix terminal feel right. Ctrl-C needs three pieces: the line discipline noticing byte <code>0x03</code>, a notion of the foreground process, and a way to deliver an asynchronous event to it.</p>
+<h4>Security of a shell</h4>
+<ul><li><strong>Command injection</strong> is a shell-level bug class: building a command line from untrusted text. Here a program name containing <code>|</code> is just a word, but you would have it again the day you add <code>$(...)</code> or <code>;</code>.</li><li><strong>PATH and cwd lookups.</strong> The shell only searches <code>/bin</code>. Searching <code>.</code> is how an attacker plants a program named <code>ls</code>.</li><li><strong>Argument limits.</strong> <code>spawn</code> copies 8 arguments of 63 bytes. Increasing limits without checking the user stack size causes stack overflows during process setup, the old <code>execve</code> bug class.</li><li><strong>Descriptor leaks.</strong> A child inherits exactly fds 0, 1, 2. Passing every open descriptor to every child leaks access, one of the oldest privilege bugs in Unix systems (<code>O_CLOEXEC</code> exists for it).</li></ul>
+<h4>What this OS can now do</h4>
+<p>Boot, manage memory, run isolated processes, read and write a filesystem, run a shell with pipes and redirection. That is a complete, if small, Unix-like system. Everything after this is optional depth: drivers, networking, 64-bit, multicore, hardening.</p>
+<h4>Exercises</h4>
+<ol><li><strong>A text editor.</strong> A line editor in the style of <code>ed</code>, or a simple full-screen editor using VGA cursor control. Write files, then <code>cat</code> them.</li><li><strong>Quoting.</strong> Add <code>&quot;...&quot;</code> and <code>&#x27;...&#x27;</code> to the parser so arguments can contain spaces.</li><li><strong>Environment and PATH.</strong> Pass an environment on the new stack; add <code>PATH</code> and a search through it.</li><li>**<code>ps</code>, <code>kill</code>, <code>uptime</code>, <code>free</code>.** Export kernel state through new syscalls or through <code>/proc</code>-style files.</li><li><strong>Background jobs.</strong> <code>cmd &amp;</code> runs without waiting. Collect finished children.</li><li><strong>Signals.</strong> Deliver a kill signal; make Ctrl-C stop the foreground process.</li><li><strong>cp, mv, head, tail, sort, cut, tr.</strong> A real toolbox. Then write a script runner so <code>sh file</code> executes commands from a file.</li><li><strong>Wait queues.</strong> Replace the <code>task_sleep(1)</code> loops in console and pipe reads with real blocking and wakeups.</li><li><strong>Fork and exec.</strong> Implement both and rebuild <code>sh</code> on them with <code>dup2</code>.</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>shell syntax (this shell)</h3><dl class="man"><dt><code>cmd arg ... | cmd | cmd</code></dt><dd>pipe stdout to stdin (put spaces around |)</dd><dt><code>cmd &gt; file</code></dt><dd>stdout to a file, truncate</dd><dt><code>cmd &gt;&gt; file</code></dt><dd>stdout appended to a file</dd><dt><code>cmd &lt; file</code></dt><dd>stdin from a file</dd><dt><code>cd [dir] / pwd / exit / halt / help</code></dt><dd>builtins</dd></dl><h3>programs in /bin</h3><dl class="man"><dt><code>ls [dir]</code></dt><dd>list a directory</dd><dt><code>cat file...</code></dt><dd>print files</dd><dt><code>echo args...</code></dt><dd>print arguments</dd><dt><code>mkdir dir / rm file</code></dt><dd>create / remove</dd><dt><code>wc [file]</code></dt><dd>lines words bytes</dd><dt><code>grep pattern [file]</code></dt><dd>lines containing a substring</dd></dl><h3>pipes and terminals</h3><dl class="man"><dt><code>pipe(fds)</code></dt><dd>fds[0] read end, fds[1] write end</dd><dt><code>EOF</code></dt><dd>all write ends closed and buffer empty: read returns 0</dd><dt><code>close extra copies</code></dt><dd>the reader never sees EOF while any write end is open</dd><dt><code>Ctrl-D</code></dt><dd>end of input on an empty line</dd><dt><code>Ctrl-A X</code></dt><dd>quit QEMU in -serial mon:stdio mode</dd></dl><h3>this os: more syscalls</h3><dl class="man"></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>*Operating Systems: Three Easy Pieces* (interlude: process API, the pipes chapter in xv6); xv6 book chapter 1 (the shell); Kernighan and Pike, *The Unix Programming Environment*; POSIX shell command language</p></section><nav class="pager"><a href="os13-vfs.html">&lt; 13: file descriptors and syscalls</a><span></span></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

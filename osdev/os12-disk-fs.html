@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12: disk and filesystem :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 12: disk and filesystem: ATA PIO driver, 0xFS: inodes, bitmaps, directories, a host mkfs tool.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os12-disk-fs</p>
+<h1>~/osdev/os12-disk-fs</h1>
+<p>Stage 12. Talk to a disk (ATA PIO) and design a filesystem from scratch: superblock, bitmaps, inodes, directories, indirect blocks, plus a host tool that builds the disk image.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os12-disk-fs">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> <code>fs_read</code> and <code>fs_write</code> work on a real disk image. Files and directories persist across reboots.</p>
+<h4>Two layers</h4>
+<ol><li><strong>The block device driver</strong> moves 512-byte sectors between the disk and RAM. The disk knows nothing about files.</li><li><strong>The filesystem</strong> decides what the bytes mean: which sectors are a file, which are a directory, which are free. It is data structures on top of "read sector N / write sector N".</li></ol>
+<h4>The driver: ATA PIO</h4>
+<p>Old IDE disks talk through a block of I/O ports (<code>0x1F0</code> to <code>0x1F7</code>). To read sector N you write the sector number and count to ports, send the read command, wait until the drive says it has data, then read 256 16-bit words from the data port. <strong>PIO</strong> means the CPU copies every word itself, which is slow but tiny and works everywhere, including QEMU.</p>
+<h4>The filesystem: 0xFS</h4>
+<p>A small design in the shape of the original Unix filesystem:</p>
+<ul><li><strong>Blocks</strong> of 1 KiB (two sectors).</li><li>A <strong>superblock</strong> (block 0): magic number and the layout.</li><li><strong>Bitmaps</strong>: one bit per inode and per block, 1 means in use.</li><li>An <strong>inode table</strong>: each file or directory is one 64-byte inode (type, size, 12 direct block numbers, 1 indirect block). The inode holds everything except the name.</li><li><strong>Directories</strong> are ordinary files whose content is a list of <code>(inode number, name)</code> entries.</li><li>Inode 1 is the root directory.</li></ul>
+<p>Names live in directories, not inodes. That is why two names can point at one inode (hard links) and why renaming never copies data.</p>
+<h4>Do it</h4>
+<p>Copy stage 11. Add <code>ata.c</code>, <code>fs.c</code>, <code>tools/mkfs.py</code>, a <code>rootfs/</code> folder with a couple of text files. Build the image and run:</p>
+<pre class="ex ex--code"><code>make disk.img        # python3 tools/mkfs.py disk.img rootfs
+make run-nox</code></pre>
+<p>Expected: the disk size, a directory listing, the contents of <code>/motd.txt</code>, a <strong>boot counter</strong> (run it twice: 1 then 2, proving writes survive), a 40 KB file written and read back identically, path handling for <code>..</code> and <code>.</code>, and deleting files and directories.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The driver</h4>
+<p>Register map for the primary bus:</p>
+<div class="tbl"><table><thead><tr><th>Port</th><th>Use</th></tr></thead><tbody><tr><td><code>0x1F0</code></td><td>data (16-bit)</td></tr><tr><td><code>0x1F2</code></td><td>sector count</td></tr><tr><td><code>0x1F3-0x1F5</code></td><td>LBA bits 0-23</td></tr><tr><td><code>0x1F6</code></td><td>drive select + LBA bits 24-27 (<code>0xE0</code> = master, LBA mode)</td></tr><tr><td><code>0x1F7</code></td><td>command (write) / status (read)</td></tr><tr><td><code>0x3F6</code></td><td>control; bit 1 (nIEN) disables IRQ 14</td></tr></tbody></table></div>
+<p>Read sequence for one sector: write count and LBA, send <code>0x20</code>, poll the status register until <strong>BSY</strong> (<code>0x80</code>) clears and <strong>DRQ</strong> (<code>0x08</code>) sets, <code>rep insw</code> 256 words. Write is the same with <code>0x30</code> and <code>rep outsw</code>, followed by cache flush <code>0xE7</code>. <strong>IDENTIFY</strong> (<code>0xEC</code>) returns 256 words of drive info; words 60 and 61 hold the 28-bit sector count, which is how the kernel learns the disk size.</p>
+<p>We poll with interrupts off around each sector, and disable the drive's IRQ. The controller handles one command at a time, so a context switch mid-command to another task that also reads would corrupt both.</p>
+<h4>On-disk layout</h4>
+<pre class="ex ex--code"><code>block 0        superblock { magic, nblocks, ninodes, ibitmap, bbitmap, itable, data }
+block 1        inode bitmap
+block 2        block bitmap (8192 bits = 8 MiB of disk)
+blocks 3-18    inode table: 256 inodes, 16 per block
+blocks 19..    data blocks</code></pre>
+<p>The structs are in <code>fs.h</code>. Inode: <code>type</code>, <code>nlink</code>, <code>size</code>, <code>direct[12]</code>, <code>indirect</code>. Max file size is 12 + 256 blocks, about 268 KiB. Directory entry: 4-byte inode number and a 28-byte name.</p>
+<h4>Mapping file offsets to blocks</h4>
+<p><code>bmap(inode, n, alloc)</code> answers "which disk block holds block n of this file?". Blocks 0 to 11 come from <code>direct[]</code>. After that, block <code>indirect</code> is itself a table of 256 block numbers. With <code>alloc</code> set, missing blocks are allocated from the bitmap and zeroed. A file with holes (never-written regions) reads as zeros and costs nothing.</p>
+<h4>Read and write</h4>
+<p><code>read_i</code> loops over the byte range, mapping each file block to a disk block, reading it, and copying the right slice. <code>write_i</code> does the same but must handle <strong>partial blocks</strong>: read the block, change part of it, write it back (read-modify-write). It extends <code>size</code> if it wrote past the old end. Everything is <strong>write-through</strong>: each change goes straight to disk.</p>
+<h4>Paths</h4>
+<p>Only absolute paths. <code>split_path</code> cuts <code>/a/b/../c</code> into components and resolves <code>.</code> and <code>..</code> textually (the disk has no dot entries). <code>walk</code> follows the components, calling <code>dir_find</code> on each directory. <code>dir_find</code> scans entries comparing names. This is O(n) per directory, which is fine for a small filesystem.</p>
+<h4>Create and unlink</h4>
+<p><code>fs_create</code> allocates an inode, then adds an entry to the parent directory (reusing a deleted slot if there is one). <code>fs_unlink</code> clears the directory entry, frees all the file's blocks, frees the inode. It refuses non-empty directories and the root.</p>
+<h4>The host tool</h4>
+<p><code>tools/mkfs.py</code> writes the same layout from Python: allocate inodes and blocks in order, copy <code>rootfs/</code> into the image, write superblock, bitmaps and inode table. Having a host-side <code>mkfs</code> is what lets you put programs on the disk before the OS can write one. Mismatches between the Python structs and <code>fs.h</code> are the usual bug: check with <code>xxd disk.img | head</code>.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Crash consistency</h4>
+<p>This filesystem is <strong>not crash-safe</strong>. Creating a file touches the inode bitmap, an inode, a directory block and the directory inode (size). If power fails between these writes, the disk is inconsistent: a leaked inode, or an entry pointing at a free inode. Real systems deal with it three ways:</p>
+<ul><li><strong>fsck</strong>: scan everything after a crash and repair. Slow, what early Unix did.</li><li><strong>Journaling</strong> (ext3/4, NTFS): write the intended changes to a log first, then apply them; replay the log after a crash.</li><li><strong>Copy-on-write</strong> (ZFS, btrfs): never overwrite live data; commit by flipping one pointer.</li></ul>
+<p>A good exercise is to build <code>fsck</code> for 0xFS: check every bitmap bit against actual references.</p>
+<h4>Performance</h4>
+<p>Every <code>bread</code> goes to the disk, even for the same block twice in a row. Directories rewrite the same block per entry. A <strong>buffer cache</strong> (hash table of recently used blocks with a write-back policy) is the first and biggest optimisation. It also introduces the real difficulties: dirty tracking, flush ordering, eviction.</p>
+<h4>Locking</h4>
+<p><code>LOCK()</code> is just <code>cli</code> for the duration of each call. Correct on one CPU, and it keeps the interrupt latency terrible (a 40 KB write blocks timer ticks). Better: a mutex that puts a waiting task to sleep. Multi-CPU (stage 19) needs real locks anyway.</p>
+<h4>Security</h4>
+<p>The metadata on disk is <strong>untrusted input</strong>, because the disk can come from anywhere (a USB stick, a downloaded image). Every field you read from an inode or directory entry should be validated: block numbers inside the disk, sizes consistent, names terminated. This implementation validates less than it should. Corrupt-filesystem bugs have been remotely triggered kernel exploits (mount a crafted image and get code execution). Fuzzing the filesystem with mutated images is a standard technique. Also note path-handling traps: <code>..</code> handled textually here is safe, but with symlinks it becomes a classic race and traversal source.</p>
+<h4>Exercises</h4>
+<ol><li><strong>Hexdump the disk.</strong> After a run, find the superblock, the root directory and <code>/boots</code> by hand in <code>xxd disk.img</code>. Decode an inode.</li><li><strong>fsck.</strong> Write it as a host-side Python script first: verify bitmaps, orphan inodes, duplicate blocks, directory sizes.</li><li><strong>Buffer cache.</strong> 16 blocks, LRU, write-back with a flush on sync. Count disk reads before and after on the 40 KB test.</li><li><strong>Double indirect.</strong> Add a double-indirect block to raise the file limit from 268 KiB to over 64 MiB.</li><li><strong>Hard links and rename.</strong> <code>fs_link(old, new)</code> and <code>fs_rename</code>. Reference counts in <code>nlink</code> decide when an inode is freed.</li><li><strong>Disk-full behaviour.</strong> Fill the disk. What does the kernel do? What should it do?</li><li><strong>Corrupt it.</strong> Flip bytes in <code>disk.img</code> with a script and boot. Which corruptions crash the kernel? Fix the validation.</li><li><strong>DMA.</strong> Read the PCI IDE bus-master documentation and move the driver from PIO to DMA (needs stage 15 for PCI).</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>ata pio (primary bus)</h3><dl class="man"><dt><code>0x1F0</code></dt><dd>data port (16-bit); 256 words per sector</dd><dt><code>0x1F2 / 0x1F3-0x1F5 / 0x1F6</code></dt><dd>count / LBA 0-23 / drive and LBA 24-27 (0xE0 = master LBA)</dd><dt><code>0x1F7</code></dt><dd>status (read) / command (write)</dd><dt><code>status bits</code></dt><dd>0x80 BSY, 0x40 RDY, 0x20 DF, 0x08 DRQ, 0x01 ERR</dd><dt><code>commands</code></dt><dd>0x20 read, 0x30 write, 0xE7 flush, 0xEC identify</dd><dt><code>0x3F6</code></dt><dd>device control; bit 1 disables the drive's IRQ</dd><dt><code>qemu -drive file=d.img,format=raw,if=ide</code></dt><dd>attach a disk to the primary IDE bus</dd></dl><h3>0xfs layout</h3><dl class="man"><dt><code>block 1 KiB</code></dt><dd>2 sectors</dd><dt><code>superblock</code></dt><dd>block 0: magic, nblocks, ninodes, ibitmap, bbitmap, itable, data</dd><dt><code>inode (64 bytes)</code></dt><dd>type, nlink, size, direct[12], indirect</dd><dt><code>dirent (32 bytes)</code></dt><dd>u32 inode, char name[28]</dd><dt><code>max file</code></dt><dd>12 + 256 blocks = 268 KiB</dd><dt><code>inode 1</code></dt><dd>root directory</dd></dl><h3>fs api</h3><dl class="man"><dt><code>fs_lookup(path)</code></dt><dd>path to inode; handles . .. and repeated slashes</dd><dt><code>fs_create(path, T_FILE|T_DIR)</code></dt><dd>new empty file or directory</dd><dt><code>fs_read / fs_write(ino, off, buf, n)</code></dt><dd>byte-granular, write grows the file</dd><dt><code>fs_unlink(path)</code></dt><dd>remove a file or empty directory</dd><dt><code>fs_readdir(dir, index, name, &amp;type)</code></dt><dd>iterate a directory</dd><dt><code>python3 tools/mkfs.py disk.img rootfs</code></dt><dd>build an image from a host folder</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p><a href="https://wiki.osdev.org/ATA_PIO_Mode">OSDev Wiki: ATA PIO Mode</a>; *Operating Systems: Three Easy Pieces* (file system implementation chapters, very close to this design); xv6 book chapter 8; Linux ext2 documentation</p></section><nav class="pager"><a href="os11-elf.html">&lt; 11: ELF and processes</a><a href="os13-vfs.html">13: file descriptors and syscalls &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

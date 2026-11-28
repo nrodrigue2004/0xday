@@ -1,0 +1,121 @@
+tagline: Stage 12. Talk to a disk (ATA PIO) and design a filesystem from scratch: superblock, bitmaps, inodes, directories, indirect blocks, plus a host tool that builds the disk image.
+sheet: osdev
+sources: [OSDev Wiki: ATA PIO Mode](https://wiki.osdev.org/ATA_PIO_Mode); *Operating Systems: Three Easy Pieces* (file system implementation chapters, very close to this design); xv6 book chapter 8; Linux ext2 documentation
+:: simple
+> **Goal:** `fs_read` and `fs_write` work on a real disk image. Files and directories persist across reboots.
+
+### Two layers
+1. **The block device driver** moves 512-byte sectors between the disk and RAM. The disk knows nothing about files.
+2. **The filesystem** decides what the bytes mean: which sectors are a file, which are a directory, which are free. It is data structures on top of "read sector N / write sector N".
+
+### The driver: ATA PIO
+Old IDE disks talk through a block of I/O ports (`0x1F0` to `0x1F7`). To read sector N you write the sector number and count to ports, send the read command, wait until the drive says it has data, then read 256 16-bit words from the data port. **PIO** means the CPU copies every word itself, which is slow but tiny and works everywhere, including QEMU.
+
+### The filesystem: 0xFS
+A small design in the shape of the original Unix filesystem:
+- **Blocks** of 1 KiB (two sectors).
+- A **superblock** (block 0): magic number and the layout.
+- **Bitmaps**: one bit per inode and per block, 1 means in use.
+- An **inode table**: each file or directory is one 64-byte inode (type, size, 12 direct block numbers, 1 indirect block). The inode holds everything except the name.
+- **Directories** are ordinary files whose content is a list of `(inode number, name)` entries.
+- Inode 1 is the root directory.
+
+Names live in directories, not inodes. That is why two names can point at one inode (hard links) and why renaming never copies data.
+
+### Do it
+Copy stage 11. Add `ata.c`, `fs.c`, `tools/mkfs.py`, a `rootfs/` folder with a couple of text files. Build the image and run:
+```code
+make disk.img        # python3 tools/mkfs.py disk.img rootfs
+make run-nox
+```
+Expected: the disk size, a directory listing, the contents of `/motd.txt`, a **boot counter** (run it twice: 1 then 2, proving writes survive), a 40 KB file written and read back identically, path handling for `..` and `.`, and deleting files and directories.
+:: mid
+### The driver
+Register map for the primary bus:
+| Port | Use |
+| --- | --- |
+| `0x1F0` | data (16-bit) |
+| `0x1F2` | sector count |
+| `0x1F3-0x1F5` | LBA bits 0-23 |
+| `0x1F6` | drive select + LBA bits 24-27 (`0xE0` = master, LBA mode) |
+| `0x1F7` | command (write) / status (read) |
+| `0x3F6` | control; bit 1 (nIEN) disables IRQ 14 |
+
+Read sequence for one sector: write count and LBA, send `0x20`, poll the status register until **BSY** (`0x80`) clears and **DRQ** (`0x08`) sets, `rep insw` 256 words. Write is the same with `0x30` and `rep outsw`, followed by cache flush `0xE7`. **IDENTIFY** (`0xEC`) returns 256 words of drive info; words 60 and 61 hold the 28-bit sector count, which is how the kernel learns the disk size.
+
+We poll with interrupts off around each sector, and disable the drive's IRQ. The controller handles one command at a time, so a context switch mid-command to another task that also reads would corrupt both.
+
+### On-disk layout
+```code
+block 0        superblock { magic, nblocks, ninodes, ibitmap, bbitmap, itable, data }
+block 1        inode bitmap
+block 2        block bitmap (8192 bits = 8 MiB of disk)
+blocks 3-18    inode table: 256 inodes, 16 per block
+blocks 19..    data blocks
+```
+The structs are in `fs.h`. Inode: `type`, `nlink`, `size`, `direct[12]`, `indirect`. Max file size is 12 + 256 blocks, about 268 KiB. Directory entry: 4-byte inode number and a 28-byte name.
+
+### Mapping file offsets to blocks
+`bmap(inode, n, alloc)` answers "which disk block holds block n of this file?". Blocks 0 to 11 come from `direct[]`. After that, block `indirect` is itself a table of 256 block numbers. With `alloc` set, missing blocks are allocated from the bitmap and zeroed. A file with holes (never-written regions) reads as zeros and costs nothing.
+
+### Read and write
+`read_i` loops over the byte range, mapping each file block to a disk block, reading it, and copying the right slice. `write_i` does the same but must handle **partial blocks**: read the block, change part of it, write it back (read-modify-write). It extends `size` if it wrote past the old end. Everything is **write-through**: each change goes straight to disk.
+
+### Paths
+Only absolute paths. `split_path` cuts `/a/b/../c` into components and resolves `.` and `..` textually (the disk has no dot entries). `walk` follows the components, calling `dir_find` on each directory. `dir_find` scans entries comparing names. This is O(n) per directory, which is fine for a small filesystem.
+
+### Create and unlink
+`fs_create` allocates an inode, then adds an entry to the parent directory (reusing a deleted slot if there is one). `fs_unlink` clears the directory entry, frees all the file's blocks, frees the inode. It refuses non-empty directories and the root.
+
+### The host tool
+`tools/mkfs.py` writes the same layout from Python: allocate inodes and blocks in order, copy `rootfs/` into the image, write superblock, bitmaps and inode table. Having a host-side `mkfs` is what lets you put programs on the disk before the OS can write one. Mismatches between the Python structs and `fs.h` are the usual bug: check with `xxd disk.img | head`.
+:: complex
+### Crash consistency
+This filesystem is **not crash-safe**. Creating a file touches the inode bitmap, an inode, a directory block and the directory inode (size). If power fails between these writes, the disk is inconsistent: a leaked inode, or an entry pointing at a free inode. Real systems deal with it three ways:
+- **fsck**: scan everything after a crash and repair. Slow, what early Unix did.
+- **Journaling** (ext3/4, NTFS): write the intended changes to a log first, then apply them; replay the log after a crash.
+- **Copy-on-write** (ZFS, btrfs): never overwrite live data; commit by flipping one pointer.
+A good exercise is to build `fsck` for 0xFS: check every bitmap bit against actual references.
+
+### Performance
+Every `bread` goes to the disk, even for the same block twice in a row. Directories rewrite the same block per entry. A **buffer cache** (hash table of recently used blocks with a write-back policy) is the first and biggest optimisation. It also introduces the real difficulties: dirty tracking, flush ordering, eviction.
+
+### Locking
+`LOCK()` is just `cli` for the duration of each call. Correct on one CPU, and it keeps the interrupt latency terrible (a 40 KB write blocks timer ticks). Better: a mutex that puts a waiting task to sleep. Multi-CPU (stage 19) needs real locks anyway.
+
+### Security
+The metadata on disk is **untrusted input**, because the disk can come from anywhere (a USB stick, a downloaded image). Every field you read from an inode or directory entry should be validated: block numbers inside the disk, sizes consistent, names terminated. This implementation validates less than it should. Corrupt-filesystem bugs have been remotely triggered kernel exploits (mount a crafted image and get code execution). Fuzzing the filesystem with mutated images is a standard technique.
+Also note path-handling traps: `..` handled textually here is safe, but with symlinks it becomes a classic race and traversal source.
+
+### Exercises
+1. **Hexdump the disk.** After a run, find the superblock, the root directory and `/boots` by hand in `xxd disk.img`. Decode an inode.
+2. **fsck.** Write it as a host-side Python script first: verify bitmaps, orphan inodes, duplicate blocks, directory sizes.
+3. **Buffer cache.** 16 blocks, LRU, write-back with a flush on sync. Count disk reads before and after on the 40 KB test.
+4. **Double indirect.** Add a double-indirect block to raise the file limit from 268 KiB to over 64 MiB.
+5. **Hard links and rename.** `fs_link(old, new)` and `fs_rename`. Reference counts in `nlink` decide when an inode is freed.
+6. **Disk-full behaviour.** Fill the disk. What does the kernel do? What should it do?
+7. **Corrupt it.** Flip bytes in `disk.img` with a script and boot. Which corruptions crash the kernel? Fix the validation.
+8. **DMA.** Read the PCI IDE bus-master documentation and move the driver from PIO to DMA (needs stage 15 for PCI).
+:: ref
+### ata pio (primary bus)
+0x1F0 | data port (16-bit); 256 words per sector
+0x1F2 / 0x1F3-0x1F5 / 0x1F6 | count / LBA 0-23 / drive and LBA 24-27 (0xE0 = master LBA)
+0x1F7 | status (read) / command (write)
+status bits | 0x80 BSY, 0x40 RDY, 0x20 DF, 0x08 DRQ, 0x01 ERR
+commands | 0x20 read, 0x30 write, 0xE7 flush, 0xEC identify
+0x3F6 | device control; bit 1 disables the drive's IRQ
+qemu -drive file=d.img,format=raw,if=ide | attach a disk to the primary IDE bus
+### 0xfs layout
+block 1 KiB | 2 sectors
+superblock | block 0: magic, nblocks, ninodes, ibitmap, bbitmap, itable, data
+inode (64 bytes) | type, nlink, size, direct[12], indirect
+dirent (32 bytes) | u32 inode, char name[28]
+max file | 12 + 256 blocks = 268 KiB
+inode 1 | root directory
+### fs api
+fs_lookup(path) | path to inode; handles . .. and repeated slashes
+fs_create(path, T_FILE|T_DIR) | new empty file or directory
+fs_read / fs_write(ino, off, buf, n) | byte-granular, write grows the file
+fs_unlink(path) | remove a file or empty directory
+fs_readdir(dir, index, name, &type) | iterate a directory
+python3 tools/mkfs.py disk.img rootfs | build an image from a host folder

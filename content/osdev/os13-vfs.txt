@@ -1,0 +1,110 @@
+tagline: Stage 13. File descriptors, open files, and the file system calls: open, read, write, close, readdir, stat, mkdir, unlink, spawn and wait. Programs now load from the disk.
+sheet: osdev
+sources: *Operating Systems: Three Easy Pieces* (files and directories); xv6 book chapter 1 and 8 (file descriptors, the file layer); Linux man pages open(2), read(2), close(2); POSIX
+:: simple
+> **Goal:** user programs use the filesystem the way Unix programs do: open a path, get a small integer back, read and write through it, close it. And `spawn` starts a program from a file on disk.
+
+### The idea of a file descriptor
+A **file descriptor** (fd) is a small integer that means "one of my open files". The process does not hold the file or its position; it holds a number, and the kernel keeps a table per process mapping numbers to **open file** objects. Why indirection:
+- The kernel controls what a process can touch. A process can only use the descriptors it was given.
+- Everything can look the same: a disk file, the console, and (stage 14) a pipe are all "something you read and write".
+- Descriptors survive across `spawn`. A shell can hand a child a different stdout and the child never knows.
+
+By convention **0** is standard input, **1** is standard output, **2** is standard error. Stage 13 makes them all the console.
+
+### What changed
+- Each process has a table of 16 descriptors.
+- New system calls: `open`, `close`, `read` (and `write` works on any descriptor), `readdir`, `stat`, `mkdir`, `unlink`, `spawn`, `wait`.
+- `spawn(path, argv, ...)` loads the ELF from the **filesystem**, builds the new process and puts `argc` and `argv` on its stack. The programs from stage 11 are no longer built into the kernel; they are files in `/bin`.
+- A **user-space library** (`user/ulib.h`) wraps system calls, and the first real tools exist: `cat`, `ls`, `hello`.
+
+### Do it
+Copy stage 12. Add `file.c`, `file.h`, the new syscalls, the ELF-from-disk spawn, new `crt0.asm` and `ulib.h`, and the programs in `user/` (mid tier or `os-src/s13-vfs`). Then:
+```code
+make run-nox
+```
+`/bin/fdtest` runs its checks and prints each result: reading an existing file, opening a missing one (`-1`), creating and writing a file, writing to a read-only descriptor (`-1`), handing the kernel a bad pointer (`-1`), listing a directory, spawning `cat` and waiting for its exit status.
+:: mid
+### Open files versus descriptors
+Two structures:
+```code
+struct file {              // one per open()
+    int type;              // console or inode
+    int refs;              // how many descriptors point here
+    int readable, writable;
+    int ino; u32 off;      // which inode, and where we are in it
+    int append;
+};
+task->fds[16]              // per process: fd number -> struct file *
+```
+The **offset lives in the open file**, not in the descriptor table. That is why two reads in a row continue where the first stopped, and why a child that inherits fd 1 shares its position with the parent: both descriptors point at the same `struct file`. `refs` counts descriptors; closing the last one frees the structure.
+
+### The system calls
+| No | Call | Notes |
+| --- | --- | --- |
+| 5 | open(path, flags) | `O_CREAT`, `O_TRUNC`, `O_APPEND`, mode in the low bits; returns fd or -1 |
+| 6 | close(fd) | |
+| 7 | read(fd, buf, n) | returns bytes read, 0 at end of file |
+| 1 | write(fd, buf, n) | generic now, any descriptor |
+| 8 | readdir(path, i, name) | type of the i-th entry, or -1 at the end |
+| 9 | stat(path, &st) | type, size, inode |
+| 10 / 11 | mkdir / unlink | |
+| 12 | spawn(path, argv, in, out) | starts a process, returns its pid or 0; `in`/`out` are descriptors to hand over as 0 and 1, or -1 to inherit |
+| 13 | wait(pid) | blocks, returns the exit code |
+
+### Rules every syscall follows
+- Every user pointer is checked with `vmm_user_ok` before the kernel touches it.
+- Paths are copied into a kernel buffer **one byte at a time** with a check per byte (`copy_str`), with a length limit. Checking "the first byte is mapped" is not enough; a string can run off the end of a page.
+- Errors are negative return values. Nothing leaks kernel pointers.
+- A descriptor number is validated: in range and non-null. Using the wrong one is an expected failure, not a crash.
+
+### Loading from disk
+`proc_spawn` looks up the path, reads the whole ELF into a kernel buffer, builds a new address space, loads the segments, frees the buffer, and writes `argc`/`argv` into the new stack page through its physical address. The user stack at entry looks like:
+```code
+esp -> [argc][argv0][argv1]...[NULL]
+        ... the argument strings, at the top of the stack page
+```
+`crt0.asm` reads them and calls `main(argc, argv)`, then `exit(main's result)`.
+
+### wait and exit codes
+A process's exit code is stored in a small table keyed by pid until someone `wait`s for it. `wait` sleeps and rechecks. Ownership checking (only the parent may wait) is left as an exercise, as is a proper zombie state.
+
+### Cleanup on exit
+`teardown` closes every descriptor (dropping the references), switches back to the kernel page directory and only then frees the process's address space.
+:: complex
+### Where Unix would put things differently
+- **`spawn` instead of `fork` + `exec`.** Unix creates a process as a copy of its parent (`fork`), and the child then replaces itself (`exec`). The gap between them is where a shell sets up redirections: the child rearranges its descriptors before exec. `spawn` (as in Windows `CreateProcess` and POSIX `posix_spawn`) takes the descriptor arrangement as arguments. It is simpler for a kernel with no copy-on-write yet. The exercise list has `fork`.
+- **VFS layer.** Real kernels put a table of function pointers between the syscalls and the filesystem (`struct file_operations`: read, write, seek, ...), so a disk file, a pipe and a device all plug in. Here `file_read` is a `switch` on the type, which is a VFS in miniature. Stage 14 adds a third type, the pipe.
+- **Inode caching, dentries, mount points.** Stage 12's filesystem is the only one.
+
+### Race conditions and TOCTOU
+Between `stat` and `open` the file can change. The safe pattern is to `open` first and `fstat` the descriptor. A syscall like `stat(path)` then `open(path)` is the classic time-of-check to time-of-use bug, and it is a real source of privilege escalation (a privileged program checks a path, an attacker swaps it for a link, the privileged program opens it).
+The kernel stays safe here because syscalls run with interrupts off, which makes each one atomic against other tasks on one CPU. That is an easy guarantee and an expensive one (long operations block timer ticks).
+
+### Non-blocking design
+`read` on the console (stage 14) and on a pipe sleeps by calling `task_sleep(1)` in a loop. It works, and it burns a wakeup every 10 ms. A proper design has **wait queues**: block the task on an object and wake it from the event (keyboard IRQ, pipe write).
+
+### Exercises
+1. **lseek.** Add `lseek(fd, off, whence)` and use it to implement `tail`.
+2. **dup.** Add `dup(fd)` and `dup2(old, new)`. Redirect stdout in a child before it runs.
+3. **fstat.** Add `fstat(fd, &st)` and rewrite a program to avoid `stat` then `open`.
+4. **Mode and permissions.** Add owner and mode bits to inodes and check them in `open`. Add a `uid` to processes. You are building a security model; try to break it.
+5. **File descriptor limits.** What happens at 16 open files? Make `NFD` a policy decision and test exhaustion.
+6. **Fuzz the syscall layer.** A user program that calls every syscall with random arguments: the kernel must never crash or leak. This is how real kernels are tested (syzkaller).
+7. **fork.** Implement it with a full copy of the address space, and run something with it.
+8. **Zombies.** Keep an exited process around until it is waited on; reparent orphans.
+:: ref
+### file descriptors
+0 / 1 / 2 | stdin / stdout / stderr
+open(path, flags) | O_RDONLY 0, O_WRONLY 1, O_RDWR 2; | O_CREAT 0x40, O_TRUNC 0x200, O_APPEND 0x400
+read(fd, buf, n) | bytes read; 0 = end of file; -1 = error
+write(fd, buf, n) | bytes written
+close(fd) | drop one reference
+refs | how many descriptors share an open file; freed at 0
+offset | stored in the open file, so dup'ed and inherited descriptors share it
+### this os: syscalls (int 0x80)
+0 exit  1 write  2 getpid  3 sleep  4 yield | process basics
+5 open  6 close  7 read | file io
+8 readdir  9 stat  10 mkdir  11 unlink | directories and metadata
+12 spawn  13 wait | processes
+convention | eax = number; ebx ecx edx esi = arguments; eax = result, negative = error
