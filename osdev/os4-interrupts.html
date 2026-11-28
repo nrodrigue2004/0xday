@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4: GDT, IDT, exceptions :: ~/osdev :: 0xDay</title>
+<meta name="description" content="OS dev, 4: GDT, IDT, exceptions: Own descriptor tables, interrupt stubs in assembly, readable crash reports.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=c9bdc5be">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=c9bdc5be" defer></script>
+<script src="../data.js?v=c9bdc5be" defer></script>
+<script src="../site.js?v=c9bdc5be" defer></script>
+<script src="../fx.js?v=c9bdc5be" defer></script>
+<script src="../learn.js?v=c9bdc5be" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../index.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="../projects.html">./projects</a></li><li><a href="../resume.html">./resume</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../certs.html">./certs</a></li><li><a href="../recruiters.html">./recruiters</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">osdev --chapter os4-interrupts</p>
+<h1>~/osdev/os4-interrupts</h1>
+<p>Stage 4. Replace the loader's GDT with your own, build the IDT, write the interrupt entry stubs in assembly, and turn CPU exceptions into a readable crash report.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="os4-interrupts">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p class="callout"><strong>Goal:</strong> the kernel owns its descriptor tables. A breakpoint prints and returns. A divide by zero prints the register state and panics instead of silently rebooting.</p>
+<h4>Why this comes before everything else</h4>
+<p>Up to now you run on the loader's setup. If anything faults, the CPU has nowhere to go, faults again, then <strong>triple faults</strong> and the machine resets with no message. This stage gives faults somewhere to land. After it, a bug in your code becomes a message, not a reboot.</p>
+<h4>Two tables</h4>
+<ul><li><strong>GDT (Global Descriptor Table)</strong> lists memory segments and privilege levels. On modern x86 we use the <strong>flat model</strong>: one code and one data segment per ring, each covering all 4 GiB. Segmentation is effectively switched off; paging (stage 7) does the real protection. The GDT still has to exist, and it is where ring 0 versus ring 3 is defined.</li><li><strong>IDT (Interrupt Descriptor Table)</strong> has 256 entries. Entry N says which function runs when interrupt or exception N happens. Vectors 0 to 31 are CPU exceptions (divide error is 0, page fault is 14). Vectors 32 and up are yours: hardware IRQs and software interrupts.</li></ul>
+<h4>Do it</h4>
+<p>Start from your stage 3 folder. Add <code>gdt.c</code>, <code>idt.c</code>, <code>pic.c</code>, <code>arch.asm</code>, <code>cpu.h</code> (mid tier, or the reference in <code>os-src/s4-interrupts</code>). Then:</p>
+<pre class="ex ex--code"><code>make run-nox</code></pre>
+<p>Expected serial output: banner, <code>gdt and idt loaded</code>, <code>[#BP] breakpoint at ...</code>, <code>back from breakpoint</code>, then an <code>EXCEPTION 0: divide error</code> register dump and a panic.</p>
+<p>Checkpoint: if the machine reboots in a loop instead, rebuild and run with <code>-d int -no-reboot -D qemu.log</code> and read the log (stage 1 cheatsheet). The last interrupt in the log is the real fault.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>GDT entries</h4>
+<p>Each entry is 8 bytes: base, limit, an access byte and a flags nibble.</p>
+<div class="tbl"><table><thead><tr><th>Index</th><th>Selector</th><th>Access</th><th>Meaning</th></tr></thead><tbody><tr><td>0</td><td>0x00</td><td>0x00</td><td>null descriptor, mandatory</td></tr><tr><td>1</td><td>0x08</td><td>0x9A</td><td>kernel code: present, ring 0, executable, readable</td></tr><tr><td>2</td><td>0x10</td><td>0x92</td><td>kernel data: present, ring 0, writable</td></tr><tr><td>3</td><td>0x18</td><td>0xFA</td><td>user code: ring 3 (used in stage 10)</td></tr><tr><td>4</td><td>0x20</td><td>0xF2</td><td>user data: ring 3</td></tr></tbody></table></div>
+<p>The access byte is <code>P DPL(2) S Type(4)</code>. <code>0x9A</code> = present, DPL 0, code/data segment, executable + readable. The granularity nibble <code>0xC</code> means 4 KiB units and 32-bit default operand size, so a limit of <code>0xFFFFF</code> covers 4 GiB. A <strong>selector</strong> is the index times 8, plus the requested privilege level in the low two bits.</p>
+<p>Loading the table takes <code>lgdt</code>, and then the segment registers must be reloaded. Data registers are easy (<code>mov ds, ax</code>). <code>cs</code> cannot be moved to; you reload it with a far jump:</p>
+<pre class="ex ex--code"><code>gdt_flush:
+    mov eax, [esp+4]
+    lgdt [eax]
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    mov ss, ax
+    jmp 0x08:.reload
+.reload:
+    ret</code></pre>
+<h4>IDT gates</h4>
+<p>Each entry is 8 bytes: handler address split in two halves, the code selector, a zero byte and a flags byte. <code>0x8E</code> = present, ring 0, 32-bit <strong>interrupt gate</strong>. An interrupt gate clears the interrupt flag on entry, so a handler is not interrupted by another IRQ. A trap gate (<code>0x8F</code>) leaves IF alone.</p>
+<h4>What the CPU does on an interrupt</h4>
+<p>It pushes <code>eflags</code>, <code>cs</code>, <code>eip</code> (and an <strong>error code</strong> for some exceptions: 8, 10 to 14, 17, 21, 30), then jumps to the handler. <code>iret</code> pops them again. If the interrupt came from ring 3, it also switches stacks and pushes <code>ss</code> and <code>esp</code> (stage 10).</p>
+<p>Because the error code is present for some vectors and not others, each assembly stub normalises the stack: it pushes a dummy 0 where the CPU did not, then pushes the vector number. Then they all jump to one common routine:</p>
+<pre class="ex ex--code"><code>isr_common:
+    pusha
+    mov ax, ds
+    push eax
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    push esp
+    call isr_handler
+    add esp, 4
+    pop eax
+    mov ds, ax
+    ...
+    popa
+    add esp, 8
+    iret</code></pre>
+<p><code>push esp</code> passes a pointer to a <code>struct regs</code> that exactly matches what was pushed (see <code>cpu.h</code>). That struct is how C code sees and can even modify the interrupted state. The 48 stubs are generated by two NASM macros (<code>ISR_ERR</code>, <code>ISR_NOERR</code>); see <code>os-src/s4-interrupts/arch.asm</code>.</p>
+<h4>The C handler</h4>
+<p><code>isr_handler</code> checks <code>int_no</code>. Below 32 it is an exception: print the name and registers, and <code>panic</code>. The exception is not recoverable yet, with one exception we handle on purpose: <strong>vector 3 (breakpoint)</strong>, triggered by the one-byte <code>int3</code> instruction, prints and returns. That proves the whole path works in both directions.</p>
+<h4>Reading a crash</h4>
+<pre class="ex ex--code"><code>EXCEPTION 0: divide error
+  eip=00100265 cs=0008 eflags=00000046 err=0
+  eax=00000001 ...</code></pre>
+<p><code>eip</code> is the faulting instruction. Look it up: <code>addr2line -e kernel.elf 0x100265</code> (build with <code>-g</code>) or <code>objdump -d -M intel kernel.elf | grep -B5 -A2 100265</code>. For a page fault, <code>cr2</code> holds the address that was accessed.</p>
+<h4>The PIC remap (a preview)</h4>
+<p><code>pic_init</code> moves hardware IRQs to vectors 32 to 47. The BIOS leaves them on 8 to 15, which collides with exceptions (8 is <strong>double fault</strong>). We remap now and keep everything masked, so no IRQs fire until stage 5.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Exceptions worth knowing</h4>
+<div class="tbl"><table><thead><tr><th>Vector</th><th>Name</th><th>Typical cause</th></tr></thead><tbody><tr><td>0</td><td>#DE divide error</td><td>divide by zero, or quotient overflow</td></tr><tr><td>6</td><td>#UD invalid opcode</td><td>bad jump, corrupted code, unsupported instruction</td></tr><tr><td>8</td><td>#DF double fault</td><td>a fault while handling a fault; error code always 0</td></tr><tr><td>13</td><td>#GP general protection</td><td>bad selector, privilege violation, non-canonical or misaligned access</td></tr><tr><td>14</td><td>#PF page fault</td><td>unmapped or protected page; address in cr2 (stage 7)</td></tr></tbody></table></div>
+<p>A <strong>double fault</strong> means your handler itself faulted. Usually the stack is bad, or the IDT entry points at garbage. A real kernel gives #DF its own stack (via the TSS, stage 10) so it can report it. A fault while handling a double fault is the triple fault: reset.</p>
+<h4>Why a dedicated stub per vector</h4>
+<p>The CPU does not tell the handler which vector it came from. The only way to know is a separate entry point per vector. That is why there are 48 tiny stubs. x86-64 adds the interrupt stack table to make this less painful, but the idea is the same.</p>
+<h4>Interrupt flag and atomicity</h4>
+<p><code>cli</code> clears IF (maskable interrupts off), <code>sti</code> sets it. The CPU delays interrupt delivery by one instruction after <code>sti</code>, so <code>sti; hlt</code> cannot lose a wakeup. Exceptions and NMIs are not affected by IF.</p>
+<h4>Gate types and security</h4>
+<ul><li><strong>Interrupt gate</strong>: IF cleared on entry. Use for IRQs.</li><li><strong>Trap gate</strong>: IF unchanged. Use for exceptions and syscalls you want to be interruptible.</li><li><strong>DPL on the gate</strong> decides who may invoke it with <code>int N</code> from software. Gates for exceptions and IRQs must be DPL 0, so ring 3 code cannot fake a page fault or a timer tick. The syscall gate (stage 10) is the one DPL 3 entry. Getting this wrong is a classic kernel privilege-escalation bug.</li></ul>
+<h4>Exercises</h4>
+<ol><li><strong>Trigger them all.</strong> Write a function per exception: invalid opcode (<code>ud2</code>), general protection (load a bad selector into <code>ds</code>), stack overflow, <code>int 0x80</code> with no gate installed. Which vector fires for each and what is the error code?</li><li><strong>Symbolise.</strong> Print <code>eip</code> and look the function up in a small table of <code>(address, name)</code> generated from <code>nm kernel.elf</code> by a build step. Add it to the panic output.</li><li><strong>Stack trace.</strong> Walk the <code>ebp</code> chain from the faulting frame (compile with <code>-fno-omit-frame-pointer</code>) and print up to 10 return addresses.</li><li><strong>Error code decoding.</strong> For #GP, decode the selector error code: external bit, table (GDT/IDT/LDT) and index.</li><li><strong>Break it on purpose.</strong> Point one IDT entry at address 0. Trigger it with <code>-d int -no-reboot</code> and read the log. Then remove the PIC remap and see what happens when a timer IRQ is delivered as vector 8.</li><li><strong>Change a flat segment.</strong> Set the kernel code limit to 1 MiB. Which instruction breaks first, and which exception do you get?</li></ol><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/osdev.html">cheatsheet</a></span></h2><h3>gdt and idt</h3><dl class="man"><dt><code>selector | index*8 | table-indicator&lt;&lt;2</code></dt><dd>RPL; 0x08 kernel code, 0x10 kernel data, 0x18/0x20 user code/data</dd><dt><code>access 0x9A / 0x92</code></dt><dd>ring 0 code / data segment, present</dd><dt><code>access 0xFA / 0xF2</code></dt><dd>ring 3 code / data segment, present</dd><dt><code>gran 0xCF</code></dt><dd>4 KiB granularity, 32-bit, limit bits 16-19 = 0xF</dd><dt><code>lgdt [ptr] / lidt [ptr]</code></dt><dd>load the table: 16-bit limit and 32-bit base</dd><dt><code>IDT gate flags 0x8E</code></dt><dd>present, ring 0, 32-bit interrupt gate (IF cleared)</dd><dt><code>IDT gate flags 0x8F</code></dt><dd>trap gate (IF unchanged)</dd><dt><code>IDT gate flags 0xEE</code></dt><dd>present, ring 3 callable interrupt gate (syscalls)</dd></dl><h3>exceptions</h3><dl class="man"><dt><code>0 #DE</code></dt><dd>divide error</dd><dt><code>3 #BP</code></dt><dd>breakpoint (int3)</dd><dt><code>6 #UD</code></dt><dd>invalid opcode</dd><dt><code>8 #DF</code></dt><dd>double fault (error code 0)</dd><dt><code>13 #GP</code></dt><dd>general protection (error code = selector)</dd><dt><code>14 #PF</code></dt><dd>page fault (error code bits, address in cr2)</dd><dt><code>error code pushed</code></dt><dd>vectors 8, 10, 11, 12, 13, 14, 17, 21, 30</dd></dl><h3>interrupt handling</h3><dl class="man"><dt><code>iret</code></dt><dd>return from interrupt (pops eip, cs, eflags; plus esp, ss on privilege change)</dd><dt><code>cli / sti</code></dt><dd>clear / set the interrupt flag</dd><dt><code>sti; hlt</code></dt><dd>wait for the next interrupt without missing it</dd><dt><code>addr2line -e k.elf 0xADDR</code></dt><dd>map a crash address to a source line (needs -g)</dd></dl></section><section class="lvl" id="sources"><h2><span class="lvl__n">src</span> sources <span class="muted">// read these, not just me</span></h2><p>Intel SDM vol. 3, chapters 3 (segmentation), 6 (interrupts and exceptions); <a href="https://wiki.osdev.org/GDT_Tutorial">OSDev Wiki: GDT</a>, <a href="https://wiki.osdev.org/Interrupt_Descriptor_Table">IDT</a>, <a href="https://wiki.osdev.org/Exceptions">Exceptions</a></p></section><nav class="pager"><a href="os3-output.html">&lt; 3: screen, serial, printk</a><a href="os5-irq-timer-keyboard.html">5: IRQs, timer, keyboard &gt;</a></nav><p><a href="../osdev.html">cd ~/osdev</a></p></div>
+
+</div>
+
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
