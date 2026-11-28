@@ -23,6 +23,8 @@ OSDEV = [
     ("os12-disk-fs", "12: disk and filesystem", "ATA PIO driver, 0xFS: inodes, bitmaps, directories, a host mkfs tool"),
     ("os13-vfs", "13: file descriptors and syscalls", "open/read/write/close, readdir, stat, spawn and wait, programs load from disk"),
     ("os14-shell", "14: a shell", "Line discipline, pipes, redirection, cwd, ls/cat/grep/wc, a shell that runs them"),
+    ("os15-pci-nic", "15: PCI and a NIC driver", "PCI scan, DMA, bus mastering, an RTL8139 driver, raw frames"),
+    ("os16-network", "16: networking", "ARP, IPv4, ICMP, UDP, a client TCP, sockets as files, ping and http"),
 ]
 H.SHEET_DEFAULTS["osdev"] = ("osdev", "Build your own OS: QEMU, real mode, Multiboot, linker scripts, ports, VGA and serial, calling convention")
 
@@ -30,6 +32,6 @@ H.SHEET_DEFAULTS["osdev"] = ("osdev", "Build your own OS: QEMU, real mode, Multi
 def build(page, SHEETS):
     return H.group(page, SHEETS, OSDEV, "osdev", "osdev.html", "osdev", "OS dev",
                    '<p>Build a complete operating system from nothing, in stages. Each stage is a small kernel that boots in QEMU on its own, with the chapter in three levels (<strong>simple, mid, complex</strong>) and exercises at the end. There is no deadline.</p>'
-                   '<p class="callout">Start with <a href="osdev/os0-roadmap.html">0: roadmap</a>. You type the code yourself; the tested reference code is in <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src">os-src/</a> in the repo. Commands and register facts are on the cheatsheet: <a href="man/osdev.html">man osdev</a>. Stages 1 to 14 are built; the rest are in the roadmap and get written in batches.</p>',
+                   '<p class="callout">Start with <a href="osdev/os0-roadmap.html">0: roadmap</a>. You type the code yourself; the tested reference code is in <a href="https://github.com/nrodrigue2004/0xday/tree/main/os-src">os-src/</a> in the repo. Commands and register facts are on the cheatsheet: <a href="man/osdev.html">man osdev</a>. Stages 1 to 16 are built; the rest are in the roadmap and get written in batches.</p>',
                    "Build your own operating system in staged chapters with tested starter code: toolchain, boot, kernel in C, output, then interrupts, memory, processes and more.",
                    '<a href="learn.html">~/learn</a>, <a href="ossim.html">~/ossim</a>')
