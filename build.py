@@ -168,7 +168,7 @@ ROADMAP = build_roadmap.build(page, esc)
 RES = json.load(open("content/resources.json"))["groups"]
 body = '<p class="cmd">cat ~/bookmarks</p><h1>~/resources</h1><p>Sites and tools I use. Each one says when to use it and what to watch out for.</p>'
 for g in RES:
-    body += f'<h2>{esc(g["h"])}</h2><ul class="arrow res">' + "".join(
+    body += f'<h2>{esc(g["h"])}</h2>' + (f'<p class="muted">{esc(g["note"])}</p>' if g.get("note") else "") + '<ul class="arrow res">' + "".join(
         f'<li><a href="{i["u"]}" rel="noopener">{esc(i["n"])}</a> <span class="muted">{esc(i["w"])}</span>' + (f' <span class="warn">⚠ {esc(i["c"])}</span>' if i["c"] else "") + "</li>" for i in g["items"]) + "</ul>"
 page("resources.html", "resources :: 0xDay", body, cur="resources")
 
