@@ -11,12 +11,14 @@ import build_learn as L
 esc = html.escape
 CHAPTERS = [
     ("ai-history", "history", "From the 1956 Dartmouth workshop to LLMs, and the security timeline alongside it"),
+    ("ai-path", "research path", "The long road to research-engineer level: math, from-scratch builds, reading papers, a foundational reading list, write-ups"),
     ("how-ai-works", "how it works", "Tokens, training, RAG and agents, plus classical ML, at three depths"),
     ("ml-intro", "what is ML", "Start here: what machine learning is, in plain English, with a spam filter, overfitting and the confusion matrix. Lab: count words"),
     ("ml-math", "ML math refresher", "Vectors, dot products, matrices and gradients in one short chapter, with Python"),
     ("ml-regression", "regression", "Fit a line, gradient descent, train and test splits, overfitting"),
     ("ml-classifiers", "classifiers", "Logistic regression, trees, forests, naive Bayes and a small neural net"),
     ("ml-evaluation", "evaluating models", "Confusion matrix, precision and recall, the base-rate trap. Lab: read a classifier honestly"),
+    ("ml-sklearn", "scikit-learn workflow", "Features, pipelines, cross-validation, clustering, anomalies, leakage. Lab: find the feature that leaks the answer"),
     ("ai-chatbot", "the chatbot", "How ~/ai/chat works: search over this site, optional local model, and why it can still be wrong"),
     ("pe-basics", "prompts: basics", "What a prompt is, the five parts of a good one, and why vague ones fail. Lab: grade three versions"),
     ("pe-patterns", "prompts: patterns", "Few-shot examples, roles and structured output. Lab: find the answer that breaks the schema"),
@@ -25,6 +27,7 @@ CHAPTERS = [
     ("ai-for-defense", "AI for defense", "Where AI helps a SOC, how to run it safely. Lab: audit an AI triage summary"),
     ("ai-for-attackers", "AI for attackers", "Phishing, deepfakes, recon, and what to change in your defenses"),
     ("attacking-ai", "attacking AI", "Prompt injection, poisoning, leaks, agents. Lab: trace a hijacked assistant"),
+    ("llm-side-channels", "LLM side channels", "How packet sizes and timing of streamed replies leak, the published research, and the defenses. Lab: read token lengths off a capture"),
     ("ai-future", "the future", "Trends, scenarios and signposts, labeled as opinion"),
     ("ai-coding", "coding with AI", "Terminal agents, rules files, skills, harnesses, MCP and local models. Lab: fix a stale rules file"),
     ("ai-use-it-well", "using it well", "As a learner and on the job: prompts, verification, data handling"),
@@ -97,11 +100,13 @@ def build(page):
         f'<span class="ls-title">{esc(n)} <span class="muted small">{esc(b)}</span></span><span class="ls-tags">{g["lab"].get("style", "read") if g["lab"].get("brief") else "read"}</span></a></li>'
         for s, n, b, g in chs)
     page("ai.html", "ai :: 0xDay", f'''<p class="cmd">ls ~/ai</p><h1>~/ai</h1>
-<p>Artificial intelligence and AI in cybersecurity: where it came from, how it works, how defenders and attackers use it, how it gets attacked, where it is going, and how to use it well. Each chapter goes <strong>simple → mid → complex</strong>, and several end in a hands-on lab. The five machine-learning chapters are course <a href="courses/CS330.html">CS330</a>, and the four prompt engineering chapters are <a href="courses/AI310.html">AI310</a>.</p>
+<p>Artificial intelligence and AI in cybersecurity: where it came from, how it works, how defenders and attackers use it, how it gets attacked, where it is going, and how to use it well. Each chapter goes <strong>simple → mid → complex</strong>, and several end in a hands-on lab. The six machine-learning chapters are course <a href="courses/CS330.html">CS330</a>, and the four prompt engineering chapters are <a href="courses/AI310.html">AI310</a>.</p>
 <p class="muted small">Written by me, in my own words, and dated {esc(news["updated"])}. Forecasts are labeled as opinion. Anything time-sensitive lives on the <a href="ai/news.html">reading list</a>, which is hand-curated, not a live feed.</p>
 <div class="hub"><a class="tile" href="ai/chat.html"><span class="tile__k">./chat</span><span class="tile__v">ask the site, with sources</span><span class="tile__n">browser-only assistant</span></a>
 <a class="tile" href="ai/ml-lab.html"><span class="tile__k">./ml-lab</span><span class="tile__v">train a model in your browser</span><span class="tile__n">playground</span></a>
 <a class="tile" href="ai/pe-basics.html"><span class="tile__k">./prompts</span><span class="tile__v">prompt engineering, simple to advanced</span><span class="tile__n">4 chapters, 4 labs</span></a>
+<a class="tile" href="ai/ai-path.html"><span class="tile__k">./path</span><span class="tile__v">the road to research-engineer level</span><span class="tile__n">roadmap + reading list</span></a>
+<a class="tile" href="ai/llm-side-channels.html"><span class="tile__k">./side-channel</span><span class="tile__v">what packets leak about a chat</span><span class="tile__n">capture lab</span></a>
 <a class="tile" href="ai/news.html"><span class="tile__k">./news</span><span class="tile__v">dated reading list</span><span class="tile__n">curated by hand</span></a>
 <a class="tile" href="ai/ai-for-defense.html"><span class="tile__k">./triage-lab</span><span class="tile__v">catch what the AI summary left out</span><span class="tile__n">ticket lab</span></a>
 <a class="tile" href="ai/attacking-ai.html"><span class="tile__k">./injection-lab</span><span class="tile__v">trace a hijacked assistant</span><span class="tile__n">shell lab</span></a></div>
