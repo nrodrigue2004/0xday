@@ -1,0 +1,165 @@
+tagline: Managing several AI agents on one job. Splitting work, parallel agents and worktrees, orchestrator-worker and reviewer patterns, handoffs, permissions and cost, and when not to delegate. Lab: two agents each say their part passes. Find the one that breaks the shared contract.
+:: simple
+One agent working on one task is a tool. Several agents working on pieces of a bigger job is a **team**, and then you are a manager. The skills are the ordinary management ones: split the work well, give clear instructions, set limits, and check what comes back before you accept it. The difference is that your staff is fast, tireless and unable to tell you when it did not understand.
+
+### Split before you delegate
+Good pieces are:
+- **Independent.** One agent can finish its piece without waiting on another's unfinished work.
+- **Small enough to check.** If you cannot review the result in a few minutes, the piece is too big.
+- **Clear about the edges.** Each piece names the files or inputs it may touch and the thing it must produce.
+
+A bad split is "you do the backend, you do the frontend" with nothing said about how they talk to each other. Each agent will invent its own version of the connection, and both will look fine alone.
+
+### The shared contract
+Where two pieces meet (an API, a file format, a function signature), write the contract down **first** and give the same copy to everyone. For example: "`created_at` is an ISO-8601 UTC string like `2026-11-28T17:00:00Z`". The contract is the manager's job. Agents will happily agree with themselves and disagree with each other.
+
+### Three roles to keep straight
+- **Worker**: does one piece.
+- **Reviewer**: reads a worker's result with fresh eyes and the spec, and looks for problems. A different agent with a clean context finds more than the author checking itself.
+- **You**: decides, merges and signs off. A reviewer is a filter, not a replacement for you.
+
+### When not to delegate
+- The task is smaller than the instructions needed to hand it off. Just do it.
+- You cannot tell a right answer from a wrong one. You will not catch the mistakes.
+- The pieces depend on each other so tightly that every decision affects all of them. One agent holding the whole picture does better than three guessing.
+- The cost of a silent error is high (production, money, security, someone's job application). Keep a human on every step.
+:: mid
+### Patterns
+Anthropic's guidance on agents ([Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)) separates fixed **workflows**, where code decides the steps, from **agents**, where the model decides, and describes patterns such as prompt chaining, routing, parallelization, **orchestrator-workers** and **evaluator-optimizer**. It recommends starting with the simplest thing that works and adding complexity only when it measurably helps. The same idea at the manager level:
+
+- **Chain**: step one's output feeds step two. Put a check between the steps (does the output of step one parse, compile, match the schema?).
+- **Fan-out and merge**: the same kind of task on many items (review 20 files, summarize 30 tickets). Items are independent, so this is the safest way to use parallel agents.
+- **Orchestrator-worker**: a lead agent breaks a task down and sends pieces to workers, then combines the results. Anthropic describes building its multi-agent research feature this way, with a lead agent that spawns sub-agents to search in parallel, and reports that it beat a single agent on its internal research evaluation while using far more tokens ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)). Their own conclusion: it pays off for broad, parallelizable work that is valuable enough to cover the cost.
+- **Writer and reviewer**: one agent produces, another critiques against the spec, the first (or you) fixes. This is the evaluator-optimizer pattern in practice.
+
+### Counterpoint: the cost of splitting context
+Cognition, the team behind the Devin agent, argued in 2025 that multi-agent setups are fragile because each agent only sees part of the picture and decisions made in one place conflict with decisions made in another ([Don't Build Multi-Agents](https://cognition.ai/blog/dont-build-multi-agents)). Read both write-ups: the research task (many independent searches, one synthesis) suits parallel agents, while a tightly coupled code change often does not. A good rule is that parallelism works when the pieces are **read-mostly or independent**, and fails when they must make shared decisions.
+
+### Parallel agents in a repository
+Several agents editing the same checkout will overwrite each other. Use **git worktrees**: each agent gets its own working directory and branch of the same repository.
+
+```
+$ git worktree add ../proj-auth -b agent/auth
+$ git worktree add ../proj-export -b agent/export
+$ git worktree list
+$ git worktree remove ../proj-auth
+```
+
+Run one agent per worktree, let each commit on its own branch, then review and merge the branches one at a time, running the whole test suite after each merge. Claude Code documents worktrees for this use, and subagents (separate contexts for side tasks) in its docs ([common workflows](https://code.claude.com/docs/en/common-workflows), [subagents](https://code.claude.com/docs/en/sub-agents)); other agents have equivalents. Check the current docs for the exact flags.
+
+Merges are where the conflicts surface. Two agents that both "passed their tests" can produce a combined system that does not work, because each test mocked the other side. So **an integration test written by you, from the contract, is the real gate.**
+
+### The handoff note
+What you give each worker, every time:
+1. The goal in one sentence.
+2. The files or areas it may change, and what it must not touch.
+3. The contract it must meet (paste it).
+4. How to run the checks (exact commands) and what "done" means.
+5. What to report back: files changed, commands run, anything it was unsure about.
+
+### Permissions, sandboxes and budget
+- **Least privilege per worker.** A worker that reviews code does not need write access. A worker that edits files does not need your cloud credentials or the network.
+- **Isolation.** For anything untrusted, run agents in a container or VM, with a throwaway copy of the repo.
+- **Approvals.** Keep approval prompts on for destructive commands, network access outside a list you set, and anything that spends money.
+- **Budget.** Agents loop. Set limits on turns, time and spend, and look at the usage after the first runs. Anthropic reported that multi-agent runs used many times the tokens of a normal chat, so the value of the task has to cover that.
+:: complex
+### Designing the task graph
+Draw the job as a graph before you start any agent: nodes are tasks, edges are "needs output from". Then:
+- Tasks with no incoming edge can start in parallel.
+- Every edge is a contract. Write it, and write a check for it.
+- A node with many incoming edges is the **integration** step, and it is yours. Do not delegate the final merge to the same agent that wrote half of it.
+- If the graph is mostly one long chain, there is nothing to parallelize. Use one agent and good checkpoints.
+
+### Failure modes of teams
+- **Divergent assumptions**: two agents choose different formats, names or units. Cure: the contract.
+- **Duplicate work**: two agents build the same helper. Cure: clear file ownership.
+- **Silent scope creep**: a worker "improves" things you did not ask for. Cure: tell it the allowed paths and check the diff touches only those.
+- **Error cascade**: a wrong output in step one poisons steps two to five, each of which looks consistent with the last. Cure: a check between steps, not only at the end.
+- **Self-congratulation**: a worker reports success based on its own tests. Cure: you run the tests, or a different agent does, from a clean checkout.
+- **Reviewer drift**: a reviewer that sees the author's reasoning tends to agree with it. Give the reviewer the spec and the diff, not the author's explanation.
+- **Runaway cost**: loops, retries and many sub-agents. Cure: limits, and ask whether a single agent would do.
+
+### Memory across runs
+Agents forget between sessions, so write state down: a `PLAN.md` with the task graph and status, a `DECISIONS.md` with choices and the reason, and the rules file ([AGENTS.md or CLAUDE.md](ai-coding.html)). A new session can read these in seconds, and so can you. Anthropic's note on [effective context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) covers why this beats letting one session grow forever: the context window is a limited resource, and long histories degrade it. Compact or restart, and keep notes outside the window.
+
+### Security of the team
+Every agent that reads untrusted text (a web page, an issue, an email, a dependency README) can be steered by it. Simon Willison's "lethal trifecta" is a useful test: an agent that has access to **private data**, exposure to **untrusted content**, and a way to **communicate externally** can be tricked into leaking the data ([the lethal trifecta](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/)). In a team, give each worker at most two of the three. The research worker that reads the web gets no private data and no outbound tools beyond search; the worker with your repo reads no web pages. See [attacking AI](attacking-ai.html) and [prompts: security](pe-security.html).
+
+### Decision rule for adding agents
+Add a second agent only if you can name what it adds: independent parallel work, a clean-context reviewer, or a role with narrower permissions. If the answer is "it feels more advanced", use one agent.
+:: ref
+### patterns
+chain | step output feeds the next, with a check in between
+fan-out and merge | same task on many independent items, then combine
+orchestrator-worker | lead agent splits the job, workers do pieces, lead combines
+writer and reviewer | a second, clean-context agent critiques against the spec
+### worktrees
+git worktree add ../x -b agent/x | new directory and branch for one agent
+git worktree list | show all worktrees
+git worktree remove ../x | delete a finished worktree
+git merge --no-ff agent/x | merge one agent branch, then run all tests
+### handoff note
+goal | one sentence
+allowed paths | what it may change and must not touch
+contract | pasted interface or format
+checks | exact commands and what done means
+report back | files changed, commands run, doubts
+### limits
+least privilege | per-worker permissions
+isolation | container or VM for untrusted work
+budget | caps on turns, time and spend
+lethal trifecta | private data + untrusted content + outbound channel: give a worker at most two
+:: lab
+style: shell
+host: devbox
+user: nate
+cwd: /home/nate/team
+:: brief
+You ran two agents in separate worktrees: agent A wrote the exporter, agent B wrote the importer that reads it. Both report "all tests pass". The integration run fails. The shared contract is in `~/team/CONTRACT.md`, and each agent's work is in `~/team/agent_a/` and `~/team/agent_b/`.
+
+Find which agent **broke the contract** and submit the path of the file at fault, for example `agent_a/something.py`.
+:: answer
+agent_a/export.py
+:: hint
+`cat ~/team/CONTRACT.md` first. Contracts decide who is wrong.
+:: hint
+Look at how each side handles `created_at`: `grep -rn created_at ~/team`.
+:: hint
+Agent B's test uses a sample file that follows the contract. Agent A's test checks its own output against its own idea of the format.
+:: solution
+The contract says `created_at` is an ISO-8601 UTC string. `agent_a/export.py` writes an integer epoch (`int(time.time())`) and its own test asserts an integer, so it passes by agreeing with itself. `agent_b/import.py` parses ISO strings, matches the contract, and its test uses a contract-style sample, so it passes too. Each test mocked the other side. Fix A, then add an integration test written from the contract that runs A's output through B, and make it part of the merge gate. The manager's job here is the contract and that test, not the two unit tests.
+:: verify
+grep -rn created_at ~/team/agent_a
+:: file /home/nate/team/CONTRACT.md
+# Export contract (v1)
+Records are written one per line as JSON.
+Fields: id (int), name (string), created_at (ISO-8601 UTC string, e.g. 2026-11-28T17:00:00Z).
+Both sides must follow this exactly.
+:: file /home/nate/team/agent_a/export.py
+import json, time
+
+def export(records, f):
+    for r in records:
+        f.write(json.dumps({"id": r["id"], "name": r["name"], "created_at": int(time.time())}) + "\n")
+:: file /home/nate/team/agent_a/test_export.py
+import io, json
+from export import export
+
+def test_export_has_created_at():
+    buf = io.StringIO()
+    export([{"id": 1, "name": "a"}], buf)
+    row = json.loads(buf.getvalue())
+    assert isinstance(row["created_at"], int)
+:: file /home/nate/team/agent_b/import.py
+import json
+from datetime import datetime
+
+def load(f):
+    out = []
+    for line in f:
+        r = json.loads(line)
+        r["created_at"] = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00"))
+        out.append(r)
+    return out
+:: file /home/nate/team/agent_b/sample.jsonl
+{"id": 1, "name": "a", "created_at": "2026-11-28T17:00:00Z"}
