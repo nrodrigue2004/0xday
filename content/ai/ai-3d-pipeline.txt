@@ -1,0 +1,122 @@
+tagline: AI in the 3D and asset pipeline: texture generation, text-to-3D and image-to-3D, mesh cleanup, rigging and animation help, Blender scripting with Python, local tools, and licensing. Lab: find the generated mesh that fits the budget and still breaks.
+:: simple
+Generated 3D is the area where AI is **fast, impressive in a screenshot, and least ready to ship untouched**. A game needs meshes that are light, clean, UV-mapped and rigged. Most generators make something that *looks* right.
+
+### What AI does in the asset pipeline
+- **Concept art and references:** image models for moodboards and silhouettes. Low risk, fast.
+- **Textures:** tileable materials, base colors, and PBR maps (albedo, normal, roughness) from a prompt or a photo.
+- **Image-to-3D and text-to-3D:** one picture or sentence in, a textured mesh out. Good for prototypes, props and background clutter.
+- **Mesh cleanup:** decimate (fewer triangles), remesh, fix normals. Mostly classic algorithms, now with AI assist.
+- **Rigging and animation:** auto-rigging, motion from video, and AI help with keyframes.
+- **Blender scripting:** ask a model for a Python script that does a boring job on 200 objects.
+
+### The one-line check
+Open the result in Blender. Turn on wireframe, look at the **triangle count**, and **play with the normals display**. If it looks like a melted candle in wireframe, it will not animate.
+:: mid
+### Textures
+- **Tools:** Stable Diffusion models run locally (through ComfyUI, a node graph) or hosted image services. Add-ons that generate tileable and PBR sets exist for both.
+- **Pitfalls:** baked-in lighting and shadows in the albedo (the texture fights the engine's lights), visible seams when tiled, wrong scale, and a normal map guessed from a flat image, not true geometry. Check in the engine under a moving light, not in the preview.
+- **Resolution budget:** 4K for everything is a memory problem. Ask what the asset really needs.
+
+### Text-to-3D and image-to-3D
+- **Open models:** TripoSR (Stability AI with Tripo), Stable Fast 3D (SF3D, which also does UV unwrapping), Microsoft's TRELLIS, Tencent's Hunyuan3D 2.0. They change fast, so check the current releases. **Read each licence**: some open-weights licences restrict commercial use or regions.
+- **Hosted services:** Meshy, Tripo, Rodin and others. Terms differ on who owns the output and whether your prompts train the model.
+- **What you get:** a mesh, often tens or hundreds of thousands of triangles, messy topology, textures baked into one atlas, sometimes holes, floating bits, and the back of the object invented.
+
+### Cleanup checklist
+1. **Scale and orientation** (Blender is Z-up, glTF is Y-up, the exporter handles it if you leave the setting alone).
+2. **Triangle count** against the platform budget.
+3. **Non-manifold edges and holes** (select non-manifold in Blender edit mode).
+4. **Normals facing outward** (Face Orientation overlay, blue is good, red is flipped).
+5. **UVs:** no overlaps unless intended, islands not tiny.
+6. **Retopology** if it will deform: quad-based edge flow around joints. Tools: Blender's Remesh and QuadriFlow, Instant Meshes, the paid Quad Remesher add-on.
+7. **LODs** (lower-detail versions for distance), collision mesh, pivot at the base.
+
+### Rigging and animation
+- **Auto-rig:** Adobe's Mixamo and Reallusion's AccuRIG put a skeleton on a humanoid mesh. They expect a **T-pose, symmetric, clean topology**. A generated model with fused arms will fail.
+- **Mocap from video** tools and AI-assisted animation (Cascadeur does physics-aware posing) save time. Expect foot sliding and jitter to clean up by hand.
+- **Weight painting** is still mostly human work.
+:: complex
+### Blender scripting with an AI
+Blender's Python API (`bpy`) is well covered in training data, but it **changes between versions** and mixes operator calls (which need the right context) with the data API. Community projects connect an assistant to a running Blender through MCP, which lets it run scripts for you. Do that only on a copy of the file, with the script visible before it runs.
+
+A typical task, report on every mesh in the scene:
+
+```
+import bpy, bmesh
+
+for obj in bpy.context.scene.objects:
+    if obj.type != "MESH":
+        continue
+    tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    open_edges = sum(1 for e in bm.edges if not e.is_manifold)
+    bm.free()
+    print(f"{obj.name},{tris},{open_edges}")
+```
+
+Run it headless: `blender -b scene.blend --python report.py`. Check, every time:
+- **Data API vs operators.** `bpy.ops.*` depends on the active object and mode, and fails with "context is incorrect" in headless runs. Prefer `obj.data` and `bmesh` where possible.
+- **Applied vs unapplied transforms.** Scale 100 on an object makes every "size" in your script wrong.
+- **Destructive edits.** Decimate, remesh and apply-modifier replace geometry. Script on a duplicate, save under a new name first.
+- **Version drift.** A call from Blender 2.8 tutorials may be renamed or gone in 4.x. Run it once and read the error.
+- **Pipeline end.** Export check: `bpy.ops.export_scene.gltf(filepath="out.glb", export_format="GLB")`, then load the file in the engine and look.
+
+### Where generated 3D fits
+- **Fits now:** prototypes, greybox art, distant props, game jams, concept blockouts, kitbash parts you rework.
+- **Still weak:** hero characters, anything that must deform, modular kits that must snap together, stylized consistency across 200 assets, and anything needing exact dimensions.
+- **Consistency is the hidden cost.** Ten generated rocks look fine. A hundred assets from three tools do not share a style, scale or texel density. A pipeline with a style guide and a cleanup script beats a fast generator.
+
+### Licensing and copyright, plainly
+This is not legal advice. Facts as of this writing:
+- The **US Copyright Office's January 2025 report** on copyrightability concluded that prompts alone do not give enough control to make the user the author of the output, while human-authored changes, selection and arrangement can be protected. A federal appeals court (D.C. Circuit, Thaler v. Perlmutter, 2025) held that human authorship is required. Practical meaning: a raw generated mesh may not be protectable, and the model you reworked may be protected only in the parts you contributed.
+- **Training-data lawsuits** against image and model vendors are ongoing and differ by country. Vendors offer different indemnities. Read them if a publisher will ask.
+- **Model and tool licences** (open weights and hosted) set the commercial terms. Some cap commercial use by revenue. Keep a record per asset: tool, version, date, prompt, licence.
+- **Platforms and publishers:** Steam asks you to disclose generated content that ships to players (see [AI in game dev](ai-gamedev.html)), and many publishers have their own rules.
+- **Honest middle path:** use AI for references, prototypes and cleanup scripts, and have a person make the shipped hero assets. It lowers risk and keeps the skill that employers ask about.
+
+### Jobs
+Art and tech-art roles report the strongest negative views of AI in GDC's 2026 survey. The role that gains is the **technical artist or pipeline TD** who can script Blender, set budgets, QA generated assets and keep a style consistent. That is a coding skill plus 3D fluency, which is what you are building.
+:: ref
+### blender (command line)
+blender -b scene.blend --python script.py | run a script headless
+blender -b --python-expr "import bpy; print(bpy.app.version_string)" | print the Blender version
+blender -b scene.blend -o //out_#### -f 1 | render frame 1 to the blend's folder
+### mesh checks in Blender
+Edit mode, Select > Select All by Trait > Non Manifold | find holes and loose edges
+Overlays > Face Orientation | blue is outward, red is flipped
+Statistics overlay | live triangle count
+### local image tools
+nvidia-smi | check free VRAM before you load a model
+python main.py --listen | start ComfyUI from its folder
+ollama run NAME | local text model, for scripts and NPC dialogue tests
+### asset hygiene
+git lfs track "*.glb" "*.png" | keep large binaries out of normal history
+sha256sum asset.glb | fingerprint a file for your provenance log
+:: lab
+style: shell
+host: devbox
+user: nate
+cwd: /home/nate/assets
+:: brief
+You generated five props with an image-to-3D tool and ran the `report.py` idea above on them, saving the numbers as `~/assets/mesh_report.csv` with columns `asset,tris,non_manifold_edges,flipped_faces,budget_tris`.
+
+One asset is **within its triangle budget** but will still break in the engine (holes and inside-out faces). Another is far over budget but otherwise clean, which is a simple decimate, not a broken mesh. Submit the name of the asset that is within budget **and broken**.
+:: answer
+lamp_ai04
+:: hint
+`cat ~/assets/mesh_report.csv`. Ignore anything where `tris` is bigger than `budget_tris` for now.
+:: hint
+Filter for assets within budget with problems: `awk -F, 'NR>1 && $2<=$5 && ($3>0 || $4>0)' ~/assets/mesh_report.csv`.
+:: solution
+`lamp_ai04` has 1,700 triangles against a 2,000 budget, so a triangle-count check passes, but it has 38 non-manifold edges and 112 flipped faces. In the engine you would see holes, black faces and bad lighting. `statue_ai02` is 412,000 triangles against a 5,000 budget, which is loud but fixable with decimate or retopology. The lesson is that **one number is never the check**: budget, manifold, normals and UVs all need a pass, and a script like `report.py` is how you do it on 200 assets.
+:: verify
+awk -F, 'NR>1 && $2<=$5 && ($3>0 || $4>0)' ~/assets/mesh_report.csv
+:: file /home/nate/assets/mesh_report.csv
+asset,tris,non_manifold_edges,flipped_faces,budget_tris
+crate_ai01,1840,0,0,2000
+statue_ai02,412000,0,0,5000
+door_ai03,1620,0,0,2000
+lamp_ai04,1700,38,112,2000
+barrel_ai05,1900,0,0,2000
