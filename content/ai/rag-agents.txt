@@ -1,0 +1,118 @@
+tagline: Retrieval-augmented generation and agents in depth: chunking, embeddings, hybrid search, reranking, tool loops, evaluation and the failure modes. Lab: compute recall at k for a retrieval system.
+:: simple
+A language model only knows what was in its training data and what you put in the prompt. Two techniques fix that, and most "AI products" are one of them:
+
+**RAG (retrieval-augmented generation).** Before asking the model, search your own documents, paste the best passages into the prompt, and tell the model to answer from them. The model reads fresh, private material it was never trained on, and can cite it. The original idea is Lewis et al., 2020 (see the [research path](ai-path.html) list).
+
+**Agents.** Let the model take actions. It outputs a structured request (search this, run that query, open this file), a program runs it and returns the result, and the loop repeats until the task is done. An agent is a model, some tools and a loop.
+
+The short version of why they fail:
+- RAG fails when **retrieval** returns the wrong passages. The model then answers confidently from the wrong text. Most RAG quality is search quality.
+- Agents fail when an early mistake gets carried through many steps, or when untrusted text makes them do something you did not intend ([attacking AI](attacking-ai.html)).
+
+> Measure the retrieval step separately from the generation step. If you only grade the final answer, you cannot tell which half is broken.
+:: mid
+### The RAG pipeline
+1. **Ingest:** load documents, clean them, split them into **chunks**.
+2. **Embed:** turn each chunk into a vector with an embedding model, so similar meanings land close together.
+3. **Index:** store the vectors (plus the original text and metadata such as source and date) in a vector index or database.
+4. **Retrieve:** embed the question, find the nearest chunks, take the top k.
+5. **Generate:** put the chunks and the question in a prompt, ask for an answer with citations.
+```code
+import numpy as np
+
+def cosine(a, b):
+    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))
+
+def retrieve(question, chunks, vectors, embed, k=4):
+    q = embed(question)                                   # embed() is your embedding model
+    scores = [cosine(q, v) for v in vectors]
+    top = np.argsort(scores)[::-1][:k]
+    return [(chunks[i], scores[i]) for i in top]
+```
+The prompt then looks like: instructions, `<context>` with the retrieved chunks and their sources, then the question, and a rule such as "answer only from the context; if it is not there, say you do not know."
+
+### Chunking is the first thing to tune
+- Too big: chunks hold several topics, the match is blurry and you waste context.
+- Too small: a chunk loses the context that makes it mean something.
+- Start with 200 to 500 tokens with a little overlap, split on headings or paragraphs where you can, and keep the document title and section name with every chunk.
+
+### Search that works better
+- **Hybrid search:** combine keyword search (BM25, good at exact terms like error codes and hostnames) with vector search (good at paraphrase). Merge the rankings.
+- **Reranking:** retrieve 30, then let a stronger model reorder them and keep the best 5.
+- **Query rewriting:** let a model turn a chatty question into a good search query, or into several.
+- **Metadata filters:** restrict by product, date or team before searching.
+
+### Agents: the loop
+```code
+messages = [system_prompt, user_task]
+for step in range(MAX_STEPS):
+    reply = model(messages, tools=TOOLS)
+    if reply.is_final: break
+    result = run_tool(reply.tool_call)          # your code; validate and permission-check here
+    messages += [reply, tool_result(result)]
+```
+Key design points: a **tool schema** (name, description, typed arguments), a **step limit** so a confused agent stops, **validation** of every argument in code, a **log** of every call, and **human approval** before anything with side effects (send, delete, pay, deploy). The ReAct paper (Yao et al., 2022) is the origin of the think-act-observe pattern. **MCP** (Model Context Protocol) is an open standard for exposing tools to agents, covered in [coding with AI](ai-coding.html).
+:: complex
+### Evaluating RAG
+Build a small **eval set**: 30 to 100 real questions, each with the document or chunk that contains the answer.
+| Metric | Question it answers |
+| --- | --- |
+| **Recall@k** | for what share of questions is the right chunk in the top k? |
+| **MRR** (mean reciprocal rank) | how high does the right chunk rank on average? |
+| **Faithfulness** | is every claim in the answer supported by the retrieved text? |
+| **Answer correctness** | does it match the reference answer? |
+| **Abstention** | when the answer is not in the documents, does it say so? |
+
+Fix retrieval first. If recall@5 is 60 percent, no prompt will lift answer quality above that. Include "trap" questions whose answer is not in the corpus, and questions where two documents disagree or one is outdated.
+
+### Failure modes
+- **Right chunk, wrong answer:** the model ignored it or mixed it with its own memory. Tighten the instructions, require quotes.
+- **Stale or duplicate documents:** version and date the index, drop superseded files.
+- **Access control:** the index must enforce who may see what **in the query**, not in the prompt. Otherwise a user can retrieve other people's documents. This is also the RAG version of data leakage in [attacking AI](attacking-ai.html).
+- **Poisoned documents:** anyone who can write into the corpus can plant instructions or false facts that retrieval will deliver. Treat retrieved text as untrusted.
+- **Lost in the middle:** models use the start and end of a long context better than the middle. Put the best chunks first and keep context short.
+
+### Evaluating agents
+Score the **trajectory**, not just the result: did it use the right tools, in a sensible order, within the step budget, without side effects it should not have had? Keep a set of tasks with known outcomes, run each several times (agents are non-deterministic), and report success rate, steps and cost. Record failures by category: wrong tool, bad arguments, stopped early, looped, obeyed text it should not have.
+
+### Design rules that survive contact with reality
+- Smallest set of tools that does the job; each tool narrow and typed.
+- Least privilege: read-only credentials by default, scoped tokens, no production keys.
+- Never combine private data, untrusted input and an outbound channel in one agent without a human gate.
+- Deterministic steps belong in code; use the model only for the judgment parts.
+- Log everything, make runs reproducible (seed, versions, prompts), and keep a kill switch.
+
+### Build it, then measure it
+A good project for your portfolio: a RAG assistant over this site's own pages, with an eval set of 40 questions, a table of recall@k for chunk sizes and for keyword vs vector vs hybrid search, and a short write-up of failures. The numbers matter more than the demo.
+:: lab
+style: shell
+host: rag-box
+user: analyst
+cwd: /home/analyst
+:: brief
+You ran 10 test questions through your RAG retriever. `~/rag/results.csv` records, for each question, the **rank** at which the correct chunk was returned (columns `query_id,correct_rank`; `99` means it was not retrieved at all).
+
+What is **recall@3**, the percentage of questions whose correct chunk appeared in the top 3? Answer as a whole-number percent, for example `40`.
+:: answer
+70
+:: hint
+Count rows where `correct_rank` is 3 or less: `awk -F, 'NR>1 && $2 <= 3 {n++} END {print n}' ~/rag/results.csv`.
+:: hint
+Divide that count by 10 questions and multiply by 100.
+:: solution
+Seven of ten questions (1, 2, 4, 6, 7, 9, 10) have the correct chunk in the top 3, so recall@3 is **70 percent**. Questions 3 and 8 were never retrieved and question 5 only at rank 5, so the generator never even sees the right text for 3 of 10 questions. Fix chunking, hybrid search or reranking before touching the prompt.
+:: verify
+awk -F, 'NR>1 && $2 <= 3 {n++} END {print n}' ~/rag/results.csv
+:: file /home/analyst/rag/results.csv
+query_id,correct_rank
+1,1
+2,2
+3,99
+4,1
+5,5
+6,3
+7,1
+8,99
+9,2
+10,1

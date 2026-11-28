@@ -1,0 +1,156 @@
+tagline: Build and train a small GPT in PyTorch on your own machine, with the sanity checks that tell you it is working. The step on the research-engineer ladder where deep learning stops being a diagram.
+:: simple
+A **GPT** is a stack of identical blocks that reads a sequence of tokens and predicts the next one. That is the whole task. You can build a tiny one in about 150 lines of PyTorch, train it on a single text file on a laptop, and watch it go from random characters to text that looks like the file. How the pieces work in general is in [how AI works](how-ai-works.html); this chapter is about **building and testing** one.
+
+The parts, in the order data flows through them:
+1. **Tokenizer.** Turn text into integers. For a first model, use one token per character (about 65 tokens for English text). Real models use subword tokens.
+2. **Embeddings.** A lookup table from token number to a vector, plus a second table for **position** (token 1, token 2, ...), added together.
+3. **Blocks, repeated.** Each block has **self-attention** (every position looks at earlier positions and mixes in what is relevant) and a small **MLP**, each wrapped with a **residual connection** and **layer norm**.
+4. **Output layer.** Turns each position's vector into a score for every token in the vocabulary.
+5. **Loss.** **Cross-entropy** between the scores and the actual next token. Training lowers it.
+
+What you need: Python, PyTorch, and a text file (the classic is a few hundred KB of Shakespeare). A CPU trains a character-level model with about 1 million parameters in minutes to an hour; a GPU makes it seconds.
+
+> Do not skim the checks in the complex section. A model that "runs" can be silently wrong, and a loss number is the only thing telling you.
+:: mid
+### Data and batches
+```code
+import torch, torch.nn as nn, torch.nn.functional as F
+
+text = open("input.txt").read()
+chars = sorted(set(text)); V = len(chars)            # vocabulary size
+stoi = {c: i for i, c in enumerate(chars)}
+data = torch.tensor([stoi[c] for c in text])
+n = int(0.9 * len(data)); train, val = data[:n], data[n:]
+
+def get_batch(split, B=32, T=128):
+    d = train if split == "train" else val
+    ix = torch.randint(len(d) - T - 1, (B,))
+    x = torch.stack([d[i:i+T] for i in ix])          # inputs, shape (B, T)
+    y = torch.stack([d[i+1:i+T+1] for i in ix])      # targets: the same, shifted by one
+    return x, y
+```
+The target is the input shifted left by one: at each position the model must predict the *next* character. Split train and validation by position in the file, not randomly, so validation text is really unseen.
+
+### The model
+```code
+class CausalSelfAttention(nn.Module):
+    def __init__(s, d, n_head, T):
+        super().__init__()
+        s.n, s.qkv, s.proj = n_head, nn.Linear(d, 3 * d), nn.Linear(d, d)
+        s.register_buffer("mask", torch.tril(torch.ones(T, T)).view(1, 1, T, T))
+    def forward(s, x):
+        B, T, C = x.shape
+        q, k, v = s.qkv(x).split(C, dim=2)
+        q, k, v = [t.view(B, T, s.n, C // s.n).transpose(1, 2) for t in (q, k, v)]
+        att = (q @ k.transpose(-2, -1)) / (k.size(-1) ** 0.5)       # scaled dot product
+        att = att.masked_fill(s.mask[:, :, :T, :T] == 0, float("-inf"))  # no peeking ahead
+        y = F.softmax(att, dim=-1) @ v
+        return s.proj(y.transpose(1, 2).contiguous().view(B, T, C))
+
+class Block(nn.Module):
+    def __init__(s, d, n_head, T):
+        super().__init__()
+        s.ln1, s.ln2 = nn.LayerNorm(d), nn.LayerNorm(d)
+        s.attn = CausalSelfAttention(d, n_head, T)
+        s.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+    def forward(s, x):
+        x = x + s.attn(s.ln1(x))          # residual: add, do not replace
+        return x + s.mlp(s.ln2(x))
+
+class GPT(nn.Module):
+    def __init__(s, V, d=128, n_head=4, n_layer=4, T=128):
+        super().__init__()
+        s.T = T
+        s.tok, s.pos = nn.Embedding(V, d), nn.Embedding(T, d)
+        s.blocks = nn.Sequential(*[Block(d, n_head, T) for _ in range(n_layer)])
+        s.ln_f, s.head = nn.LayerNorm(d), nn.Linear(d, V)
+    def forward(s, idx, targets=None):
+        B, T = idx.shape
+        x = s.tok(idx) + s.pos(torch.arange(T))
+        logits = s.head(s.ln_f(s.blocks(x)))
+        loss = None if targets is None else F.cross_entropy(logits.view(-1, logits.size(-1)), targets.view(-1))
+        return logits, loss
+    @torch.no_grad()
+    def generate(s, idx, n, temperature=1.0, top_k=None):
+        for _ in range(n):
+            logits, _ = s(idx[:, -s.T:])
+            logits = logits[:, -1, :] / temperature
+            if top_k:
+                logits[logits < torch.topk(logits, top_k).values[:, [-1]]] = float("-inf")
+            idx = torch.cat([idx, torch.multinomial(F.softmax(logits, dim=-1), 1)], dim=1)
+        return idx
+```
+The mask is a lower-triangular matrix: position 5 may look at positions 1 to 5 and no later. Without it the model cheats during training by reading the answer.
+
+### The training loop
+```code
+model = GPT(V)
+opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.01)
+for step in range(3000):
+    x, y = get_batch("train")
+    _, loss = model(x, y)
+    opt.zero_grad(); loss.backward(); opt.step()
+    if step % 250 == 0:
+        with torch.no_grad():
+            xv, yv = get_batch("val"); _, vl = model(xv, yv)
+        print(f"step {step} train {loss.item():.3f} val {vl.item():.3f}")
+print("".join(chars[i] for i in model.generate(torch.zeros(1, 1, dtype=torch.long), 300)[0]))
+```
+Training and validation loss go to the same log line. **Both** matter: the gap between them is overfitting, covered in the [evaluation chapter](ml-evaluation.html).
+
+### Shapes, always
+Debug by writing the shape of every tensor in a comment: `x: (B, T)`, embeddings `(B, T, d)`, attention scores `(B, heads, T, T)`, logits `(B, T, V)`. Most bugs are a shape that broadcast silently into something wrong.
+:: complex
+### Sanity checks before you trust a run
+1. **Initial loss should be about ln(V).** With 65 characters that is ln 65 ≈ 4.17. If step 0 prints 9, something is badly initialized; if it prints 0.3, you have leaked the answer into the input.
+2. **Overfit one tiny batch.** Train on a single batch of 8 examples. Loss should fall near zero. If it cannot, the model or the loss is broken, and no amount of data will fix it.
+3. **Check the causal mask.** Change a token in the future and confirm the output at earlier positions does not change.
+4. **Compare to baselines.** A bigram model (next character from the previous one only) gives a loss of roughly 2.5 on English text. Your GPT should clearly beat it.
+5. **Watch both curves.** Train loss falling while validation rises means overfitting. The fix is more data, more dropout or weight decay, a smaller model, or stopping earlier.
+
+### Experiments worth running (each one is a mini-study)
+- **Ablate:** remove the residual connections, the layer norm or the position embedding and record what happens. Say why.
+- **Scale:** vary layers, width and data size and plot validation loss. This is a tiny version of the scaling-law curves in Kaplan et al. and Hoffmann et al. (see the [research path](ai-path.html) reading list).
+- **Sampling:** compare temperature 0.5, 1.0 and 1.5, and top-k 5 vs none. Greedy decoding loops; high temperature rambles.
+- **Optimizer:** learning rate sweep (1e-4 to 3e-3), warmup plus cosine decay, gradient clipping at 1.0.
+- **Tokenizer:** replace characters with a small byte-pair encoding and compare loss per character, not per token, so the numbers stay comparable.
+
+### Making it faster and closer to real
+- **KV cache:** during generation, store each layer's keys and values so you do not recompute earlier positions. This is what makes real inference fast and is the root of some serving behaviors in [LLM side channels](llm-side-channels.html).
+- **Mixed precision** (`torch.autocast`) and `torch.compile`, once you have a GPU.
+- **Flash-style fused attention** (`F.scaled_dot_product_attention`) replaces the manual attention math.
+- **Checkpointing and logging:** save the model, optimizer state, config and seed. Log with a plain CSV or a tool such as Weights & Biases.
+
+### Honest limits
+A model this size writes plausible-looking nonsense. That is the right result for a first build: the aim is to understand the machinery, not to produce a useful assistant. After this, fine-tune a small open model (LoRA) on a narrow task and build an evaluation set for it.
+
+Reference implementations to compare with *after* writing your own: Andrej Karpathy's nanoGPT and his "Let's build GPT" lecture.
+:: lab
+style: shell
+host: gpu-box
+user: analyst
+cwd: /home/analyst
+:: brief
+You trained a small GPT for 3,000 steps. The log is `~/gpt/train.log` (CSV: `step,train_loss,val_loss`). Training loss keeps falling, which looks like progress.
+
+At which **step** was validation loss at its lowest, so the checkpoint you should keep? Answer with the step number.
+:: answer
+2000
+:: hint
+Print the step and validation loss columns: `awk -F, 'NR>1 {print $1, $3}' ~/gpt/train.log`.
+:: hint
+Read down the validation column. The best checkpoint is the row just before it starts climbing.
+:: solution
+Validation loss bottoms out at **2000** (1.55) and rises afterwards (1.61 at step 2500, 1.78 at 3000), while training loss keeps dropping. That gap is overfitting: the model is memorizing the training text. Keep the step 2000 checkpoint, or add regularization and more data. Also note step 0: 4.19 is about ln(65), exactly what a randomly initialized 65-character model should print.
+:: verify
+awk -F, 'NR>1 {print $1, $3}' ~/gpt/train.log
+:: file /home/analyst/gpt/train.log
+step,train_loss,val_loss
+0,4.19,4.19
+500,2.10,2.14
+1000,1.62,1.70
+1500,1.35,1.58
+2000,1.12,1.55
+2500,0.90,1.61
+3000,0.62,1.78
