@@ -1,16 +1,16 @@
 ## 0
 Q: What does the change failure rate measure?
 * The share of deployments that cause a failure needing a fix or rollback
-- How fast pipelines run
-- How many bugs exist in the backlog
-- How many servers fail per year
+- How quickly the pipeline runs from commit to production, averaged over all the deployments in a month
+- The number of open bugs in the backlog divided by the number of developers on the team that owns them
+- How many servers in the fleet fail their health checks each year, as a percentage of all servers
 ? It is one of the four DORA metrics.
 
 Q: What is toil in SRE?
 * Manual, repetitive, automatable work that scales with the service and has no lasting value
-- Any work that is hard
-- Writing documentation
-- On-call shifts
+- Any difficult engineering work, such as designing a new service, that takes more than a week to finish
+- Writing and reviewing documentation, runbooks and postmortems after incidents have been resolved
+- Time spent on call during nights and weekends, whether or not any alerts actually fire during the shift
 ? SRE teams cap toil and automate the worst of it.
 
 Q: What does an error budget represent?
@@ -22,17 +22,17 @@ Q: What does an error budget represent?
 
 Q: Which statement best describes DevOps?
 * Shared ownership of building and running software, with small, automated, measured changes
-- A team that owns the servers
-- A tool you install
-- A job title for the person who deploys on Fridays
+- A team that owns the servers and the network, so that developers can hand over code and walk away
+- A product you install in the pipeline that automates builds, tests and deployments for the whole company
+- A job title for the one person who deploys the code, usually late on a Friday when all else is finished
 ? It is a way of working, not just a role.
 
 ## 1
 Q: What is the benefit of building an artifact once and promoting it?
 * Production runs the exact bits that were tested
-- It saves disk space only
-- It avoids version control
-- It removes the need for tests
+- It saves disk space on the build server, which is the only real advantage of the practice in most teams
+- It avoids the need for version control, since the same file is copied between environments by hand
+- It removes the need for tests in later environments, because the artifact has already passed once
 ? Rebuilding per environment can ship something untested.
 
 Q: In GitHub Actions, what does needs: test do on a job?
@@ -44,16 +44,16 @@ Q: In GitHub Actions, what does needs: test do on a job?
 
 Q: Where should deploy credentials be kept?
 * In the CI secret store, preferably as short-lived credentials via OIDC
-- In the workflow file
-- In the README
-- In a public environment variable
+- In the workflow file itself, committed to the repository so every contributor can run the same deploy
+- In the README, next to the deploy instructions, so new team members can find them without asking
+- In a public environment variable on the repository, so forks and pull requests can also deploy
 ? Never in the repo.
 
 Q: Why pin third-party actions to a commit SHA?
 * A tag can be moved to malicious code; a SHA cannot
-- SHAs are faster
-- Tags are not supported
-- It is required for caching
+- SHAs make the workflow run faster, because the runner can skip the step that resolves a tag name
+- Tags are not supported by GitHub Actions, so a full commit hash is the only way to reference one
+- It is required for dependency caching to work, and without a SHA the cache is always ignored
 ? Supply chain risk.
 
 ## 2
@@ -66,16 +66,16 @@ Q: Why copy requirements.txt and install before copying the rest of the source i
 
 Q: How does a container differ from a virtual machine?
 * A container is an isolated process sharing the host kernel; a VM runs its own guest OS
-- A container always has more security
-- A VM has no operating system
-- They are identical
+- A container always has stronger isolation than a VM, because each one gets its own separate kernel
+- A VM has no operating system of its own and shares the host kernel with every other VM on the machine
+- A container is a full virtual machine with a smaller disk, and the two are otherwise the same thing
 ? Containers start fast but isolate less.
 
 Q: Why must secrets not be set with ENV in a Dockerfile?
 * They stay in image layers and can be read by anyone who can pull the image
-- ENV is deprecated
-- They are deleted at runtime
-- Docker encrypts them twice
+- ENV is deprecated and newer Docker versions ignore it, so the secret would never reach the container
+- They are deleted when the container starts, so the application would find an empty value at runtime
+- Docker encrypts them twice, which makes them unreadable to the application when it tries to use them
 ? docker history prints the commands.
 
 Q: What is the purpose of a multi-stage build?
@@ -88,16 +88,16 @@ Q: What is the purpose of a multi-stage build?
 ## 3
 Q: What is the role of a Kubernetes Deployment?
 * Keeps a desired number of identical pods running and manages rolling updates
-- Routes external HTTP traffic
-- Stores secrets
-- Provides a persistent disk
+- Routes external HTTP traffic from the internet to the right pods using hostnames and path rules
+- Stores secrets and configuration as encrypted objects and mounts them into each pod at start
+- Provides a persistent disk that survives pod restarts and can be attached to a different node
 ? It reconciles desired and actual pods.
 
 Q: What does the reason OOMKilled on a container mean?
 * The container exceeded its memory limit and was killed
-- The image was not found
-- The readiness probe failed
-- The node was deleted
+- The image could not be found in the registry, so the container never got as far as starting
+- The readiness probe failed too many times in a row, so the kubelet stopped the container for good
+- The node was deleted by the autoscaler while the container was still running on it at that time
 ? Exit code 137.
 
 Q: What happens to a pod that fails its readiness probe?
@@ -109,17 +109,17 @@ Q: What happens to a pod that fails its readiness probe?
 
 Q: Which command shows the events that explain why a pod is Pending?
 * kubectl describe pod
-- kubectl apply
-- kubectl delete pod
-- kubectl scale
+- kubectl apply -f pod.yaml, which reapplies the manifest and prints the scheduler's reasoning
+- kubectl delete pod, which removes the pod and prints the events that led to its removal
+- kubectl scale deployment, which resizes the replica count and prints any scheduling failures
 ? Events are at the bottom of describe.
 
 ## 4
 Q: What does terraform plan do?
 * Shows what would change without changing anything
-- Applies the configuration
-- Destroys all resources
-- Formats the files
+- Applies the configuration to the real infrastructure after asking the user to confirm each change
+- Destroys every resource that is no longer listed in the configuration, without any prompt
+- Formats the configuration files so they follow the standard style and writes the result back
 ? Always read it before apply.
 
 Q: What does -/+ mean in a plan?
@@ -131,16 +131,16 @@ Q: What does -/+ mean in a plan?
 
 Q: Why store Terraform state remotely with locking?
 * So the team shares one record and two applies cannot collide
-- To make plans faster
-- To avoid providers
-- Because state is encrypted automatically
+- It makes plans run faster, because the provider can skip reading the real resources each time
+- It avoids the need for any providers, since the remote backend talks to the cloud for you
+- Because state is encrypted automatically on every laptop, so a remote copy adds no real benefit
 ? Local state is a team risk.
 
 Q: Why prefer for_each over count for similar resources?
 * Items are keyed by name, so removing one does not renumber and destroy the others
-- It is faster
-- count is deprecated
-- for_each needs no state
+- It runs faster than count, because Terraform creates every keyed resource in parallel by default
+- count is deprecated and will be removed from the language, so new code should avoid using it at all
+- for_each needs no state file, so the resources it creates are never tracked between plan runs
 ? Index shifts cause surprise destroys.
 
 ## 5
@@ -153,16 +153,16 @@ Q: Which are the four golden signals?
 
 Q: A 99.9 percent SLO over 30 days allows about how much full outage?
 * About 43 minutes
-- About 4 minutes
-- About 7 hours
-- None
+- About 4 minutes, which is the downtime allowed by a 99.99 percent target over the same period
+- About 7 hours, which is the downtime allowed by a 99 percent target over the same period
+- None at all, because any full outage counts against the budget and breaks the objective right away
 ? 0.1 percent of 43,200 minutes.
 
 Q: What should a page alert on?
 * Symptoms users feel, with an actionable runbook
-- Every CPU spike
-- Anything that changes
-- Only disk usage
+- Every CPU spike above 80 percent, so that the on-call engineer sees problems before the users do
+- Any change to the system, so that the team is told whenever a deploy, a config edit or a scale-up happens
+- Only disk usage, because disk filling up is the one failure that always needs a person at once
 ? Alert fatigue hides real pages.
 
 Q: Why is an unbounded label such as user ID dangerous in Prometheus?
@@ -175,16 +175,16 @@ Q: Why is an unbounded label such as user ID dangerous in Prometheus?
 ## 6
 Q: What is the first priority when a bad deploy causes an outage?
 * Mitigate, for example roll back, then diagnose
-- Find who to blame
-- Write the postmortem
-- Wait for more data
+- Find out who made the change, so that the right person can be asked to explain what went wrong
+- Write the postmortem while the details are fresh, before anyone touches the running system again
+- Wait for more data to arrive before touching anything, so that the root cause is fully understood
 ? Stop the harm first.
 
 Q: What does an incident commander do?
 * Coordinates the response and decides, without typing the fixes
-- Writes all the code
-- Talks only to the press
-- Owns the postmortem alone
+- Writes all of the fixes personally, because one person making the changes avoids confusion
+- Talks only to the press and customers, and leaves the technical response to the engineers
+- Owns the postmortem alone and decides who is to blame for the outage once it has been resolved
 ? Separating roles keeps response calm.
 
 Q: What does blameless mean in a postmortem?
@@ -196,17 +196,17 @@ Q: What does blameless mean in a postmortem?
 
 Q: Which is a good postmortem action item?
 * Specific, owned and dated, such as adding a lock-time check to migration review by Dec 12
-- Be more careful
-- Try harder next time
-- Avoid deploying
+- Engineers should be more careful when they change the database, and review each other's work
+- Try harder next time to catch problems before they reach production, especially on Fridays
+- Avoid deploying changes on days when the on-call rotation is short of people for the week
 ? Vague items do not change anything.
 
 ## 7
 Q: In a canary release, what do you compare the canary against?
 * A baseline running the old version at the same time
-- Last month's average
-- Nothing; trust it
-- The developer's laptop
+- Last month's average for the same metric, taken from the dashboard before the release began
+- Nothing, because the canary is trusted and only watched to see whether it crashes outright
+- The developer's laptop, where the new version was tested before it was shipped to the canary
 ? Compare like with like under the same traffic.
 
 Q: What is the safe order for removing a database column in use?
@@ -218,14 +218,14 @@ Q: What is the safe order for removing a database column in use?
 
 Q: What is a feature flag best used for?
 * Releasing code gradually and turning it off instantly without a deploy
-- Hiding secrets
-- Speeding up builds
-- Replacing tests
+- Hiding secrets from the source code, so that keys are only loaded when the flag is turned on
+- Speeding up builds, because disabled code paths are skipped by the compiler and never tested
+- Replacing tests, because a feature behind a flag is checked in production by real users instead
 ? Separate deploying from releasing.
 
 Q: What does GitOps mean?
 * Git is the source of truth for desired state and a controller applies it
-- Using git for backups
-- Deploying from laptops
-- Writing code in Git only
+- Using git for backups of the servers, so that each machine can be restored from its repository
+- Deploying from developers' laptops with git commands, so no pipeline or build server is needed
+- Writing application code only in Git hosting web editors instead of in a local editor or IDE
 ? Rollback is a git revert.
