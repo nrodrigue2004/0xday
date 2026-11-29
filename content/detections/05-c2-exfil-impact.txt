@@ -1,0 +1,356 @@
+# Command and control, exfiltration, impact.
+
+=== Beaconing: regular connections to one destination
+attack: T1071.001, T1573
+tactic: command-and-control
+platform: network
+source: Proxy logs, Zeek conn.log, firewall logs, Defender DeviceNetworkEvents
+level: medium
+why: Most implants check in on a timer: every 60 seconds plus or minus a bit of jitter. People and browsers are bursty. So a source that connects to the same destination many times a day with very even gaps between connections (low standard deviation compared to the average gap) stands out, even when the traffic is encrypted.
+fp: Update checkers, telemetry, NTP, monitoring agents and chat apps beacon too. Expect to build an allow-list of destinations; the ones left over are your hunt list.
+triage: Look up the destination: domain age, hosting provider, certificate, how many other hosts talk to it (rare is worse).
+triage: Find the process on the source host that owns the connection (Sysmon 3, DeviceNetworkEvents).
+triage: Compare the gap (say 60s) and jitter with known C2 defaults; then pull the binary for analysis.
+test: In a lab: while true; do curl -s http://LAB-IP:8000/ >/dev/null; sleep 60; done for an hour, then run the query.
+--- sigma
+# No Sigma version. Sigma correlations count events or distinct values;
+# they cannot measure how evenly spaced the events are. Run the SPL or KQL
+# below as a scheduled hunt (daily is plenty) rather than a real-time alert.
+--- spl
+index=proxy earliest=-24h
+| sort 0 _time
+| streamstats current=f last(_time) as prev_time by src dest
+| eval gap=_time-prev_time
+| stats count avg(gap) as avg_gap stdev(gap) as sd_gap by src dest
+| where count >= 20 AND sd_gap < avg_gap * 0.1
+| eval avg_gap=round(avg_gap, 1), jitter_pct=round(sd_gap / avg_gap * 100, 1)
+| sort jitter_pct
+--- kql
+DeviceNetworkEvents
+| where Timestamp > ago(1d) and RemoteIPType == "Public"
+| summarize times = make_list(Timestamp, 10000) by DeviceName, RemoteIP, RemoteUrl, InitiatingProcessFileName
+| where array_length(times) >= 20
+| mv-apply t = times to typeof(datetime) on (
+    order by t asc
+    | extend gap = datetime_diff('second', t, prev(t))
+    | summarize n = count(), avg_gap = avg(gap), sd_gap = stdev(gap))
+| where sd_gap < avg_gap * 0.1
+| extend jitter_pct = round(sd_gap / avg_gap * 100, 1)
+| order by jitter_pct asc
+
+=== DNS tunneling: long or many unique subdomains
+attack: T1071.004, T1048.003
+tactic: command-and-control
+platform: network
+source: DNS server logs, Zeek dns.log, Sysmon 22 (DnsQuery), Sentinel DnsEvents
+level: medium
+why: DNS gets out of almost every network, so tools like iodine and dnscat2 (and some malware) hide data in subdomain labels: aGVsbG8gd29ybGQ.evil.example. That means long, random-looking labels and hundreds of unique names under one parent domain from one client.
+fp: CDNs, anti-virus cloud lookups and some security products use long hashed subdomains. Tune by parent domain.
+triage: Look at the parent domain: when was it registered, who hosts its name servers?
+triage: Try decoding a few labels (Base32 or Base64 or hex) to see what is leaving.
+triage: Find the process on the client making the queries (Sysmon 22 Image).
+test: In a lab, run dnscat2 between two VMs you control, or a loop of nslookup $(head -c 30 /dev/urandom | base32 | tr -d =).lab.example.
+--- sigma
+title: DNS query with a very long label
+id: {id}
+status: experimental
+description: A first label of 45+ characters, typical of DNS tunneling and data exfiltration.
+logsource:
+    category: dns
+detection:
+    selection:
+        query|re: '^[A-Za-z0-9_-]{45,}\.'
+    condition: selection
+falsepositives:
+    - CDN and AV cloud lookups with hashed names (filter by parent domain)
+level: medium
+tags:
+    - attack.command-and-control
+    - attack.t1071.004
+--- spl
+index=zeek sourcetype="bro:dns:json"
+| rename id.orig_h as src
+| eval qlen=len(query)
+| rex field=query "(?<parent>[^.]+\.[^.]+)$"
+| bin _time span=1h
+| stats dc(query) as unique_names avg(qlen) as avg_len max(qlen) as max_len by _time src parent
+| where unique_names > 200 AND avg_len > 40
+--- kql
+DnsEvents
+| where QueryType in ("A", "AAAA", "TXT", "CNAME", "MX", "NULL")
+| extend parent = extract(@"([^.]+\.[^.]+)$", 1, Name), qlen = strlen(Name)
+| summarize unique_names = dcount(Name), avg_len = avg(qlen), max_len = max(qlen)
+    by ClientIP, parent, bin(TimeGenerated, 1h)
+| where unique_names > 200 and avg_len > 40
+
+=== Large upload to a rare destination
+attack: T1048, T1567
+tactic: exfiltration
+platform: network
+source: Proxy logs (bytes_out), firewall or Zeek conn.log (orig_bytes), Sentinel CommonSecurityLog (SentBytes)
+level: medium
+why: Before ransomware, most crews steal data for double extortion. That shows up as one internal host sending hundreds of megabytes or more to a single destination it does not usually talk to. Normal traffic downloads far more than it uploads.
+fp: Backups to cloud storage, video calls, large email attachments, developers pushing containers. Allow-list sanctioned backup destinations and focus on the rest.
+triage: Who is the destination (cloud storage, a VPS, a file-sharing site)? Is the company actually using it?
+triage: Which process sent it (rclone, a browser, WinSCP, curl)?
+triage: Estimate what was taken from file access logs on the source and on file servers it read from.
+test: In a lab, upload a 600 MB random file from one VM to another with scp and run the query against your firewall or Zeek data.
+--- sigma
+# No Sigma version. Core Sigma has no "sum of a field" correlation, and the
+# signal here is volume, not a pattern in one event. Use the SPL or KQL as a
+# daily hunt; some newer backends support a value_sum correlation if you want it in Sigma.
+--- spl
+index=proxy earliest=-24h
+| stats sum(bytes_out) as sent sum(bytes_in) as received dc(src) as clients by dest
+| where clients <= 2 AND sent > 500*1024*1024 AND sent > received
+| eval sent_mb=round(sent/1024/1024, 1)
+| sort - sent_mb
+--- kql
+CommonSecurityLog
+| where TimeGenerated > ago(1d) and DeviceAction in ("allow", "accept", "Allow")
+| summarize sent = sum(SentBytes), received = sum(ReceivedBytes), clients = dcount(SourceIP) by DestinationIP
+| where clients <= 2 and sent > 500 * 1024 * 1024 and sent > received
+| extend sent_mb = round(sent / 1048576.0, 1)
+| order by sent_mb desc
+
+=== rclone or another cloud-sync tool run on a server
+attack: T1567.002
+tactic: exfiltration
+platform: windows
+source: Sysmon 1 or 4688, Defender DeviceProcessEvents
+level: high
+why: rclone is the favourite exfil tool of many ransomware crews: one binary, dozens of cloud backends, fast. It is often renamed, but its PE metadata still says "Rsync for cloud storage", and its command line has telltale words like copy, sync, --transfers and a remote:path.
+fp: Admins who use rclone for real backups. Those should be on a known host with a known config file.
+triage: Read the remote name and config path from the command line, and open the config to see the destination.
+triage: Check bytes out from the host at the same time.
+triage: Assume the data is gone: work out which shares it read, and start the breach process.
+test: rclone copy C:\Users\Public\labdata remote:test --transfers 4 with a lab remote (for example a local MinIO or SFTP target).
+--- sigma
+title: rclone or cloud-sync tool executed
+id: {id}
+status: experimental
+description: rclone (by name, PE description or command-line pattern) or MEGAsync command-line tools.
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        - Image|endswith: '\rclone.exe'
+        - Description: 'Rsync for cloud storage'
+        - Image|endswith:
+            - '\MEGAcmd.exe'
+            - '\mega-put.exe'
+    selection_cli:
+        CommandLine|contains|all:
+            - ' copy '
+            - '--transfers'
+    selection_cli2:
+        CommandLine|contains:
+            - ' mega:'
+            - ' pcloud:'
+            - '--config '
+            - '--no-check-certificate'
+            - '--ignore-existing'
+    condition: selection_img or selection_cli or (selection_cli2 and selection_cli)
+falsepositives:
+    - Sanctioned backup jobs (filter the host and config path)
+level: high
+tags:
+    - attack.exfiltration
+    - attack.t1567.002
+--- spl
+index=sysmon EventCode=1
+  (Image="*\\rclone.exe" OR Description="Rsync for cloud storage" OR Image="*\\MEGAcmd.exe" OR Image="*\\mega-put.exe"
+   OR (CommandLine="* copy *" CommandLine="*--transfers*"))
+| table _time host User Image Description CommandLine
+--- kql
+DeviceProcessEvents
+| where FileName in~ ("rclone.exe", "MEGAcmd.exe", "mega-put.exe")
+     or ProcessVersionInfoFileDescription == "Rsync for cloud storage"
+     or (ProcessCommandLine contains " copy " and ProcessCommandLine has "--transfers")
+| project Timestamp, DeviceName, AccountName, FileName, ProcessVersionInfoFileDescription, ProcessCommandLine
+
+=== Backups and recovery being destroyed
+attack: T1490
+tactic: impact
+platform: windows
+source: Sysmon 1 or 4688, Defender DeviceProcessEvents
+level: critical
+why: Ransomware deletes shadow copies, the backup catalog and Windows recovery before it encrypts, so the victim cannot roll back. These commands are rare in normal operations and usually come minutes before the encryption starts, which makes this one of the most valuable "drop everything" alerts you can have.
+fp: Disk cleanup scripts that prune shadow copies (they should use a specific /for= and /oldest, not /all).
+triage: Act first: isolate the host. Minutes count here.
+triage: Check other hosts for the same command in the last hour: ransomware is usually pushed to many machines at once (GPO, PsExec, scheduled tasks).
+triage: Then trace back how it was launched and from where.
+test: vssadmin list shadows is safe to run; for the alert itself use a disposable lab VM: vssadmin delete shadows /all /quiet.
+--- sigma
+title: Backups and recovery being destroyed
+id: {id}
+status: experimental
+description: Shadow copy deletion, backup catalog deletion or recovery disabled.
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_vss:
+        CommandLine|contains|all:
+            - 'vssadmin'
+            - 'delete'
+            - 'shadows'
+    selection_wmic:
+        CommandLine|contains|all:
+            - 'shadowcopy'
+            - 'delete'
+    selection_ps:
+        CommandLine|contains|all:
+            - 'Win32_ShadowCopy'
+            - 'Delete'
+    selection_wbadmin:
+        CommandLine|contains|all:
+            - 'wbadmin'
+            - 'delete'
+    selection_bcd:
+        CommandLine|contains:
+            - 'recoveryenabled no'
+            - 'bootstatuspolicy ignoreallfailures'
+    selection_resize:
+        CommandLine|contains|all:
+            - 'vssadmin'
+            - 'resize shadowstorage'
+    condition: 1 of selection_*
+falsepositives:
+    - Shadow-copy pruning scripts (should not use /all)
+level: critical
+tags:
+    - attack.impact
+    - attack.t1490
+--- spl
+index=sysmon EventCode=1
+  ((CommandLine="*vssadmin*" CommandLine="*delete*" CommandLine="*shadows*")
+   OR (CommandLine="*shadowcopy*" CommandLine="*delete*")
+   OR (CommandLine="*Win32_ShadowCopy*" CommandLine="*Delete*")
+   OR (CommandLine="*wbadmin*" CommandLine="*delete*")
+   OR CommandLine="*recoveryenabled no*" OR CommandLine="*bootstatuspolicy ignoreallfailures*"
+   OR (CommandLine="*vssadmin*" CommandLine="*resize shadowstorage*"))
+| table _time host User ParentImage CommandLine
+--- kql
+DeviceProcessEvents
+| where (ProcessCommandLine has "vssadmin" and ProcessCommandLine has "delete" and ProcessCommandLine has "shadows")
+     or (ProcessCommandLine has "shadowcopy" and ProcessCommandLine has "delete")
+     or (ProcessCommandLine has "Win32_ShadowCopy" and ProcessCommandLine has "Delete")
+     or (ProcessCommandLine has "wbadmin" and ProcessCommandLine has "delete")
+     or ProcessCommandLine has_any ("recoveryenabled no", "bootstatuspolicy ignoreallfailures")
+     or (ProcessCommandLine has "vssadmin" and ProcessCommandLine has "resize shadowstorage")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, ProcessCommandLine
+
+=== Mass file changes by one process (possible encryption)
+attack: T1486
+tactic: impact
+platform: windows
+source: Sysmon 11 (FileCreate) and 2 or 23/26 depending on config, Defender DeviceFileEvents, file-server audit 4663
+level: critical
+why: Encryption touches thousands of files fast, often renaming them to a new extension and dropping a ransom note in every folder. Counting file writes or renames per process per host over a few minutes catches it regardless of the family.
+fp: Backup software, sync clients (OneDrive), compilers, archive tools and antivirus scans. Allow-list by signed process, not by name.
+triage: Isolate the host immediately, then check which process and account are doing the writing.
+triage: Look at one of the new files and the ransom note for the family name.
+triage: Check file servers: if the process is writing over SMB, the server sees it as the user's session, so find the source workstation.
+test: In a disposable lab VM, a script that renames 500 dummy files to .locked inside a test folder.
+--- sigma
+title: File created
+name: file_write
+id: {id}
+status: experimental
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection:
+        TargetFilename|contains: '\Users\'
+    filter_known:
+        Image|endswith:
+            - '\OneDrive.exe'
+            - '\MsMpEng.exe'
+    condition: selection and not filter_known
+level: informational
+---
+title: Mass file changes by one process
+id: {id2}
+status: experimental
+correlation:
+    type: event_count
+    rules:
+        - file_write
+    group-by:
+        - Computer
+        - Image
+    timespan: 5m
+    condition:
+        gte: 500
+level: critical
+tags:
+    - attack.impact
+    - attack.t1486
+--- spl
+index=sysmon EventCode=11 TargetFilename="*\\Users\\*" NOT (Image="*\\OneDrive.exe" OR Image="*\\MsMpEng.exe")
+| rex field=TargetFilename "\.(?<ext>[^.\\\\]+)$"
+| bin _time span=5m
+| stats count dc(ext) as exts values(ext) as ext_list by _time host Image
+| where count >= 500
+--- kql
+DeviceFileEvents
+| where ActionType in ("FileCreated", "FileRenamed", "FileModified")
+| where InitiatingProcessFileName !in~ ("OneDrive.exe", "MsMpEng.exe")
+| extend ext = tostring(split(FileName, ".")[-1])
+| summarize files = count(), exts = make_set(ext, 20) by DeviceName, InitiatingProcessFileName, bin(Timestamp, 5m)
+| where files >= 500
+
+=== Password-protected archive created before exfiltration
+attack: T1560.001
+tactic: collection
+platform: windows
+source: Sysmon 1 or 4688, Defender DeviceProcessEvents
+level: medium
+why: Before data leaves, it usually gets packed: 7-Zip, WinRAR or rar.exe with a password so DLP and proxies cannot see inside. A password flag plus a large source folder (a file share, a user profile, a database dump) is staging.
+fp: Users zipping files to email securely, backup scripts. The rule is most useful on servers, where people rarely run 7-Zip by hand.
+triage: Read the archive path and source folder from the command line: what was collected?
+triage: Look for the archive leaving next (large upload, rclone, browser upload) in the following hour.
+triage: Check who ran it and how they got onto the server.
+test: 7z a -pLabPass123 -mhe=on C:\Users\Public\stage.7z C:\Users\Public\Documents
+--- sigma
+title: Password-protected archive created
+id: {id}
+status: experimental
+description: 7-Zip or WinRAR command lines that set an archive password (and often encrypt headers).
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_7z:
+        Image|endswith:
+            - '\7z.exe'
+            - '\7za.exe'
+            - '\7zr.exe'
+        CommandLine|contains: ' -p'
+    selection_rar:
+        Image|endswith:
+            - '\rar.exe'
+            - '\WinRAR.exe'
+        CommandLine|contains:
+            - ' -hp'
+            - ' -p'
+    condition: 1 of selection_*
+falsepositives:
+    - Users encrypting attachments, backup jobs
+level: medium
+tags:
+    - attack.collection
+    - attack.t1560.001
+--- spl
+index=sysmon EventCode=1
+  (((Image="*\\7z.exe" OR Image="*\\7za.exe" OR Image="*\\7zr.exe") CommandLine="* -p*")
+   OR ((Image="*\\rar.exe" OR Image="*\\WinRAR.exe") (CommandLine="* -hp*" OR CommandLine="* -p*")))
+| table _time host User ParentImage CommandLine
+--- kql
+DeviceProcessEvents
+| where (FileName in~ ("7z.exe", "7za.exe", "7zr.exe") and ProcessCommandLine contains " -p")
+     or (FileName in~ ("rar.exe", "WinRAR.exe") and ProcessCommandLine matches regex @"\s-(hp|p)")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, ProcessCommandLine

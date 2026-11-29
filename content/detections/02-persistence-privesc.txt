@@ -1,0 +1,430 @@
+# Persistence and privilege escalation.
+
+=== Scheduled task created to run from a user-writable path
+attack: T1053.005
+tactic: persistence
+platform: windows
+source: Sysmon 1 or 4688 (schtasks command line), Security 4698 (task registered, needs "Audit Other Object Access Events"), Defender DeviceProcessEvents
+level: medium
+why: Scheduled tasks are the most common Windows persistence after Run keys. Legitimate software installs its binaries under Program Files; a task that runs something from AppData, Temp, Users\Public or ProgramData, or that runs a script interpreter, deserves a look.
+fp: Per-user updaters (browsers, Teams, Zoom) do live in AppData and create tasks. Allow-list by task name and signer after checking.
+triage: Get the task's action: schtasks /query /tn "NAME" /v /fo list, or read the 4698 TaskContent XML.
+triage: Hash and look up the binary or script it points to; check who created it (SubjectUserName) and from which parent process.
+triage: Check if the same task name exists on other hosts (an attacker reusing it is your best pivot).
+test: schtasks /create /tn "lab-updater" /tr "C:\Users\Public\evil.bat" /sc onlogon, then schtasks /delete /tn "lab-updater" /f.
+--- sigma
+title: Scheduled task created to run from a user-writable path
+id: {id}
+status: experimental
+description: schtasks /create with a payload in a user-writable folder or a script interpreter.
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        Image|endswith: '\schtasks.exe'
+        CommandLine|contains|windash: '-create'
+    selection_payload:
+        CommandLine|contains:
+            - '\AppData\'
+            - '\Temp\'
+            - '\Users\Public\'
+            - '\ProgramData\'
+            - 'powershell'
+            - 'cmd /c'
+            - 'cmd.exe /c'
+            - 'mshta'
+            - 'wscript'
+            - 'rundll32'
+    condition: selection_img and selection_payload
+falsepositives:
+    - Per-user application updaters (allow-list by task name and signer)
+level: medium
+tags:
+    - attack.persistence
+    - attack.execution
+    - attack.t1053.005
+--- spl
+index=sysmon EventCode=1 Image="*\\schtasks.exe" (CommandLine="*/create*" OR CommandLine="*-create*")
+  (CommandLine="*\\AppData\\*" OR CommandLine="*\\Temp\\*" OR CommandLine="*\\Users\\Public\\*"
+   OR CommandLine="*\\ProgramData\\*" OR CommandLine="*powershell*" OR CommandLine="*cmd /c*"
+   OR CommandLine="*cmd.exe /c*" OR CommandLine="*mshta*" OR CommandLine="*wscript*" OR CommandLine="*rundll32*")
+| table _time host User ParentImage CommandLine
+--- kql
+DeviceProcessEvents
+| where FileName =~ "schtasks.exe" and ProcessCommandLine has_any ("/create", "-create")
+| where ProcessCommandLine has_any (@"\AppData\", @"\Temp\", @"\Users\Public\", @"\ProgramData\",
+          "powershell", "cmd /c", "cmd.exe /c", "mshta", "wscript", "rundll32")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, ProcessCommandLine
+
+=== Run key set to a suspicious value
+attack: T1547.001
+tactic: persistence
+platform: windows
+source: Sysmon 13 (registry value set), Defender DeviceRegistryEvents
+level: medium
+why: HKCU and HKLM ...\CurrentVersion\Run and RunOnce start a program at every logon. It is the oldest persistence trick and still everywhere. The value data tells you most of what you need: a script interpreter or a user-writable path is the red flag.
+fp: Lots of apps set Run keys (chat clients, updaters, OEM tools). That is why this rule filters on the value data, not just the key.
+triage: Read the value data in full and hash whatever it points to.
+triage: Find the process that wrote it (Sysmon 13 Image, InitiatingProcessFileName).
+triage: Check other hosts for the same value name.
+test: reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v labtest /d "powershell -w hidden -c calc" /f, then reg delete the value.
+--- sigma
+title: Run key set to a suspicious value
+id: {id}
+status: experimental
+description: A Run or RunOnce value pointing at a script interpreter or a user-writable folder.
+logsource:
+    category: registry_set
+    product: windows
+detection:
+    selection_key:
+        TargetObject|contains:
+            - '\Software\Microsoft\Windows\CurrentVersion\Run\'
+            - '\Software\Microsoft\Windows\CurrentVersion\RunOnce\'
+            - '\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run\'
+    selection_data:
+        Details|contains:
+            - 'powershell'
+            - 'cmd /c'
+            - 'cmd.exe /c'
+            - 'mshta'
+            - 'wscript'
+            - 'cscript'
+            - 'rundll32'
+            - 'regsvr32'
+            - '\AppData\Local\Temp\'
+            - '\Users\Public\'
+    condition: selection_key and selection_data
+falsepositives:
+    - Software that launches through a script wrapper (rare; verify the signer)
+level: medium
+tags:
+    - attack.persistence
+    - attack.t1547.001
+--- spl
+index=sysmon EventCode=13 (TargetObject="*\\CurrentVersion\\Run\\*" OR TargetObject="*\\CurrentVersion\\RunOnce\\*")
+  (Details="*powershell*" OR Details="*cmd /c*" OR Details="*cmd.exe /c*" OR Details="*mshta*"
+   OR Details="*wscript*" OR Details="*cscript*" OR Details="*rundll32*" OR Details="*regsvr32*"
+   OR Details="*\\AppData\\Local\\Temp\\*" OR Details="*\\Users\\Public\\*")
+| table _time host User Image TargetObject Details
+--- kql
+DeviceRegistryEvents
+| where ActionType == "RegistryValueSet"
+| where RegistryKey has_any (@"\CurrentVersion\Run", @"\CurrentVersion\RunOnce")
+| where RegistryValueData has_any ("powershell", "cmd /c", "cmd.exe /c", "mshta", "wscript", "cscript",
+          "rundll32", "regsvr32", @"\AppData\Local\Temp\", @"\Users\Public\")
+| project Timestamp, DeviceName, InitiatingProcessFileName, RegistryKey, RegistryValueName, RegistryValueData
+
+=== New service installed with a suspicious binary path
+attack: T1543.003, T1569.002
+tactic: persistence
+platform: windows
+source: System 7045 (Service Control Manager), Security 4697 (needs "Audit Security System Extension")
+level: high
+why: A service runs as SYSTEM and survives reboots, so it is both persistence and privilege escalation. PsExec, Impacket's psexec and smbexec, Cobalt Strike's jump commands and plenty of ransomware all install a service. Their binary paths look nothing like a normal driver or vendor service.
+fp: Software installs and deployment tools (some push agents with a service in Windows\Temp). Expect a burst on patch nights.
+triage: Read ServiceName, ImagePath (7045) or ServiceFileName (4697) and the account that installed it.
+triage: If the path is a %COMSPEC% /c echo command, that is Impacket smbexec. A random 4-8 letter exe in %SystemRoot% is Impacket psexec. PSEXESVC is Sysinternals PsExec.
+triage: Find the remote logon (4624 type 3) on the host just before; it gives you the source machine.
+test: sc create labsvc binPath= "cmd.exe /c whoami > C:\Users\Public\out.txt" then sc start labsvc and sc delete labsvc. Or run PsExec against a lab VM.
+--- sigma
+title: New service installed with a suspicious binary path
+id: {id}
+status: experimental
+description: Service install event whose image path is a shell, a script, a user-writable folder or a known remote-exec tool.
+logsource:
+    product: windows
+    service: system
+detection:
+    selection_event:
+        Provider_Name: 'Service Control Manager'
+        EventID: 7045
+    selection_path:
+        - ImagePath|contains:
+            - 'cmd.exe'
+            - '%COMSPEC%'
+            - 'powershell'
+            - 'mshta'
+            - 'rundll32'
+            - '\AppData\'
+            - '\Users\Public\'
+            - '\Windows\Temp\'
+            - '\\127.0.0.1\'
+            - '\ADMIN$\'
+        - ServiceName: 'PSEXESVC'
+    condition: selection_event and selection_path
+falsepositives:
+    - Deployment tools that stage agents in Windows\Temp
+level: high
+tags:
+    - attack.persistence
+    - attack.t1543.003
+    - attack.execution
+    - attack.t1569.002
+--- spl
+index=wineventlog source="XmlWinEventLog:System" EventCode=7045
+  (ImagePath="*cmd.exe*" OR ImagePath="*%COMSPEC%*" OR ImagePath="*powershell*" OR ImagePath="*mshta*"
+   OR ImagePath="*rundll32*" OR ImagePath="*\\AppData\\*" OR ImagePath="*\\Users\\Public\\*"
+   OR ImagePath="*\\Windows\\Temp\\*" OR ImagePath="*\\ADMIN$\\*" OR ServiceName="PSEXESVC")
+| table _time host ServiceName ImagePath ServiceType StartType AccountName
+--- kql
+SecurityEvent
+| where EventID == 4697
+| where ServiceFileName has_any ("cmd.exe", "%COMSPEC%", "powershell", "mshta", "rundll32",
+          @"\AppData\", @"\Users\Public\", @"\Windows\Temp\", @"\ADMIN$\")
+     or ServiceName == "PSEXESVC"
+| project TimeGenerated, Computer, SubjectUserName, ServiceName, ServiceFileName, ServiceAccount
+
+=== User added to a privileged group
+attack: T1098
+tactic: persistence
+platform: windows
+source: Security 4728 (global group), 4732 (local group), 4756 (universal group) on domain controllers and member hosts
+level: high
+why: Adding a foothold account to Administrators or Domain Admins is how an attacker makes access stick and grows it. It is also something your change process should know about in advance, so every hit is either a ticket or an incident.
+fp: Real admin changes. Match against your change tickets; anything without one is a finding even if it was "just IT".
+triage: Who added whom (SubjectUserName adds MemberName or MemberSid to TargetUserName, which in these events is the group).
+triage: Check for a matching change ticket.
+triage: Look at the added account: new? (4720 recently), service account? logged on from where?
+triage: If unauthorized, remove the membership, disable the account and review what it did while privileged.
+test: net localgroup administrators labuser /add on a lab host, then net localgroup administrators labuser /delete.
+--- sigma
+title: User added to a privileged group
+id: {id}
+status: experimental
+description: Member added to Administrators, Domain Admins, Enterprise Admins or another high-value group.
+logsource:
+    product: windows
+    service: security
+detection:
+    selection_event:
+        EventID:
+            - 4728
+            - 4732
+            - 4756
+    selection_group:
+        TargetUserName:
+            - 'Administrators'
+            - 'Domain Admins'
+            - 'Enterprise Admins'
+            - 'Schema Admins'
+            - 'Account Operators'
+            - 'Backup Operators'
+            - 'Server Operators'
+            - 'DnsAdmins'
+            - 'Remote Desktop Users'
+    condition: selection_event and selection_group
+falsepositives:
+    - Approved admin changes (check the ticket)
+level: high
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1098
+--- spl
+index=wineventlog source="XmlWinEventLog:Security" EventCode IN (4728, 4732, 4756)
+  TargetUserName IN ("Administrators", "Domain Admins", "Enterprise Admins", "Schema Admins",
+                     "Account Operators", "Backup Operators", "Server Operators", "DnsAdmins",
+                     "Remote Desktop Users")
+| table _time host EventCode SubjectUserName MemberName MemberSid TargetUserName
+--- kql
+SecurityEvent
+| where EventID in (4728, 4732, 4756)
+| where TargetUserName in~ ("Administrators", "Domain Admins", "Enterprise Admins", "Schema Admins",
+          "Account Operators", "Backup Operators", "Server Operators", "DnsAdmins", "Remote Desktop Users")
+| project TimeGenerated, Computer, EventID, SubjectUserName, MemberName, MemberSid, TargetUserName
+
+=== New local or domain account created
+attack: T1136.001, T1136.002
+tactic: persistence
+platform: windows, linux
+source: Security 4720 (Windows), auditd or /var/log/auth.log useradd lines (Linux), Defender DeviceEvents
+level: medium
+why: A new account is a quiet backdoor. On a workstation or server, local accounts should almost never be created outside imaging. On a domain, new accounts should come from your HR or provisioning workflow, at predictable times, by predictable admins.
+fp: Onboarding and provisioning tools. Baseline who and what normally creates accounts (often one service account) and alert on anything else.
+triage: Check the creator (SubjectUserName) and the time against provisioning norms.
+triage: Look for a follow-up group add (4728/4732/4756) within the hour: create-then-elevate is the attacker pattern.
+triage: Check if the new account has logged on, and from where.
+test: net user labtemp P@ssw0rd-lab! /add, then net user labtemp /delete. On Linux: sudo useradd labtemp then sudo userdel labtemp.
+--- sigma
+title: New local or domain account created
+id: {id}
+status: experimental
+description: User account created (4720). Tune by filtering your provisioning account.
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4720
+    filter_provisioning:
+        SubjectUserName: 'svc-provisioning'   # replace with your real provisioning account(s)
+    condition: selection and not filter_provisioning
+falsepositives:
+    - Onboarding by admins not in the filter
+level: medium
+tags:
+    - attack.persistence
+    - attack.t1136.001
+    - attack.t1136.002
+--- spl
+(index=wineventlog source="XmlWinEventLog:Security" EventCode=4720 SubjectUserName!="svc-provisioning")
+OR (index=linux sourcetype=linux_secure "new user:")
+| eval new_account=coalesce(TargetUserName, mvindex(split(mvindex(split(_raw, "name="), 1), ","), 0))
+| table _time host SubjectUserName new_account
+--- kql
+SecurityEvent
+| where EventID == 4720 and SubjectUserName !~ "svc-provisioning"
+| project TimeGenerated, Computer, SubjectUserName, NewAccount = TargetUserName
+| join kind=leftouter (
+    SecurityEvent
+    | where EventID in (4728, 4732, 4756)
+    | project AddedTime = TimeGenerated, MemberName, Group = TargetUserName
+  ) on $left.NewAccount == $right.MemberName
+
+=== SSH authorized_keys modified
+attack: T1098.004
+tactic: persistence
+platform: linux
+source: auditd file watch (-w /root/.ssh -p wa -k ssh_keys and the same for /home), Sysmon for Linux 11, Defender DeviceFileEvents
+level: medium
+why: Dropping a public key into ~/.ssh/authorized_keys gives an attacker password-less SSH that survives password resets. It is one line of shell and easy to miss without a file watch.
+fp: Users adding their own keys, configuration management (Ansible, Puppet, cloud-init) writing keys. Allow-list those processes.
+triage: Diff the file against your known keys (or config management) and read the key comment (often user@attacker-box).
+triage: Check which process wrote it: sshd child shell, web server, or a cron job.
+triage: Check auth.log for "Accepted publickey" logins using the new key fingerprint (ssh-keygen -lf).
+test: echo "ssh-ed25519 AAAAlabkey lab@test" >> ~/.ssh/authorized_keys on a lab VM with the audit rule on, then remove the line.
+--- sigma
+title: SSH authorized_keys modified
+id: {id}
+status: experimental
+description: Write to an authorized_keys file by something other than config management.
+logsource:
+    category: file_event
+    product: linux
+detection:
+    selection:
+        TargetFilename|endswith:
+            - '/.ssh/authorized_keys'
+            - '/.ssh/authorized_keys2'
+    filter_cm:
+        Image|endswith:
+            - '/puppet'
+            - '/ansible-playbook'
+            - '/cloud-init'
+    condition: selection and not filter_cm
+falsepositives:
+    - Users managing their own keys
+level: medium
+tags:
+    - attack.persistence
+    - attack.t1098.004
+--- spl
+index=linux sourcetype=linux:audit key=ssh_keys type=PATH name="*authorized_keys*"
+| stats values(name) as file values(exe) as process by _time host auid
+--- kql
+DeviceFileEvents
+| where FolderPath endswith "/.ssh/authorized_keys" or FolderPath endswith "/.ssh/authorized_keys2"
+| where InitiatingProcessFileName !in~ ("puppet", "ansible-playbook", "cloud-init")
+| project Timestamp, DeviceName, ActionType, FolderPath, InitiatingProcessFileName,
+          InitiatingProcessCommandLine, InitiatingProcessAccountName
+
+=== UAC bypass through a hijacked ms-settings or mscfile handler
+attack: T1548.002
+tactic: privilege-escalation
+platform: windows
+source: Sysmon 13 (registry value set), Defender DeviceRegistryEvents
+level: high
+why: fodhelper.exe and computerdefaults.exe auto-elevate and read HKCU\Software\Classes\ms-settings\shell\open\command; eventvwr.exe reads the mscfile handler. A normal user can write HKCU, so planting a command there gets it run elevated with no UAC prompt. Legit software has no reason to write these keys.
+fp: Effectively none. Treat every hit as malicious until shown otherwise.
+triage: Read the value data: that is the elevated payload.
+triage: Look for fodhelper.exe, computerdefaults.exe or eventvwr.exe starting a few seconds later and what they spawned.
+triage: The user's session is compromised; the payload is now running high-integrity.
+test: In a lab VM as a local admin with UAC on: set the ms-settings command value to cmd.exe, add an empty DelegateExecute value, run fodhelper.exe, then delete HKCU\Software\Classes\ms-settings.
+--- sigma
+title: UAC bypass through ms-settings or mscfile handler
+id: {id}
+status: experimental
+description: Write to the shell\open\command handler used by auto-elevating binaries.
+logsource:
+    category: registry_set
+    product: windows
+detection:
+    selection:
+        TargetObject|contains:
+            - '\Software\Classes\ms-settings\shell\open\command'
+            - '\Software\Classes\mscfile\shell\open\command'
+            - '\Software\Classes\exefile\shell\open\command'
+    condition: selection
+falsepositives:
+    - None expected
+level: high
+tags:
+    - attack.privilege-escalation
+    - attack.defense-evasion
+    - attack.t1548.002
+--- spl
+index=sysmon (EventCode=12 OR EventCode=13)
+  (TargetObject="*\\Classes\\ms-settings\\shell\\open\\command*" OR TargetObject="*\\Classes\\mscfile\\shell\\open\\command*"
+   OR TargetObject="*\\Classes\\exefile\\shell\\open\\command*")
+| table _time host User Image TargetObject Details
+--- kql
+DeviceRegistryEvents
+| where RegistryKey has_any (@"\Classes\ms-settings\shell\open\command", @"\Classes\mscfile\shell\open\command",
+                             @"\Classes\exefile\shell\open\command")
+| project Timestamp, DeviceName, ActionType, InitiatingProcessFileName, RegistryKey, RegistryValueName, RegistryValueData
+
+=== SUID bit set on a file
+attack: T1548.001
+tactic: privilege-escalation
+platform: linux
+source: auditd execve records (or a syscall rule on chmod/fchmodat), Sysmon for Linux 1, Defender DeviceProcessEvents
+level: medium
+why: A SUID binary runs as its owner, so a SUID copy of bash or python owned by root is a permanent root shell for anyone who can run it. Package managers set SUID during installs; people and scripts almost never should.
+fp: Package installs (dpkg, rpm, apt run as parents) and a few admin tasks. Filter the package-manager parents.
+triage: ls -l the target and check what it is: a copy of a shell or interpreter in /tmp, /dev/shm or a home folder is a backdoor.
+triage: Find who ran chmod and the parent process.
+triage: Sweep for other SUID files: find / -perm -4000 -type f 2>/dev/null and compare against a known-good list.
+test: cp /bin/true /tmp/labsuid && sudo chown root /tmp/labsuid && sudo chmod u+s /tmp/labsuid, then rm it.
+--- sigma
+title: SUID bit set on a file
+id: {id}
+status: experimental
+description: chmod that sets the setuid bit (u+s or a 4xxx octal mode) outside package installs.
+logsource:
+    category: process_creation
+    product: linux
+detection:
+    selection_img:
+        Image|endswith: '/chmod'
+    selection_mode:
+        - CommandLine|contains:
+            - 'u+s'
+            - ' +s '
+        - CommandLine|re: '\s[4-7][0-7]{3}\s'
+    filter_pkg:
+        ParentImage|endswith:
+            - '/dpkg'
+            - '/rpm'
+            - '/apt'
+            - '/dnf'
+            - '/yum'
+    condition: selection_img and selection_mode and not filter_pkg
+falsepositives:
+    - Admins packaging software by hand
+level: medium
+tags:
+    - attack.privilege-escalation
+    - attack.t1548.001
+--- spl
+index=linux sourcetype=linux:audit type=EXECVE a0="chmod"
+| eval args=a1." ".a2." ".a3
+| regex args="(u\+s|\+s|\b[4-7][0-7]{3}\b)"
+| table _time host auid args
+--- kql
+DeviceProcessEvents
+| where FileName == "chmod"
+| where ProcessCommandLine matches regex @"(u\+s|\s\+s\s|\s[4-7][0-7]{3}\s)"
+| where InitiatingProcessFileName !in ("dpkg", "rpm", "apt", "dnf", "yum")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, ProcessCommandLine

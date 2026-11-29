@@ -17,10 +17,10 @@ Content lives in `content/`:
 - `content/resume.json` is the public resume (no phone, email, address or employer names)
 - `content/cheatsheets.json` holds the man-page cheatsheets
 - `content/ctf.json` rooms: `{"name","url","date","difficulty":"easy|medium|hard|insane","category","writeup":"<post-slug or URL>"}`
-- `content/tools.json` tools: `{"name","lang","desc","repo","code"}`
-- `content/detections.json` rules: `{"name","format":"sigma|suricata|zeek|elastic","attack":"T1110","desc","rule"}`
+- `content/tools/*.txt` is ~/tools, the toolbox (sections, tools, install line, `$ command  # what it does`); format in the `build_ref.py` docstring
+- `content/detections/*.txt` is ~/detections, the SOC rule library: one block per rule with ATT&CK IDs, tactic, log source, triage steps and `--- sigma` / `--- spl` / `--- kql` blocks (format in `build_ref.py`). Add `tested: <date> <where>` to a rule once you have made it fire in the lab
 - `content/roadmap.json` is ~/roadmap, future project ideas: `{"name","slug","area","status":"next|building|idea|shipped|shelved","difficulty":1-5,"size":"weekend|weeks|months","pitch","stack":[...],"first_step"}` (built by `build_roadmap.py`; `area` can be anything, new areas get their own filter chip)
-- `content/books.json` books: `{"title","author","status":"read|reading|queued","take"}`
+- `content/books.json` is ~/books: `tracks` plus `books` (`{"title","author","track","level","status":"read|reading|queued","take","pairs":[site pages],"free":"url"}`); flip `status` as you read
 
 Then rebuild the HTML and push:
 
@@ -28,6 +28,10 @@ Then rebuild the HTML and push:
 python3 build.py
 git add -A && git commit -m "Update site" && git push
 ```
+
+## Hubs
+
+~/study is for learning (roadmap, courses, certs, careers, guides, books), ~/lab is for doing (drills, games, simulators, the SOC workbench, the homelab), and ~/map lists every page. Both hubs are grouped by the goals in `GOALS` in `build_map.py`: ~/lab shows the `practice`, `workbench` and `lab` goals, ~/study shows the rest. A new hub tile must be placed in a goal or the build stops.
 
 `site.js` holds the menu and **ghost**, the scripted terminal assistant (press `` ` `` or Ctrl+K on any page).
 

@@ -1,0 +1,182 @@
+# ~/tools. Format is in the build_ref.py docstring.
+
+@@ it | IT support and Windows admin | The help-desk and sysadmin kit: what is running, what starts at boot, who has access, why the network is down.
+
+=== Sysinternals Suite
+what: Microsoft's free admin and troubleshooting tools. Process Explorer, Autoruns, Process Monitor and TCPView answer most "what is this machine doing" questions faster than anything built in.
+url: https://learn.microsoft.com/sysinternals/
+install: winget install Microsoft.Sysinternals.Suite   (or run from \\live.sysinternals.com\tools)
+site: learn/windows-admin-powershell.html man/windows-ir.html learn/malware-analysis.html
+$ autorunsc64 -a * -c -h -s -m > autoruns.csv  # every autostart location, hashed and signature-checked, as CSV (-m hides Microsoft entries)
+$ procexp64.exe  # Process Explorer: process tree, signer, VirusTotal column (Options > VirusTotal.com)
+$ procmon64.exe /AcceptEula /Minimized /BackingFile C:\Temp\trace.pml  # record file, registry and process activity to a file; open it later
+$ tcpview64.exe  # live TCP/UDP connections with the owning process
+$ sigcheck64 -u -e -s C:\Users  # find unsigned executables under a folder
+$ PsExec64.exe \\HOST -s cmd  # SYSTEM shell on a remote machine (admin rights needed; this is what attackers use too)
+
+=== PowerShell admin one-liners
+what: Built into every supported Windows. Most "click through five windows" jobs are one line, and the same commands work remotely with Invoke-Command.
+url: https://learn.microsoft.com/powershell/
+install: built in; PowerShell 7: winget install Microsoft.PowerShell
+site: learn/windows-admin-powershell.html man/powershell.html code/powershell-automation.html
+$ Get-ComputerInfo | Select-Object OsName, OsVersion, CsName, WindowsProductName  # what is this box
+$ Get-Service | Where-Object Status -eq Running | Sort-Object DisplayName  # running services
+$ Get-WinEvent -FilterHashtable @{LogName='Security'; Id=4625} -MaxEvents 20  # last 20 failed logons
+$ Get-LocalGroupMember Administrators  # who is local admin
+$ Test-NetConnection fileserver -Port 445  # can I reach SMB on that host
+$ Invoke-Command -ComputerName PC01,PC02 { Get-HotFix | Sort InstalledOn -Desc | Select -First 3 }  # recent patches on several machines
+
+=== Active Directory module (RSAT)
+what: The ActiveDirectory PowerShell module from RSAT. Account lockouts, password resets, stale accounts and group membership questions are the daily help-desk queue.
+url: https://learn.microsoft.com/powershell/module/activedirectory/
+install: Add-WindowsCapability -Online -Name Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0
+site: learn/active-directory.html man/ad-powershell.html learn/group-policy.html
+$ Get-ADUser jdoe -Properties LockedOut, LastLogonDate, PasswordLastSet  # quick account health check
+$ Unlock-ADAccount jdoe  # unlock after verifying the caller
+$ Set-ADAccountPassword jdoe -Reset -NewPassword (Read-Host -AsSecureString "new pw")  # reset (then force change at logon)
+$ Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly  # stale accounts
+$ Get-ADGroupMember "Domain Admins" -Recursive | Select Name  # who really is a domain admin
+$ Get-ADUser -Filter 'DoesNotRequirePreAuth -eq $true'  # accounts open to AS-REP roasting
+
+=== Group Policy tools
+what: gpresult and gpupdate tell you which policies actually applied to a user or machine, which is the answer to half of all "why can't I..." tickets.
+url: https://learn.microsoft.com/windows-server/administration/windows-commands/gpresult
+install: built in (GPMC comes with RSAT)
+site: learn/group-policy.html
+$ gpresult /r  # summary of applied GPOs for the current user and computer
+$ gpresult /h C:\Temp\gp.html  # full HTML report
+$ gpupdate /force  # pull and apply policy now
+$ Get-GPResultantSetOfPolicy -ReportType Html -Path C:\Temp\rsop.html -Computer PC01 -User CORP\jdoe  # RSoP for another user and machine
+
+=== Windows networking built-ins
+what: The first five commands of every network ticket. They are on every Windows box, including the ones you cannot install anything on.
+url: https://learn.microsoft.com/windows-server/administration/windows-commands/windows-commands
+install: built in
+site: man/cmd.html learn/networking-tcp-ip-dhcp-nat-subnets.html basics/ports-and-protocols.html
+$ ipconfig /all  # IP, gateway, DNS servers, DHCP lease, MAC
+$ ipconfig /release && ipconfig /renew && ipconfig /flushdns  # the classic reset
+$ nslookup intranet.corp.local 10.0.0.53  # resolve against a specific DNS server
+$ netstat -ano | findstr LISTENING  # listening ports with the owning PID
+$ tracert -d 8.8.8.8  # where the path breaks (-d skips reverse DNS, much faster)
+$ netsh wlan show profiles  # saved Wi-Fi profiles (add name="X" key=clear to see a key, with permission)
+
+=== Linux admin essentials
+what: The commands for checking and fixing a Linux server: services, logs, sockets, disks and users.
+url: https://man7.org/linux/man-pages/
+install: built in on systemd distros
+site: man/linux.html learn/linux-server-admin-ubuntu.html learn/linux-command-line.html
+$ systemctl status nginx  # is it running, recent log lines, why it died
+$ journalctl -u ssh --since "1 hour ago"  # logs for one service
+$ ss -tulpn  # listening TCP/UDP sockets and their processes
+$ df -h && du -sh /var/log/* | sort -h | tail  # what filled the disk
+$ ip -br a && ip r  # addresses and routes at a glance
+$ last -a | head && lastb | head  # recent logins and failed logins
+
+=== Proxmox VE CLI
+what: The hypervisor behind the homelab. The web UI does everything, but the CLI is faster for snapshots before a risky lab and for scripting.
+url: https://pve.proxmox.com/pve-docs/
+install: comes with Proxmox VE
+site: learn/virtualization-proxmox.html homelab.html
+$ qm list  # VMs with status and IDs
+$ qm snapshot 104 pre-malware --description "clean before detonation"  # snapshot before you break it
+$ qm rollback 104 pre-malware  # and put it back
+$ pct list && pct enter 201  # containers, and a shell inside one
+$ pvesm status  # storage pools and free space
+
+=== Tailscale
+what: WireGuard-based mesh VPN. The simplest safe way to reach a homelab from anywhere without opening ports on the router.
+url: https://tailscale.com/kb
+install: curl -fsSL https://tailscale.com/install.sh | sh   (read the script first)
+site: learn/vpn-tailscale.html basics/vpns-and-tunnels.html
+$ sudo tailscale up --ssh  # join the tailnet and allow Tailscale SSH
+$ tailscale status  # peers, IPs, which are online
+$ tailscale ping homelab-pve  # direct or relayed (DERP) path, and latency
+$ sudo tailscale up --advertise-routes=10.10.0.0/24  # expose the lab subnet (approve it in the admin console)
+
+@@ network | Network analysis | Seeing what is actually on the wire, from a quick reachability test to full packet captures and IDS alerts.
+
+=== Wireshark and tshark
+what: The packet analyzer. Wireshark for clicking through a capture, tshark for the same filters on the command line and in scripts.
+url: https://www.wireshark.org/docs/
+install: sudo apt install wireshark tshark   (Windows: winget install WiresharkFoundation.Wireshark)
+site: man/wireshark.html learn/network-traffic-analysis.html drills/read-a-packet-capture.html
+$ tshark -r cap.pcap -Y "http.request" -T fields -e ip.src -e http.host -e http.request.uri  # every HTTP request in a capture
+$ tshark -r cap.pcap -q -z conv,tcp  # TCP conversations with byte counts (who talked most)
+$ tshark -r cap.pcap -Y "dns.qry.name" -T fields -e dns.qry.name | sort | uniq -c | sort -rn | head  # top DNS names
+$ tshark -r cap.pcap --export-objects http,./out  # carve files transferred over HTTP
+$ ip.addr==10.0.0.5 && tcp.flags.syn==1 && tcp.flags.ack==0  # display filter: connection attempts from or to one host
+
+=== tcpdump
+what: Capture packets on any Linux or BSD box, including the server you cannot put a GUI on. Write to a file, then open it in Wireshark.
+url: https://www.tcpdump.org/manpages/tcpdump.1.html
+install: sudo apt install tcpdump
+site: man/tcpdump.html learn/network-traffic-analysis.html
+$ sudo tcpdump -i eth0 -nn -c 50 port 53  # 50 DNS packets, no name resolution
+$ sudo tcpdump -i any -w /tmp/cap.pcap host 10.0.0.5  # everything to or from one host, to a file
+$ sudo tcpdump -i eth0 -C 100 -W 10 -w ring.pcap  # ring buffer: 10 files of 100 MB, oldest overwritten
+$ tcpdump -nn -r cap.pcap 'tcp[tcpflags] & tcp-syn != 0 and tcp[tcpflags] & tcp-ack == 0'  # SYNs only (scan or new connections)
+
+=== nmap
+what: Host discovery, port scanning, service and OS detection, plus a scripting engine. The first tool in any network assessment and a good way to audit your own firewall rules.
+url: https://nmap.org/book/man.html
+install: sudo apt install nmap
+site: man/nmap.html learn/recon-nmap-metasploit.html pentest/enumeration.html
+$ nmap -sn 10.10.0.0/24  # which hosts are up (no port scan)
+$ sudo nmap -sS -p- --min-rate 1000 10.10.0.20  # all TCP ports, SYN scan
+$ nmap -sV -sC -p 22,80,445 10.10.0.20  # versions plus default scripts on chosen ports
+$ sudo nmap -sU --top-ports 50 10.10.0.20  # common UDP ports (slow; be patient)
+$ nmap --script smb-security-mode,smb2-security-mode -p 445 10.10.0.0/24  # find hosts without SMB signing
+$ nmap -oA scans/lab 10.10.0.0/24  # save normal, grepable and XML output
+
+=== netcat (nc / ncat)
+what: Read and write raw TCP or UDP. Banner grabbing, quick port checks, moving a file between two lab boxes, and catching a reverse shell in a CTF.
+url: https://nmap.org/ncat/guide/
+install: sudo apt install ncat   (or netcat-openbsd)
+site: man/linux.html pentest/pivoting.html
+$ nc -zv 10.10.0.20 20-25  # quick TCP port check
+$ nc 10.10.0.20 25  # talk to a service by hand (type EHLO test)
+$ nc -lvnp 4444  # listen (CTF reverse shells; lab only)
+$ nc -lvnp 9000 > file.bin   then   nc HOST 9000 < file.bin  # copy a file between two boxes
+
+=== curl
+what: Make any HTTP request and see exactly what comes back. API testing, header checks, TLS debugging and reproducing what a browser does.
+url: https://curl.se/docs/manpage.html
+install: built in on most systems (Windows 10+ too)
+site: man/http.html basics/http-and-the-web.html basics/apis-rest-json.html
+$ curl -sI https://example.com  # response headers only
+$ curl -sv https://example.com -o /dev/null 2>&1 | grep -E "^[<>*]"  # request, response and TLS handshake details
+$ curl -s https://api.example.com/items -H "Authorization: Bearer $TOKEN" | jq .  # call an API, pretty-print JSON
+$ curl -s -X POST -H "Content-Type: application/json" -d '{"user":"a"}' http://localhost:8080/login  # send JSON
+$ curl -sL -o /dev/null -w "%{http_code} %{time_total}s %{url_effective}\n" http://example.com  # status, timing, final URL after redirects
+
+=== dig
+what: DNS lookups with full detail: record types, which server answered, TTLs. The fastest way to prove "it's DNS".
+url: https://bind9.readthedocs.io/en/latest/manpages.html#dig-dns-lookup-utility
+install: sudo apt install dnsutils
+site: basics/ports-and-protocols.html man/osint.html
+$ dig +short example.com A  # just the answer
+$ dig example.com MX +noall +answer  # mail servers
+$ dig @1.1.1.1 example.com  # ask a specific resolver
+$ dig -x 8.8.8.8 +short  # reverse lookup
+$ dig example.com TXT +short  # SPF, DMARC (try _dmarc.example.com) and verification records
+$ dig +trace example.com  # walk the delegation from the root
+
+=== Zeek
+what: Turns traffic into structured logs: conn.log, dns.log, http.log, ssl.log, files.log. Most network detections and hunts (beaconing, scans, odd TLS) run on Zeek data.
+url: https://docs.zeek.org/
+install: in Security Onion already; standalone via the zeek.org packages
+site: learn/siem-security-onion.html learn/network-traffic-analysis.html detections.html
+$ zeek -C -r cap.pcap  # turn a pcap into logs in the current folder (-C ignores checksum errors)
+$ cat conn.log | zeek-cut id.orig_h id.resp_h id.resp_p proto service duration orig_bytes  # pick columns
+$ zeek-cut query < dns.log | sort | uniq -c | sort -rn | head  # top DNS queries
+$ zeek-cut id.orig_h id.resp_h server_name < ssl.log | sort -u  # TLS SNI per host pair
+
+=== Suricata
+what: Signature-based IDS and IPS (and it logs protocol metadata as JSON in eve.json). Security Onion runs it with the Emerging Threats rules.
+url: https://docs.suricata.io/
+install: sudo apt install suricata   (or use Security Onion)
+site: learn/ids-snort.html learn/siem-security-onion.html
+$ sudo suricata -T -c /etc/suricata/suricata.yaml  # test the config and rules load
+$ suricata -r cap.pcap -l ./out  # run the rules against a pcap offline
+$ jq -c 'select(.event_type=="alert") | [.timestamp, .src_ip, .dest_ip, .alert.signature]' out/eve.json  # list alerts
+$ sudo suricata-update && sudo systemctl restart suricata  # pull the latest rules

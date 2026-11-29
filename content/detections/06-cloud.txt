@@ -1,0 +1,241 @@
+# Cloud: AWS CloudTrail and Entra ID (Azure AD).
+
+=== AWS root account console login
+attack: T1078.004
+tactic: initial-access
+platform: cloud
+source: AWS CloudTrail (ConsoleLogin events, delivered to the us-east-1 region trail for global sign-in)
+level: high
+why: The root user can do anything, including closing the account, and AWS's own guidance is to lock it away and use it only for the handful of tasks that need it. Any root sign-in should map to a known break-glass event.
+fp: The rare real root tasks (changing the support plan, some billing settings, account recovery). Those should come with a ticket.
+triage: Check source IP, user agent and whether MFA was used (additionalEventData.MFAUsed).
+triage: List every API call the root session made after login.
+triage: If unexpected: rotate the root password, check MFA devices, and look for new IAM users or access keys.
+test: Sign in as root to a personal free-tier lab account (with MFA) and watch the event arrive.
+--- sigma
+title: AWS root account console login
+id: {id}
+status: experimental
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventName: 'ConsoleLogin'
+        userIdentity.type: 'Root'
+    condition: selection
+falsepositives:
+    - Planned break-glass or billing tasks
+level: high
+tags:
+    - attack.initial-access
+    - attack.privilege-escalation
+    - attack.t1078.004
+--- spl
+index=aws sourcetype="aws:cloudtrail" eventName=ConsoleLogin "userIdentity.type"=Root
+| table _time sourceIPAddress userAgent "responseElements.ConsoleLogin" "additionalEventData.MFAUsed"
+--- kql
+AWSCloudTrail
+| where EventName == "ConsoleLogin" and UserIdentityType == "Root"
+| project TimeGenerated, SourceIpAddress, UserAgent, ResponseElements, AdditionalEventData
+
+=== AWS CloudTrail logging stopped or deleted
+attack: T1562.008
+tactic: defense-evasion
+platform: cloud
+source: AWS CloudTrail (management events)
+level: critical
+why: Turning off the audit trail is the cloud version of clearing the event log. StopLogging, DeleteTrail, and changes that narrow what a trail records are almost never part of normal operations.
+fp: Infrastructure-as-code changes to trail configuration (Terraform, CloudFormation). Those come from a known pipeline role.
+triage: Who did it (userIdentity.arn) and from where? Was it the pipeline role?
+triage: Restart logging immediately (aws cloudtrail start-logging --name TRAIL).
+triage: Pull everything that identity did in the hour before and after; it was turned off for a reason.
+test: In a lab account: aws cloudtrail stop-logging --name lab-trail, then start-logging again.
+--- sigma
+title: AWS CloudTrail logging stopped or deleted
+id: {id}
+status: experimental
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: 'cloudtrail.amazonaws.com'
+        eventName:
+            - 'StopLogging'
+            - 'DeleteTrail'
+            - 'UpdateTrail'
+            - 'PutEventSelectors'
+    condition: selection
+falsepositives:
+    - Infrastructure-as-code pipeline changes (filter the pipeline role)
+level: critical
+tags:
+    - attack.defense-evasion
+    - attack.t1562.008
+--- spl
+index=aws sourcetype="aws:cloudtrail" eventSource="cloudtrail.amazonaws.com"
+  eventName IN ("StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors")
+| table _time eventName "userIdentity.arn" sourceIPAddress userAgent "requestParameters.name"
+--- kql
+AWSCloudTrail
+| where EventSource == "cloudtrail.amazonaws.com"
+| where EventName in ("StopLogging", "DeleteTrail", "UpdateTrail", "PutEventSelectors")
+| project TimeGenerated, EventName, UserIdentityArn, SourceIpAddress, UserAgent, RequestParameters
+
+=== AWS admin policy attached to a user or role
+attack: T1098.003
+tactic: privilege-escalation
+platform: cloud
+source: AWS CloudTrail (IAM events, global, recorded in us-east-1)
+level: high
+why: Attaching AdministratorAccess (or writing an inline policy with Action "*") is the quickest privilege escalation in AWS. With stolen keys that have iam:AttachUserPolicy, an attacker can make themselves admin in one call.
+fp: Admins setting up new accounts or roles through the console. Prefer that all IAM changes come from IaC; console changes become the exception you review.
+triage: Who attached what to whom (requestParameters.policyArn, userName or roleName)?
+triage: Was the caller itself recently given new keys or permissions? Chain the events back.
+triage: Detach the policy if unexpected and review the target identity's activity since.
+test: In a lab account: aws iam attach-user-policy --user-name lab-user --policy-arn arn:aws:iam::aws:policy/AdministratorAccess, then detach it.
+--- sigma
+title: AWS admin policy attached to a user or role
+id: {id}
+status: experimental
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection_attach:
+        eventSource: 'iam.amazonaws.com'
+        eventName:
+            - 'AttachUserPolicy'
+            - 'AttachRolePolicy'
+            - 'AttachGroupPolicy'
+        requestParameters.policyArn|endswith: '/AdministratorAccess'
+    selection_inline:
+        eventSource: 'iam.amazonaws.com'
+        eventName:
+            - 'PutUserPolicy'
+            - 'PutRolePolicy'
+            - 'PutGroupPolicy'
+        requestParameters.policyDocument|contains: '"Action":"\*"'   # \* = a literal star, not a wildcard
+    condition: 1 of selection_*
+falsepositives:
+    - Console-based admin setup (should move to IaC)
+level: high
+tags:
+    - attack.privilege-escalation
+    - attack.persistence
+    - attack.t1098.003
+--- spl
+index=aws sourcetype="aws:cloudtrail" eventSource="iam.amazonaws.com"
+  eventName IN ("AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy", "PutUserPolicy", "PutRolePolicy", "PutGroupPolicy")
+| where like('requestParameters.policyArn', "%/AdministratorAccess")
+     OR match('requestParameters.policyDocument', "\"Action\"\s*:\s*\"\*\"")
+| table _time eventName "userIdentity.arn" "requestParameters.userName" "requestParameters.roleName" "requestParameters.policyArn" sourceIPAddress
+--- kql
+AWSCloudTrail
+| where EventSource == "iam.amazonaws.com"
+| where (EventName in ("AttachUserPolicy", "AttachRolePolicy", "AttachGroupPolicy") and RequestParameters has "/AdministratorAccess")
+     or (EventName in ("PutUserPolicy", "PutRolePolicy", "PutGroupPolicy") and RequestParameters has @"\""Action\"":\""*\""")
+| project TimeGenerated, EventName, UserIdentityArn, RequestParameters, SourceIpAddress
+
+=== AWS access key created for a different user
+attack: T1098.001
+tactic: persistence
+platform: cloud
+source: AWS CloudTrail (IAM CreateAccessKey)
+level: high
+why: Creating an access key for someone else's IAM user gives an attacker long-lived credentials that keep working even if the original stolen key is revoked. Users creating keys for themselves is common; creating them for another user is unusual.
+fp: Admins creating keys for service users. That is also a practice worth retiring (use roles), which makes every hit worth a conversation.
+triage: Compare the caller (userIdentity.userName or arn) with the target (requestParameters.userName).
+triage: Find where the new key is used: filter CloudTrail on userIdentity.accessKeyId = the new key ID.
+triage: Deactivate the key if unexpected and review the caller's other recent IAM calls.
+test: In a lab account: aws iam create-access-key --user-name other-lab-user, then delete it.
+--- sigma
+title: AWS access key created
+name: aws_create_key
+id: {id}
+status: experimental
+description: Base rule. The "different user" check compares two fields, which Sigma cannot do; the SPL and KQL do it.
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    selection:
+        eventSource: 'iam.amazonaws.com'
+        eventName: 'CreateAccessKey'
+    condition: selection
+level: low
+tags:
+    - attack.persistence
+    - attack.t1098.001
+--- spl
+index=aws sourcetype="aws:cloudtrail" eventSource="iam.amazonaws.com" eventName=CreateAccessKey
+| eval caller='userIdentity.userName', target='requestParameters.userName'
+| where isnotnull(target) AND caller!=target
+| table _time "userIdentity.arn" caller target "responseElements.accessKey.accessKeyId" sourceIPAddress
+--- kql
+AWSCloudTrail
+| where EventSource == "iam.amazonaws.com" and EventName == "CreateAccessKey"
+| extend target = tostring(parse_json(RequestParameters).userName)
+| where isnotempty(target) and target != UserIdentityUserName
+| project TimeGenerated, UserIdentityArn, UserIdentityUserName, target, SourceIpAddress
+
+=== MFA fatigue: repeated MFA denials, then a success
+attack: T1621
+tactic: credential-access
+platform: cloud
+source: Entra ID SigninLogs (Sentinel), Azure AD sign-in logs in Splunk via the Microsoft cloud add-on
+level: high
+why: When an attacker already has a password, they can spam push notifications until the user taps approve to make it stop. Many strong-auth failures for one user in a short window, followed by a success, is that story. Number matching in Microsoft Authenticator makes it much harder, but not every org has it everywhere.
+fp: A user whose phone is misbehaving. Call them; that is the triage step anyway.
+triage: Call the user on a known number. Did they approve a prompt they did not start?
+triage: Check the source IP and device of the successful sign-in against the user's normal ones.
+triage: If it was not them: revoke sessions (Revoke-MgUserSignInSession), reset the password, review MFA methods for anything newly added.
+test: In a lab tenant with a test user, trigger and deny several push prompts from a second browser, then approve one.
+--- sigma
+title: Entra ID MFA denied or failed
+name: entra_mfa_fail
+id: {id}
+status: experimental
+logsource:
+    product: azure
+    service: signinlogs
+detection:
+    selection:
+        ResultType: 500121
+    condition: selection
+level: low
+---
+title: MFA fatigue - repeated MFA failures for one user
+id: {id2}
+status: experimental
+correlation:
+    type: event_count
+    rules:
+        - entra_mfa_fail
+    group-by:
+        - UserPrincipalName
+    timespan: 10m
+    condition:
+        gte: 5
+level: high
+tags:
+    - attack.credential-access
+    - attack.t1621
+--- spl
+index=azure sourcetype="azure:monitor:aad" category=SignInLogs
+| eval code='properties.status.errorCode', user='properties.userPrincipalName', ip='properties.ipAddress'
+| bin _time span=10m
+| stats count(eval(code=500121)) as mfa_fail count(eval(code=0)) as success values(ip) as ips by _time user
+| where mfa_fail >= 5 AND success > 0
+--- kql
+let fails = SigninLogs
+    | where ResultType == "500121"
+    | summarize mfa_fail = count(), first_fail = min(TimeGenerated) by UserPrincipalName, bin(TimeGenerated, 10m)
+    | where mfa_fail >= 5;
+fails
+| join kind=inner (
+    SigninLogs | where ResultType == "0"
+    | project SuccessTime = TimeGenerated, UserPrincipalName, IPAddress, Location, AppDisplayName
+  ) on UserPrincipalName
+| where SuccessTime between (first_fail .. (first_fail + 30m))

@@ -10,8 +10,16 @@ NAME = "Nathan"; FULL_NAME = "Nathan Rodrigue"  # last name only on the resume
 USER = "nathan"; HOST = "0xday"
 GH = "https://github.com/nrodrigue2004"
 LI = "https://www.linkedin.com/in/nathan-rodrigue-669795249/"
-NAV = [("projects", "projects.html"), ("resume", "resume.html"), ("homelab", "homelab.html"), ("certs", "certs.html"), ("recruiters", "recruiters.html"), ("study", "study.html"), ("map", "map.html"), ("blog", "posts.html"), ("about", "about.html")]
+NAV = [("projects", "projects.html"), ("resume", "resume.html"), ("homelab", "homelab.html"), ("certs", "certs.html"), ("recruiters", "recruiters.html"), ("study", "study.html"), ("lab", "lab.html"), ("map", "map.html"), ("blog", "posts.html"), ("about", "about.html")]
 STUDY_PAGES = {"start", "learn", "ai", "lab", "skills", "now"}  # these live under ./study in the menu
+# pages whose top-level file or folder is hands-on work: they light up ./lab in the menu instead of ./study
+LAB_TOP = {"lab", "dojo", "arcade", "drills", "ossim", "dbsim", "ctf", "weekly", "detections", "tools", "man",
+           "harden", "report", "attack-chain", "htop", "tty", "desktop"}
+def _menu_cur(fn, cur):
+    top = fn.split("/")[0].removesuffix(".html")
+    if top == "homelab": return "homelab"
+    if top in LAB_TOP: return "lab"
+    return "study" if cur in STUDY_PAGES else cur
 SITE = "https://nrodrigue2004.github.io/0xday/"
 POSTS = json.load(open("content/posts.json"))
 PROJECTS = json.load(open("content/projects.json"))
@@ -41,7 +49,7 @@ BOOT_JS = ("(function(){var d=document.documentElement,s={},b='1';"
 def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cybersecurity, computer science and tech.", root=None, head="", htmlcls="", scripts=()):
     p = root if root is not None else "../" * depth
     nav = "".join(
-        f'<li><a href="{p}{h}"{" aria-current=\"page\"" if l == ("study" if cur in STUDY_PAGES else cur) else ""}>./{l}</a></li>' for l, h in NAV)
+        f'<li><a href="{p}{h}"{" aria-current=\"page\"" if l == _menu_cur(fn, cur) else ""}>./{l}</a></li>' for l, h in NAV)
     out = f'''<!doctype html>
 <html lang="en" data-root="{p}"{f' class="{htmlcls}"' if htmlcls else ""}>
 <head>
@@ -113,7 +121,8 @@ home = f'''<section class="term" aria-label="Intro">
 <section class="quick">
   <a class="tile" href="recruiters.html"><span class="tile__k">./recruiters</span><span class="tile__v">best projects + resume</span></a>
   <a class="tile" href="projects.html"><span class="tile__k">./projects</span><span class="tile__v">{NBUILT} builds, labs &amp; challenges</span></a>
-  <a class="tile" href="study.html"><span class="tile__k">./study</span><span class="tile__v">guides, courses, Security+, drills</span></a>
+  <a class="tile" href="study.html"><span class="tile__k">./study</span><span class="tile__v">guides, courses, Security+, careers</span></a>
+  <a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, detections, tools, homelab</span></a>
   <a class="tile" href="posts.html"><span class="tile__k">./blog</span><span class="tile__v">{len(POSTS)} writeups</span></a>
   <a class="tile" href="map.html"><span class="tile__k">./map</span><span class="tile__v">every page, grouped by goal</span></a>
   <a class="tile" href="start.html"><span class="tile__k">./start</span><span class="tile__v">what to study next</span></a>
@@ -390,9 +399,6 @@ open("feed.xml", "w").write(f"""<?xml version="1.0" encoding="UTF-8"?>
 # ================= phase 2 =================
 RESUME = json.load(open("content/resume.json"))
 _ctf = json.load(open("content/ctf.json")); CTF = _ctf["rooms"]; CTFSTATS = _ctf.get("stats")
-TOOLS = json.load(open("content/tools.json"))["tools"]
-DETS = json.load(open("content/detections.json"))["rules"]
-BOOKS = json.load(open("content/books.json"))["books"]
 SHEETS = json.load(open("content/cheatsheets.json"))
 build_learn.merge_sheets(SHEETS, GUIDES)
 import build_code
@@ -485,40 +491,9 @@ else:
 thm_profile = (f'<p><a href="https://tryhackme.com/p/{esc(CERTS["thm_username"])}">tryhackme.com/p/{esc(CERTS["thm_username"])}</a></p>' if CERTS.get("thm_username") else "")
 page("ctf.html", "ctf :: 0xDay", f'<p class="cmd">cat ~/ctf/scoreboard</p><h1>~/ctf</h1><p>TryHackMe rooms and challenges I\'ve solved.</p>{thm_profile}{ctf_body}')
 
-# ---------- tools ----------
-def src(t):
-    return f' · <a href="{t["repo"]}">source</a>' if t.get("repo") else ""
-if TOOLS:
-    tl = "".join(f'<article class="tool"><h2>{esc(t["name"])}</h2><p>{esc(t["desc"])}</p>'
-                 f'<p class="card__tags">{esc(t.get("lang", ""))}{src(t)}</p>'
-                 f'{"<pre><code>" + esc(t["code"]) + "</code></pre>" if t.get("code") else ""}</article>' for t in TOOLS)
-else:
-    tl = empty("no tools published yet", "content/tools.json",
-               '{"name": "subnet-sweep", "lang": "python", "desc": "Pings a /24 and lists live hosts.",\n "repo": "https://github.com/nrodrigue2004/...", "code": "import subprocess ..."}')
-page("tools.html", "tools :: 0xDay", f'<p class="cmd">ls ~/bin</p><h1>~/tools</h1><p>Small scripts and utilities I\'ve written.</p>{tl}')
-
-# ---------- detections ----------
-if DETS:
-    dl = "".join(f'<article class="tool"><h2>{esc(d["name"])}</h2><p>{esc(d["desc"])}</p>'
-                 f'<p class="card__tags">{esc(d.get("format", ""))}{" · ATT&amp;CK " + esc(d["attack"]) if d.get("attack") else ""}</p>'
-                 f'<pre><code>{esc(d["rule"])}</code></pre></article>' for d in DETS)
-else:
-    dl = empty("no rules published yet", "content/detections.json",
-               '{"name": "SMB brute force from one host", "format": "sigma", "attack": "T1110",\n "desc": "Many failed SMB logons from a single source in a short window.",\n "rule": "title: ...\\nlogsource: ...\\ndetection: ..."}')
-page("detections.html", "detections :: 0xDay", f'<p class="cmd">cat ~/rules/*.yml</p><h1>~/detections</h1><p>Detection rules I\'ve written and tested in my homelab\'s Security Onion.</p>{dl}')
-
-# ---------- bookshelf ----------
-if BOOKS:
-    order = {"reading": 0, "read": 1, "queued": 2}
-    bl = "".join(f'<li class="book"><span class="pkg__st pkg__st--{ {"read": "installed", "reading": "downloading", "queued": "queued"}[b["status"]] }">[{esc(b["status"])}]</span>'
-                 f'<span><strong>{esc(b["title"])}</strong> <span class="muted">{esc(b.get("author", ""))}</span>'
-                 f'{"<br><span>" + esc(b["take"]) + "</span>" if b.get("take") else ""}</span></li>'
-                 for b in sorted(BOOKS, key=lambda b: order.get(b["status"], 3)))
-    books_body = f'<ul class="books">{bl}</ul>'
-else:
-    books_body = empty("shelf is empty", "content/books.json",
-                       '{"title": "Practical Malware Analysis", "author": "Sikorski & Honig",\n "status": "reading", "take": "the lab exercises are the whole point."}')
-page("books.html", "books :: 0xDay", f'<p class="cmd">ls ~/bookshelf</p><h1>~/books</h1><p>Security books and courses, with a one-line take on each.</p>{books_body}')
+# ---------- tools, detections, books (see build_ref.py) ----------
+import build_ref
+TOOLS, DETS, BOOKS = build_ref.build(page)
 
 # ---------- man pages ----------
 os.makedirs("man", exist_ok=True)
@@ -548,9 +523,9 @@ BIGO = build_bigo.build(page, esc)
 def n(x, unit): return f'{len(x)} {unit}{"" if len(x) == 1 else "s"}' if x else "coming soon"
 HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("man", "man.html", "cheatsheets as man pages", n(SHEETS, "page")),
-       ("tools", "tools.html", "scripts I've written", n(TOOLS, "tool")),
-       ("detections", "detections.html", "SIEM detection rules", n(DETS, "rule")),
-       ("books", "books.html", "bookshelf", n(BOOKS, "book")),
+       ("tools", "tools.html", "toolbox: install steps + everyday commands", n(TOOLS, "tool")),
+       ("detections", "detections.html", "SOC rules by ATT&CK: Sigma, Splunk, KQL", n(DETS, "rule")),
+       ("books", "books.html", "reading list by track", n(BOOKS, "book")),
        ("resume", "resume.html", "printable resume", "1 page"),
        ("learn", "learn.html", "skill guides + sandbox labs", f'{len(GUIDES)} guides'),
        ("code", "code.html", "programming path: Python, Bash, PowerShell, SQL, git", f'{len(CODE)} chapters'),
@@ -608,22 +583,31 @@ HUB.insert(1, ("courses", "courses.html", "courses with module quizzes and place
 HUB.insert(2, ("transcript", "transcript.html", "course progress rollup + backup", "browser-only"))
 HUB.insert(3, ("capstones", "capstones.html", "breach investigation, lab attack, publish a tool", "3 capstones"))
 HUB += [("jobs", "jobs.html", "application tracker, follow-ups", "browser-only"), ("bullets", "bullets.html", "resume bullets + posting matcher", "from resume.json")]
-tiles = "".join(f'<a class="tile" href="{h}"><span class="tile__k">./{k}</span><span class="tile__v">{esc(d)}</span><span class="tile__n">{esc(c)}</span></a>' for k, h, d, c in HUB)
-page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>Everything that isn\'t a blog post: practice, references, and the paper trail.</p><div class="hub">{tiles}</div>', cur="lab")
-
-# ---------- study hub: every lab tile, grouped ----------
+# ---------- ~/study (learn) and ~/lab (do): both grouped by the goals in build_map.GOALS ----------
 import build_map
-GROUPS = [(g[1], g[3]) for g in build_map.GOALS if g[0] not in ("site", "jobs")]
-GROUPS.insert(2, ("get hired", ["roles", "careers", "interview", "jobs", "bullets", "resume", "skills"]))
-_seen = set(); _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
+_tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
 _by = {t[0]: t for t in HUB}
-_sec = ""
-for gname, keys in GROUPS:
-    ts = [_by[k] for k in keys if k in _by]; _seen.update(k for k in keys if k in _by)
-    _sec += f'<h2>{gname}</h2><div class="hub">{"".join(_tile(t) for t in ts)}</div>'
-_rest = [t for t in HUB if t[0] not in _seen]
-_sec += f'<h2>everything else</h2><div class="hub">{"".join(_tile(t) for t in _rest)}<a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div>'
-page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Everything I use to teach myself this stuff: guides, courses, Security+ prep, drills and quizzes. Looking for the work itself? Try <a href="recruiters.html">./recruiters</a> or <a href="projects.html">./projects</a>. Every page is listed, with a filter, at <a href="map.html">~/map</a>. The flat index is still at <a href="lab.html">~/lab</a>.</p>{_sec}', cur="study")
+_goal = {g[0]: g for g in build_map.GOALS}
+def _groups(ids):
+    out, seen = "", set()
+    for gid in ids:
+        _, gname, blurb, keys = _goal[gid]
+        ts = [_by[k] for k in keys if k in _by]; seen.update(k for k in keys if k in _by)
+        if ts: out += f'<h2 id="{gid}">{esc(gname)}</h2><p class="muted small">{esc(blurb)}</p><div class="hub">{"".join(_tile(t) for t in ts)}</div>'
+    return out, seen
+LAB_GOALS = ["practice", "workbench", "lab"]
+STUDY_GOALS = [g[0] for g in build_map.GOALS if g[0] not in LAB_GOALS + ["site"]]
+_lab, _lab_seen = _groups(LAB_GOALS)
+_study, _study_seen = _groups(STUDY_GOALS)
+_loose = [t for t in HUB if t[0] not in _lab_seen | _study_seen]
+if _loose: raise SystemExit("hub tiles in no goal (add them to build_map.GOALS): " + ", ".join(t[0] for t in _loose))
+_split = ('<p class="callout small"><span class="muted">how the hubs split.</span> <a href="study.html">~/study</a> is for learning a topic: guides, courses, certs, careers, reading. '
+          '<a href="lab.html">~/lab</a> is for doing: drills, games, simulators, the SOC workbench and the homelab. '
+          f'<a href="map.html">~/map</a> lists every page on the site with a filter, and <kbd>Ctrl</kbd>+<kbd>P</kbd> searches them from anywhere.</p>')
+page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>The hands-on side: practice that checks your answers, the rules and tools you use on shift, and the homelab they run in. Reading comes first? Start at <a href="study.html">./study</a>.</p>{_split}{_lab}', cur="lab",
+     desc="0xDay hands-on hub: drills, games, simulators, detection rules, tools, cheatsheets and the homelab.")
+page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Everything I use to teach myself this stuff: the roadmap, courses, Security+ prep, career prep, guides by subject and a reading list. Ready to practice? Head to <a href="lab.html">./lab</a>. Looking for the work itself? Try <a href="recruiters.html">./recruiters</a> or <a href="projects.html">./projects</a>.</p>{_split}{_study}'
+     f'<h2>everything else</h2><div class="hub"><a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, tools, detections, homelab</span><span class="tile__n">hands-on</span></a><a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div>', cur="study")
 
 # ---------- for recruiters ----------
 _best = [x for x in PROJECTS if x["slug"] in ("homelab", "it-lab", "wg2", "slammer", "hitek")] or PROJECTS[:5]
@@ -679,7 +663,7 @@ data = {"name": NAME, "gh": GH, "li": LI,
         "flags": {k: hashlib.sha256(v.encode()).hexdigest() for k, v in FLAGS.items()},
         "consoleFlag": FLAGS["console"].encode().hex(),
         "man": [{"slug": x["slug"], "name": x["name"], "summary": x["summary"], "groups": x["groups"]} for x in SHEETS],
-        "ctf": CTF, "ctfstats": CTFSTATS, "thm": CERTS.get("thm_username"), "tools": [t["name"] for t in TOOLS], "detections": [d["name"] for d in DETS], "books": BOOKS,
+        "ctf": CTF, "ctfstats": CTFSTATS, "thm": CERTS.get("thm_username"), "tools": [t["name"] for t in TOOLS], "detections": [d["name"] for d in DETS], "books": [{k: b[k] for k in ("title", "author", "status")} for b in BOOKS],
         "guides": [{"slug": k, "name": v[0]["name"]} for k, v in GUIDES.items()],
         "ai": [{"slug": c[0], "name": c[1]} for c in AI],
         "dist": [{"slug": c[0], "name": c[1]} for c in DIST],

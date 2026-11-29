@@ -1,0 +1,165 @@
+@@ soc | SOC and detection engineering | Getting logs in, searching them, writing rules and turning raw strings into something readable.
+
+=== Splunk
+what: The SIEM most job postings name. The free Splunk Enterprise trial and the free BOTS datasets are the standard way to practice SPL without a job.
+url: https://docs.splunk.com/Documentation/Splunk/latest/SearchReference
+install: download Splunk Enterprise (60-day trial, then the free license); BOTS datasets from github.com/splunk/botsv3
+site: man/splunk.html detections.html learn/log-analysis.html
+$ index=wineventlog EventCode=4625 | stats count by IpAddress | sort -count  # failed logons by source
+$ index=sysmon EventCode=1 | stats count by Image | sort count | head 20  # rarest processes (stack counting)
+$ ... | timechart span=1h count by host  # activity over time
+$ ... | rex field=_raw "user=(?<user>\S+)"  # pull a field out of raw text
+$ ... | transaction src maxspan=5m  # group related events into one
+$ | tstats count where index=* by index, sourcetype  # what data do I even have (fast)
+
+=== Security Onion
+what: Free, all-in-one network security monitoring and log management: Suricata, Zeek, Elastic, case management and detections in one install. The SIEM in the homelab.
+url: https://docs.securityonion.net/
+install: ISO from securityonion.net (needs real RAM: 16 GB minimum for an eval install)
+site: learn/siem-security-onion.html man/siem-security-onion.html drills/security-onion-intrusion-hunt.html hardware/hw-home-siem.html
+$ sudo so-status  # health of every container
+$ sudo so-import-pcap /path/cap.pcap  # replay a pcap through Suricata and Zeek, results show up in the UI
+$ sudo so-allow  # allow an analyst IP to reach the web interface (older releases; newer use the firewall UI)
+$ sudo so-rule-update  # refresh IDS rules
+$ event.dataset:zeek.dns AND dns.query.name:*.top  # Hunt/Kibana query: DNS lookups to .top domains
+
+=== Wazuh
+what: Open-source host-based security: agent log collection, file integrity monitoring, vulnerability detection and active response. A good free EDR-ish layer for a lab.
+url: https://documentation.wazuh.com/
+install: all-in-one: curl -sO https://packages.wazuh.com/4.x/wazuh-install.sh && sudo bash ./wazuh-install.sh -a
+site: man/wazuh.html hardware/hw-home-siem.html
+$ sudo /var/ossec/bin/agent_control -l  # list agents and status (on the manager)
+$ sudo /var/ossec/bin/wazuh-logtest  # paste a log line, see which decoder and rule match
+$ sudo tail -f /var/ossec/logs/alerts/alerts.json | jq '.rule.description'  # live alert stream
+$ <localfile><log_format>syslog</log_format><location>/var/log/nginx/access.log</location></localfile>  # ossec.conf: collect another log
+
+=== Sysmon
+what: Free Microsoft driver that logs process creation with command lines and hashes, network connections, LSASS access, registry and file changes. Most Windows detections on this site assume it.
+url: https://learn.microsoft.com/sysinternals/downloads/sysmon
+install: download from Sysinternals; use a community config (SwiftOnSecurity sysmon-config or olafhartong sysmon-modular)
+site: detections.html man/windows-ir.html learn/log-analysis.html
+$ sysmon64 -accepteula -i sysmonconfig.xml  # install with a config
+$ sysmon64 -c sysmonconfig.xml  # update the config in place
+$ sysmon64 -c  # print the active config
+$ Get-WinEvent -LogName Microsoft-Windows-Sysmon/Operational -MaxEvents 10 | fl  # read recent events
+$ sysmon64 -u  # uninstall
+
+=== sigma-cli (pySigma)
+what: Converts Sigma rules into Splunk, Elastic, Sentinel, QRadar and other query languages, and checks rules for errors. Write once, run on whatever SIEM the job uses.
+url: https://github.com/SigmaHQ/sigma-cli
+install: pipx install sigma-cli && sigma plugin install splunk microsoft365defender elasticsearch
+site: man/sigma.html detect/sigma-rules.html detections.html
+$ sigma check rules/  # validate rules
+$ sigma convert -t splunk -p sysmon rules/proc_creation_encoded_ps.yml  # to SPL, with the Sysmon field mapping
+$ sigma convert -t microsoft365defender rules/  # to KQL for Defender XDR
+$ sigma convert -t lucene -p ecs_windows rules/  # to Elastic (ECS field names)
+$ sigma list targets && sigma list pipelines  # what it can convert to
+
+=== Chainsaw and Hayabusa
+what: Fast hunting over raw .evtx files with Sigma rules, no SIEM needed. Ideal for IR on a single machine or for checking a lab detection quickly.
+url: https://github.com/WithSecureLabs/chainsaw
+install: release binaries from GitHub (Chainsaw: WithSecureLabs; Hayabusa: Yamato-Security)
+site: detect/threat-hunting.html man/windows-ir.html
+$ chainsaw hunt C:\Windows\System32\winevt\Logs -s sigma/rules --mapping mappings/sigma-event-logs-all.yml  # run Sigma rules over local logs
+$ chainsaw search mimikatz -i evtx_dir/  # plain keyword search across logs
+$ hayabusa csv-timeline -d evtx_dir -o timeline.csv  # one timeline of all detections
+$ hayabusa logon-summary -d evtx_dir  # who logged on where
+
+=== YARA
+what: Pattern-matching rules for files and memory. Malware analysts and threat intel teams share YARA rules for families; SOCs use them to sweep for a known sample.
+url: https://yara.readthedocs.io/
+install: sudo apt install yara
+site: man/yara.html detect/yara-rules.html learn/malware-analysis.html
+$ yara -r rules.yar /srv/uploads  # scan a folder recursively
+$ yara -s rules.yar sample.bin  # show which strings matched, and where
+$ yara -p 4 -r rules.yar C:\Users\  # 4 threads
+$ yarac rules.yar rules.compiled  # compile rules for faster scanning
+
+=== CyberChef
+what: "The cyber Swiss army knife": decode, decompress, decrypt, parse and convert data in the browser with drag-and-drop recipes. Every SOC analyst has it bookmarked.
+url: https://gchq.github.io/CyberChef/
+install: web app; download the standalone HTML for offline or sensitive data
+site: learn/phishing-analysis.html basics/number-systems.html
+$ From Base64 > Decode text (UTF-16LE)  # decode a PowerShell -EncodedCommand blob
+$ From Base64 > Gunzip  # common second layer in droppers
+$ Defang URL / Fang URL  # make IOCs safe to paste in tickets
+$ Magic  # let it guess the encoding chain
+$ Extract URLs / Extract IP addresses  # pull IOCs out of a blob of text
+
+=== jq
+what: grep, sed and awk for JSON. Zeek, Suricata, CloudTrail, Wazuh and most APIs speak JSON; jq makes it readable on the command line.
+url: https://jqlang.org/manual/
+install: sudo apt install jq
+site: basics/apis-rest-json.html code/bash-automation.html
+$ jq . file.json  # pretty-print
+$ jq -r '.Records[] | [.eventTime, .eventName, .userIdentity.arn] | @tsv' cloudtrail.json  # CloudTrail to columns
+$ jq 'select(.event_type=="alert")' eve.json  # filter lines
+$ jq -s 'group_by(.src_ip) | map({ip: .[0].src_ip, n: length}) | sort_by(-.n)' eve.json  # count per source
+
+@@ ir | Incident response and forensics | Collecting evidence without destroying it, then reading memory, disks and Windows artifacts.
+
+=== Volatility 3
+what: Memory forensics: processes, network connections, injected code, command lines and loaded DLLs from a RAM image, including what malware hides from the live system.
+url: https://volatility3.readthedocs.io/
+install: pipx install volatility3   (then vol -h)
+site: learn/memory-forensics-volatility.html man/volatility.html
+$ vol -f mem.raw windows.info  # profile check: OS build, time of capture
+$ vol -f mem.raw windows.pstree  # process tree (look for odd parents)
+$ vol -f mem.raw windows.cmdline  # command lines of every process
+$ vol -f mem.raw windows.netscan  # sockets with owning process
+$ vol -f mem.raw windows.malfind --dump  # memory regions that look like injected code
+$ vol -f mem.raw linux.bash  # bash history from a Linux image
+
+=== Memory and disk acquisition
+what: Get the evidence first, then analyze a copy. WinPmem or DumpIt for RAM, FTK Imager for disks and live files, and always hash what you collect.
+url: https://github.com/Velocidex/WinPmem
+install: WinPmem from GitHub releases; FTK Imager from Exterro (free, registration)
+site: learn/disk-forensics-autopsy-ftk-imager.html learn/incident-response.html learn/digital-forensics.html
+$ winpmem_mini_x64.exe C:\IR\mem.raw  # RAM image of a live Windows host (run from USB, write to USB)
+$ sudo dd if=/dev/sdb of=/mnt/evidence/disk.img bs=4M status=progress conv=noerror,sync  # raw disk image on Linux
+$ sha256sum disk.img > disk.img.sha256  # hash right away, record it in your notes
+$ Get-FileHash C:\IR\mem.raw -Algorithm SHA256  # the same on Windows
+$ File > Create Disk Image > E01  # FTK Imager: compressed, hashed, with case metadata
+
+=== The Sleuth Kit and Autopsy
+what: Disk forensics. Autopsy is the GUI (timelines, keyword search, web history); The Sleuth Kit is the command line underneath, good for scripting and for quick looks at an image.
+url: https://www.sleuthkit.org/
+install: sudo apt install sleuthkit autopsy   (Windows installer from sleuthkit.org)
+site: learn/disk-forensics-autopsy-ftk-imager.html man/disk-forensics-autopsy-ftk-imager.html posts/hitek-forensics.html
+$ mmls disk.img  # partition table and offsets
+$ fls -r -o 2048 disk.img | grep -i "\.lnk"  # list files (including deleted) in the partition at sector 2048
+$ icat -o 2048 disk.img 12345 > recovered.bin  # extract a file by inode
+$ tsk_recover -e -o 2048 disk.img ./recovered/  # pull out every file
+$ fls -m / -r -o 2048 disk.img > body.txt && mactime -b body.txt -d > timeline.csv  # MAC-time timeline
+
+=== Eric Zimmerman's tools
+what: Free parsers for Windows artifacts: event logs, the MFT, prefetch, LNK files, jump lists, shellbags and the registry. Output is CSV for Timeline Explorer or Excel.
+url: https://ericzimmerman.github.io/
+install: Get-ZimmermanTools.ps1 from the site downloads all of them
+site: learn/digital-forensics.html learn/incident-response.html man/windows-ir.html
+$ EvtxECmd.exe -d C:\IR\Logs --csv C:\IR\out  # all event logs to CSV, with maps for common IDs
+$ MFTECmd.exe -f C:\IR\$MFT --csv C:\IR\out  # every file record, including timestamps
+$ PECmd.exe -d C:\Windows\Prefetch --csv C:\IR\out  # what ran, how often, last 8 run times
+$ LECmd.exe -d C:\Users\jdoe\AppData\Roaming\Microsoft\Windows\Recent --csv C:\IR\out  # LNK files: what was opened
+$ RECmd.exe -d C:\IR\Registry --bn BatchExamples\Kroll_Batch.reb --csv C:\IR\out  # registry batch parse
+
+=== KAPE
+what: Collects the forensically useful files from a Windows host (targets) in minutes and can run parsers on them (modules). Standard first move in Windows IR.
+url: https://www.kroll.com/en/services/cyber/incident-response-recovery/kroll-artifact-parser-and-extractor-kape
+install: free download from Kroll (registration; check the license terms for commercial use)
+site: learn/incident-response.html man/windows-ir.html
+$ kape.exe --tsource C: --tdest D:\IR\%m --target KapeTriage --vhdx triage  # triage collection into a VHDX
+$ kape.exe --msource D:\IR\tout --mdest D:\IR\mout --module !EZParser  # run Zimmerman parsers on what was collected
+$ gkape.exe  # GUI that builds the command line for you
+
+=== Linux live response
+what: Built-in commands for a first look at a possibly compromised Linux host. Run them from a trusted static binary set if you can, and save output off the box.
+url: https://man7.org/linux/man-pages/
+install: built in
+site: learn/incident-response.html pentest/linux-privesc.html man/linux.html
+$ ps auxf  # process tree with full command lines
+$ ls -la /proc/*/exe 2>/dev/null | grep deleted  # processes whose binary was deleted (a classic malware tell)
+$ ss -antp  # connections with process names
+$ find / -xdev -mtime -2 -type f -not -path "/proc/*" 2>/dev/null | head -100  # files changed in the last 2 days
+$ crontab -l; ls -la /etc/cron.* /etc/systemd/system  # persistence spots
+$ cat /root/.bash_history /home/*/.bash_history 2>/dev/null | tail -50  # what was typed (if they did not clear it)

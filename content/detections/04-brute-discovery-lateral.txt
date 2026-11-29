@@ -1,0 +1,497 @@
+# Brute force and spraying, discovery, lateral movement.
+
+=== Brute force followed by a successful logon
+attack: T1110.001
+tactic: credential-access
+platform: windows
+source: Security 4625 (failed logon) and 4624 (successful logon), on DCs and member servers
+level: high
+why: Failures alone are noise: people mistype passwords and scripts use stale ones. Many failures from one source followed by a success from the same source is the moment that matters, because it means a guess worked.
+fp: A user with a cached old password on a phone hammering the server, then finally typing the right one. The SubStatus code helps: 0xC000006A is a wrong password, 0xC0000064 is a user that does not exist, 0xC0000234 is a locked account.
+triage: Check which account succeeded and whether it is the same one that was failing.
+triage: Look at the logon type (3 network, 10 RDP) and what the session did next.
+triage: If the source is external or unexpected, reset the password, kill sessions and block the IP.
+test: From a lab Kali VM: hydra -l labuser -P small-list.txt rdp://TARGET (or smb), with the real password near the end of the list.
+--- sigma
+title: Failed logon
+name: failed_logon
+id: {id}
+status: experimental
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4625
+    filter_local:
+        IpAddress:
+            - '-'
+            - '127.0.0.1'
+            - '::1'
+    condition: selection and not filter_local
+level: informational
+---
+title: Successful logon
+name: successful_logon
+id: {id2}
+status: experimental
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4624
+        LogonType:
+            - 3
+            - 10
+    condition: selection
+level: informational
+---
+title: Many failed logons from one source
+name: many_failed_logons
+id: {id3}
+status: experimental
+correlation:
+    type: event_count
+    rules:
+        - failed_logon
+    group-by:
+        - IpAddress
+    timespan: 15m
+    condition:
+        gte: 10
+    generate: false
+level: medium
+---
+title: Brute force followed by a successful logon
+id: {id4}
+status: experimental
+correlation:
+    type: temporal_ordered
+    rules:
+        - many_failed_logons
+        - successful_logon
+    group-by:
+        - IpAddress
+    timespan: 30m
+level: high
+tags:
+    - attack.credential-access
+    - attack.t1110.001
+--- spl
+index=wineventlog source="XmlWinEventLog:Security" (EventCode=4625 OR EventCode=4624)
+  IpAddress!="-" IpAddress!="127.0.0.1" IpAddress!="::1"
+| bin _time span=15m
+| stats count(eval(EventCode=4625)) as failures count(eval(EventCode=4624)) as successes
+        dc(TargetUserName) as users values(TargetUserName) as accounts values(SubStatus) as substatus
+        by _time IpAddress
+| where failures >= 10 AND successes > 0
+--- kql
+let fails = SecurityEvent
+    | where EventID == 4625 and IpAddress !in ("-", "127.0.0.1", "::1")
+    | summarize failures = count(), users = dcount(TargetUserName), first_fail = min(TimeGenerated)
+        by IpAddress, bin(TimeGenerated, 15m)
+    | where failures >= 10;
+fails
+| join kind=inner (
+    SecurityEvent
+    | where EventID == 4624 and LogonType in (3, 10)
+    | project SuccessTime = TimeGenerated, IpAddress, SuccessUser = TargetUserName, LogonType
+  ) on IpAddress
+| where SuccessTime between (first_fail .. (first_fail + 30m))
+
+=== Password spray: one source, many accounts
+attack: T1110.003
+tactic: credential-access
+platform: windows, cloud
+source: Security 4625 and 4771 (Kerberos pre-auth failed) on DCs; SigninLogs in Entra ID
+level: high
+why: A spray tries one or two common passwords against many accounts, slowly, to stay under lockout thresholds. Per-account failure counts stay low, so you have to count distinct usernames per source instead.
+fp: A misconfigured app or a NAT gateway that many users sit behind (a VPN concentrator or the office's public IP in cloud logs). Know your shared egress IPs.
+triage: List the accounts tried and check for any success from the same source in the window.
+triage: Check if the failing usernames are real (SubStatus 0xC0000064 means a guessed username list).
+triage: Force a reset for any account that succeeded, and check MFA logs for prompts it triggered.
+test: From a lab VM: a small spray with crackmapexec / netexec smb TARGET -u users.txt -p 'Winter2026!' --continue-on-success.
+--- sigma
+title: Failed logon or Kerberos pre-auth failure
+name: auth_failure
+id: {id}
+status: experimental
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID:
+            - 4625
+            - 4771
+    condition: selection
+level: informational
+---
+title: Password spray - many accounts failing from one source
+id: {id2}
+status: experimental
+correlation:
+    type: value_count
+    rules:
+        - auth_failure
+    group-by:
+        - IpAddress
+    timespan: 30m
+    condition:
+        field: TargetUserName
+        gte: 10
+level: high
+tags:
+    - attack.credential-access
+    - attack.t1110.003
+--- spl
+index=wineventlog source="XmlWinEventLog:Security" (EventCode=4625 OR EventCode=4771) IpAddress!="-"
+| eval IpAddress=replace(IpAddress, "^::ffff:", "")
+| bin _time span=30m
+| stats dc(TargetUserName) as users values(TargetUserName) as accounts count by _time IpAddress
+| where users >= 10
+--- kql
+// on-prem
+SecurityEvent
+| where EventID in (4625, 4771) and IpAddress != "-"
+| summarize users = dcount(TargetUserName), accounts = make_set(TargetUserName, 50) by IpAddress, bin(TimeGenerated, 30m)
+| where users >= 10
+// Entra ID: run this one separately
+// SigninLogs
+// | where ResultType in ("50126", "50053")    // bad password, account locked
+// | summarize users = dcount(UserPrincipalName) by IPAddress, bin(TimeGenerated, 30m)
+// | where users >= 10
+
+=== Linux SSH brute force
+attack: T1110.001
+tactic: credential-access
+platform: linux
+source: /var/log/auth.log or /var/log/secure (sshd), or journald; Syslog table in Sentinel
+level: medium
+why: Any SSH server on the internet gets guessed at all day. That alone is background noise. What you want is volume from one source against your own servers, and especially a success after the failures.
+fp: Internet-facing hosts see this constantly; alert on success-after-failure or on internal sources, and let fail2ban or key-only auth handle the rest.
+triage: grep "Accepted" for the same source IP. A success after a guessing run is an incident.
+triage: Check whether password auth should even be on (PasswordAuthentication no in sshd_config).
+triage: Look at what the session did (bash history, auditd, new files, new cron entries).
+test: From a lab VM: hydra -l labuser -P small-list.txt ssh://TARGET.
+--- sigma
+title: Linux SSH failed password burst
+name: ssh_failed
+id: {id}
+status: experimental
+logsource:
+    product: linux
+    service: sshd
+detection:
+    keywords:
+        - 'Failed password'
+        - 'Invalid user'
+    condition: keywords
+level: informational
+---
+title: SSH brute force from one source
+id: {id2}
+status: experimental
+correlation:
+    type: event_count
+    rules:
+        - ssh_failed
+    group-by:
+        - host
+    timespan: 5m
+    condition:
+        gte: 20
+level: medium
+tags:
+    - attack.credential-access
+    - attack.t1110.001
+--- spl
+index=linux (sourcetype=linux_secure OR sourcetype=syslog) sshd ("Failed password" OR "Accepted password" OR "Accepted publickey")
+| rex "from (?<src>\d{1,3}(?:\.\d{1,3}){3})"
+| rex "for (?:invalid user )?(?<user>\S+) from"
+| bin _time span=5m
+| stats count(eval(searchmatch("Failed password"))) as failures count(eval(searchmatch("Accepted"))) as successes
+        values(user) as users by _time host src
+| where failures >= 20 OR (failures >= 5 AND successes > 0)
+--- kql
+Syslog
+| where ProcessName == "sshd" and (SyslogMessage has "Failed password" or SyslogMessage has "Accepted")
+| extend src = extract(@"from (\d{1,3}(?:\.\d{1,3}){3})", 1, SyslogMessage),
+         ok = SyslogMessage has "Accepted"
+| summarize failures = countif(not(ok)), successes = countif(ok) by Computer, src, bin(TimeGenerated, 5m)
+| where failures >= 20 or (failures >= 5 and successes > 0)
+
+=== Burst of discovery commands from one user
+attack: T1087, T1082, T1016, T1069
+tactic: discovery
+platform: windows
+source: Sysmon 1 or 4688, Defender DeviceProcessEvents
+level: medium
+why: After landing, attackers ask the same questions every time: who am I, what groups, which DCs, what is on this network. Each command is normal on its own. Four or more different ones from one user on one host within ten minutes is not what a normal user (or most admins) does.
+fp: Helpdesk staff troubleshooting, admin onboarding scripts, inventory agents. Group by user and host and allow-list the agents.
+triage: Line up the commands in order; the sequence often reads like a checklist.
+triage: Check the parent: an Office app, a web server or rundll32 parent means a payload is driving it.
+triage: Look for the next stage: credential access or lateral movement from the same account.
+test: On a lab domain host run whoami /all, net group "domain admins" /domain, nltest /dclist:, ipconfig /all and systeminfo inside a few minutes.
+--- sigma
+title: Discovery command
+name: discovery_cmd
+id: {id}
+status: experimental
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith:
+            - '\whoami.exe'
+            - '\net.exe'
+            - '\net1.exe'
+            - '\nltest.exe'
+            - '\systeminfo.exe'
+            - '\ipconfig.exe'
+            - '\quser.exe'
+            - '\tasklist.exe'
+            - '\netstat.exe'
+            - '\arp.exe'
+            - '\nslookup.exe'
+            - '\dsquery.exe'
+            - '\AdFind.exe'
+    condition: selection
+level: informational
+---
+title: Burst of discovery commands from one user
+id: {id2}
+status: experimental
+correlation:
+    type: value_count
+    rules:
+        - discovery_cmd
+    group-by:
+        - Computer
+        - User
+    timespan: 10m
+    condition:
+        field: Image
+        gte: 4
+level: medium
+tags:
+    - attack.discovery
+    - attack.t1087
+    - attack.t1082
+    - attack.t1016
+    - attack.t1069
+--- spl
+index=sysmon EventCode=1
+  (Image="*\\whoami.exe" OR Image="*\\net.exe" OR Image="*\\net1.exe" OR Image="*\\nltest.exe"
+   OR Image="*\\systeminfo.exe" OR Image="*\\ipconfig.exe" OR Image="*\\quser.exe" OR Image="*\\tasklist.exe"
+   OR Image="*\\netstat.exe" OR Image="*\\arp.exe" OR Image="*\\nslookup.exe" OR Image="*\\dsquery.exe" OR Image="*\\AdFind.exe")
+| bin _time span=10m
+| stats dc(Image) as tools values(CommandLine) as commands by _time host User
+| where tools >= 4
+--- kql
+DeviceProcessEvents
+| where FileName in~ ("whoami.exe", "net.exe", "net1.exe", "nltest.exe", "systeminfo.exe", "ipconfig.exe",
+          "quser.exe", "tasklist.exe", "netstat.exe", "arp.exe", "nslookup.exe", "dsquery.exe", "AdFind.exe")
+| summarize tools = dcount(FileName), commands = make_list(ProcessCommandLine, 30)
+    by DeviceName, AccountName, bin(Timestamp, 10m)
+| where tools >= 4
+
+=== Internal port scan from one host
+attack: T1046
+tactic: discovery
+platform: network
+source: Zeek conn.log, firewall logs, Defender DeviceNetworkEvents
+level: medium
+why: Before moving laterally, attackers map what is listening. One internal host touching dozens of hosts or hundreds of ports in minutes, with most connections rejected or unanswered (Zeek conn_state REJ or S0), is a scan, not normal traffic.
+fp: Vulnerability scanners (Nessus, Qualys, OpenVAS), monitoring and asset discovery tools. Keep their IPs in a lookup and exclude them.
+triage: Confirm the source is not a known scanner, then find who is logged on to it.
+triage: List which ports were open (conn_state SF) in the scan results; those hosts are the next targets.
+triage: Look for a process on the source launching nmap, masscan or a PowerShell port-scan loop.
+test: From a lab VM: nmap -sS -p 1-1024 LAB-SUBNET/24 while Zeek watches the span port.
+--- sigma
+title: Zeek connection rejected or unanswered
+name: zeek_failed_conn
+id: {id}
+status: experimental
+logsource:
+    product: zeek
+    service: conn
+detection:
+    selection:
+        conn_state:
+            - 'REJ'
+            - 'S0'
+            - 'RSTO'
+            - 'RSTOS0'
+    condition: selection
+level: informational
+---
+title: Internal port scan - many ports from one host
+id: {id2}
+status: experimental
+correlation:
+    type: value_count
+    rules:
+        - zeek_failed_conn
+    group-by:
+        - id.orig_h
+    timespan: 5m
+    condition:
+        field: id.resp_p
+        gte: 100
+level: medium
+tags:
+    - attack.discovery
+    - attack.t1046
+--- spl
+index=zeek sourcetype="bro:conn:json" conn_state IN ("REJ", "S0", "RSTO", "RSTOS0")
+| rename id.orig_h as src id.resp_h as dest id.resp_p as dest_port
+| search NOT [| inputlookup known_scanners.csv | fields src]
+| bin _time span=5m
+| stats dc(dest_port) as ports dc(dest) as hosts by _time src
+| where ports >= 100 OR hosts >= 50
+--- kql
+DeviceNetworkEvents
+| where ActionType in ("ConnectionAttempt", "ConnectionFailed") and RemoteIPType == "Private"
+| summarize ports = dcount(RemotePort), hosts = dcount(RemoteIP) by DeviceName, LocalIP, bin(Timestamp, 5m)
+| where ports >= 100 or hosts >= 50
+
+=== Remote service execution (PsExec-style lateral movement)
+attack: T1021.002, T1569.002
+tactic: lateral-movement
+platform: windows
+source: Security 5145 (share access, needs "Audit Detailed File Share"), System 7045, Sysmon 17/18 (named pipes)
+level: high
+why: PsExec and its clones copy a binary to ADMIN$, create a service to run it, and talk over a named pipe. The source host's credentials end up on the target. You can catch it at the share write, the service install or the pipe name.
+fp: IT teams that use PsExec on purpose. Keep a list of their admin workstations and accounts, and alert on anything else.
+triage: Find the source IP (5145 IpAddress or 4624 type 3 just before the service install).
+triage: Check the service binary and command for what was run.
+triage: Treat the account as compromised if the source is not an approved admin box.
+test: PsExec64.exe \\TARGET -s cmd /c whoami from one lab VM to another, or impacket-psexec LAB/admin:pass@TARGET.
+--- sigma
+title: Named pipe used by PsExec-style tools
+id: {id}
+status: experimental
+description: Pipe names created by Sysinternals PsExec, its renamed variants and common clones.
+logsource:
+    category: pipe_created
+    product: windows
+detection:
+    selection:
+        PipeName|startswith:
+            - '\PSEXESVC'
+            - '\RemCom_'
+            - '\csexec'
+            - '\PAExec'
+    condition: selection
+falsepositives:
+    - Approved admin use of PsExec (filter admin hosts)
+level: high
+tags:
+    - attack.lateral-movement
+    - attack.t1021.002
+    - attack.execution
+    - attack.t1569.002
+--- spl
+(index=sysmon (EventCode=17 OR EventCode=18) (PipeName="\\PSEXESVC*" OR PipeName="\\RemCom_*" OR PipeName="\\csexec*" OR PipeName="\\PAExec*"))
+OR (index=wineventlog source="XmlWinEventLog:Security" EventCode=5145 ShareName="\\\\*\\ADMIN$" RelativeTargetName="*.exe")
+| table _time host EventCode Image PipeName IpAddress SubjectUserName RelativeTargetName
+--- kql
+DeviceEvents
+| where ActionType == "NamedPipeEvent"
+| extend PipeName = tostring(parse_json(AdditionalFields).PipeName)
+| where PipeName has_any ("PSEXESVC", "RemCom_", "csexec", "PAExec")
+| project Timestamp, DeviceName, InitiatingProcessFileName, PipeName, InitiatingProcessAccountName
+
+=== RDP logon from a host that is not a jump box
+attack: T1021.001
+tactic: lateral-movement
+platform: windows
+source: Security 4624 with LogonType 10 (RemoteInteractive), plus TerminalServices-LocalSessionManager 21/25
+level: medium
+why: In a well-run network, admins RDP to servers from a small set of jump hosts or a bastion. Workstation-to-workstation or workstation-to-server RDP from anywhere else is how attackers (and ransomware affiliates especially) move around with stolen credentials.
+fp: Helpdesk remote support and admins who skip the jump host. Both are worth fixing, so the rule doubles as a policy check.
+triage: Who logged on, from which IP, and is that IP a jump host?
+triage: Is it the first time this source has RDP'd to this destination? (Compare against the last 30 days.)
+triage: Check what the session did: new processes, file copies, more RDP hops.
+test: RDP from one lab VM to another with a domain account.
+--- sigma
+title: RDP logon from a host that is not a jump box
+id: {id}
+status: experimental
+description: RemoteInteractive logon whose source is not in the jump-host list.
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4624
+        LogonType: 10
+    filter_jump:
+        IpAddress:
+            - '10.0.10.5'     # replace with your jump host / bastion IPs
+            - '10.0.10.6'
+    condition: selection and not filter_jump
+falsepositives:
+    - Helpdesk remote support
+level: medium
+tags:
+    - attack.lateral-movement
+    - attack.t1021.001
+--- spl
+index=wineventlog source="XmlWinEventLog:Security" EventCode=4624 LogonType=10
+  NOT [| inputlookup jump_hosts.csv | rename ip as IpAddress | fields IpAddress]
+| stats earliest(_time) as first_seen count by IpAddress host TargetUserName
+| convert ctime(first_seen)
+--- kql
+let jump = dynamic(["10.0.10.5", "10.0.10.6"]);
+let known = SecurityEvent
+    | where TimeGenerated between (ago(30d) .. ago(1d)) and EventID == 4624 and LogonType == 10
+    | distinct IpAddress, Computer;
+SecurityEvent
+| where TimeGenerated > ago(1d) and EventID == 4624 and LogonType == 10 and IpAddress !in (jump)
+| join kind=leftanti known on IpAddress, Computer      // only pairs never seen before
+| project TimeGenerated, Computer, TargetUserName, IpAddress
+
+=== Pass-the-hash or overpass-the-hash logon
+attack: T1550.002
+tactic: lateral-movement
+platform: windows
+source: Security 4624 on the host where the tool runs (LogonType 9) and on targets (LogonType 3, NTLM)
+level: high
+why: mimikatz sekurlsa::pth and similar tools start a process with injected credentials. Windows logs that as a 4624 with LogonType 9 (NewCredentials) and LogonProcessName seclogo. The same event comes from runas /netonly, so it is a lead, not a verdict, and pairs well with a check for NTLM logons between workstations.
+fp: Admins using runas /netonly to reach another domain. Find out who does that on purpose.
+triage: Check the process that the logon session started and its parent.
+triage: Look for outbound NTLM network logons (LogonType 3, AuthenticationPackageName NTLM) from this host to others right after.
+triage: If not runas /netonly by a known admin, treat the injected account as compromised.
+test: In a lab VM: mimikatz sekurlsa::pth /user:labadmin /domain:LAB /ntlm:HASH, or runas /netonly /user:LAB\labadmin cmd to see the benign version.
+--- sigma
+title: Pass-the-hash logon (NewCredentials via seclogo)
+id: {id}
+status: experimental
+description: LogonType 9 with seclogo and Negotiate, as created by pass-the-hash tooling and runas /netonly.
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4624
+        LogonType: 9
+        LogonProcessName: 'seclogo'
+        AuthenticationPackageName: 'Negotiate'
+    condition: selection
+falsepositives:
+    - runas /netonly used by admins
+level: high
+tags:
+    - attack.lateral-movement
+    - attack.t1550.002
+--- spl
+index=wineventlog source="XmlWinEventLog:Security" EventCode=4624 LogonType=9 LogonProcessName="seclogo*" AuthenticationPackageName=Negotiate
+| table _time host SubjectUserName TargetUserName TargetOutboundUserName TargetOutboundDomainName ProcessName
+--- kql
+SecurityEvent
+| where EventID == 4624 and LogonType == 9 and LogonProcessName startswith "seclogo" and AuthenticationPackageName == "Negotiate"
+| project TimeGenerated, Computer, SubjectUserName, TargetUserName, ProcessName
