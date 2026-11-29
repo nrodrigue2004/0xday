@@ -6,20 +6,23 @@ import os, re, json, html, hashlib
 
 # (id, title, blurb, [keys]). A key is a ~/lab hub tile key or one of EXTRA below.
 GOALS = [
-    ("start", "start here", "Not sure where to begin? Take the roadmap, then pick a course.", ["start", "courses", "transcript", "capstones", "log"]),
+    ("start", "start here", "Not sure where to begin? Take the roadmap, then pick a course.", ["study", "lab", "start", "courses", "transcript", "capstones", "log", "books"]),
     ("certs", "pass the certs", "Security+ first, then the optional certs. Notes, flashcards, practice and the cert plan.", ["secplus", "comptia", "certs", "glossary"]),
     ("jobs", "get hired", "Resume, role maps, interview prep, application tools and the portfolio.", ["recruiters", "resume", "projects", "roles", "careers", "interview", "jobs", "bullets", "skills"]),
     ("foundations", "learn the foundations", "Computing from the ground up: guides, networking basics, programming, CS theory, systems.", ["learn", "basics", "code", "cs", "langs", "bigo", "dist", "cloud", "history"]),
     ("offense", "learn security: offense and analysis", "Pentesting, web, reverse engineering and real exploit and malware case studies.", ["pentest", "web", "rev", "cases", "mobile", "sdl"]),
-    ("defense", "learn security: defense and governance", "Detection engineering, crypto, hardening, GRC and incident reporting.", ["detect", "crypto", "grc", "harden", "report"]),
+    ("defense", "learn security: defense and governance", "Detection engineering, crypto and GRC. The rules and checklists themselves are in the workbench below.", ["detect", "crypto", "grc"]),
     ("build", "build software", "Testing, DevOps, app development and product work.", ["qa", "devops", "appdev", "product"]),
     ("ai-sys", "AI, operating systems and hardware", "The long projects: AI and ML, a from-scratch OS, and hands-on hardware builds.", ["ai", "osdev", "hardware"]),
-    ("practice", "practice and hands-on", "Drills, games, simulators, cheatsheets and CTF rooms. Learn by doing.", ["dojo", "arcade", "drills", "ossim", "dbsim", "ctf", "man", "weekly"]),
+    ("practice", "practice and hands-on", "Drills, games, simulators and CTF rooms. Learn by doing; most of these check your answers.", ["dojo", "arcade", "drills", "ossim", "dbsim", "ctf", "weekly"]),
+    ("workbench", "SOC and analyst workbench", "What you keep open on shift: detection rules, the toolbox, man-page cheatsheets, a hardening checklist and the incident report generator.", ["detections", "tools", "man", "harden", "report"]),
     ("lab", "homelab and the site as a machine", "The seven-VM homelab, how it is attacked and detected, and the shell and desktop views of this site.", ["homelab", "attack-chain", "htop", "tty", "desktop"]),
     ("site", "about 0xDay", "Writeups, deep-dives, tags, what I am on now, and site housekeeping.", ["blog", "deep-dives", "tags", "now", "roadmap", "resources", "changelog", "about", "sync"]),
 ]
 # keys that are not ~/lab tiles: key -> (href, blurb, directory holding its pages or None)
 EXTRA = {
+    "study": ("study.html", "learning hub: guides, courses, certs, careers, reading", None),
+    "lab": ("lab.html", "hands-on hub: drills, detections, tools, homelab", None),
     "recruiters": ("recruiters.html", "the 60-second version", None),
     "projects": ("projects.html", "builds, labs and challenges", None),
     "blog": ("posts.html", "writeups", "posts"),
