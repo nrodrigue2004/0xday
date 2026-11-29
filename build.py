@@ -10,7 +10,7 @@ NAME = "Nathan"; FULL_NAME = "Nathan Rodrigue"  # last name only on the resume
 USER = "nathan"; HOST = "0xday"
 GH = "https://github.com/nrodrigue2004"
 LI = "https://www.linkedin.com/in/nathan-rodrigue-669795249/"
-NAV = [("projects", "projects.html"), ("resume", "resume.html"), ("homelab", "homelab.html"), ("certs", "certs.html"), ("recruiters", "recruiters.html"), ("study", "study.html"), ("blog", "posts.html"), ("about", "about.html")]
+NAV = [("projects", "projects.html"), ("resume", "resume.html"), ("homelab", "homelab.html"), ("certs", "certs.html"), ("recruiters", "recruiters.html"), ("study", "study.html"), ("map", "map.html"), ("blog", "posts.html"), ("about", "about.html")]
 STUDY_PAGES = {"start", "learn", "ai", "lab", "skills", "now"}  # these live under ./study in the menu
 SITE = "https://nrodrigue2004.github.io/0xday/"
 POSTS = json.load(open("content/posts.json"))
@@ -25,7 +25,7 @@ FLAGS = {"source": "0xDAY{v13w_s0urc3_4lw4ys}", "console": "0xDAY{c0ns0l3_c0wb0y
 for p in POSTS:
     p["body"] = open(f"content/posts/{p['slug']}.html").read()
 esc = html.escape
-V = hashlib.sha1("".join(open(f).read() for f in ("style.css", "site.js", "fx.js", "tty.js", "htop.js", "desktop.js", "sandbox.js", "learn.js", "study.js", "train.js", "train.css", "resume.js", "glossary.js", "chat.js", "chatcore.js", "sync.js")).encode()).hexdigest()[:8]  # cache-buster
+V = hashlib.sha1("".join(open(f).read() for f in ("style.css", "site.js", "fx.js", "tty.js", "htop.js", "desktop.js", "sandbox.js", "learn.js", "study.js", "train.js", "train.css", "resume.js", "glossary.js", "chat.js", "chatcore.js", "sync.js", "map.js")).encode()).hexdigest()[:8]  # cache-buster
 
 def short(d):
     import datetime
@@ -75,7 +75,7 @@ def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cy
 </main>
 <footer class="footer">
   <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> {NAME}</span>
-  <span class="footer__links"><a href="{p}study.html">study</a> <a href="{p}lab.html">lab</a> <a href="{p}skills.html">skills</a> <a href="{p}now.html">now</a> <a href="{p}tags.html">tags</a> <a href="{p}resources.html">resources</a> <a href="{p}changelog.html">changelog</a> <a href="{p}sync.html" id="sync-link">sync</a> <a href="{p}feed.xml">rss</a> <a href="{GH}">github</a> <a href="{LI}">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+  <span class="footer__links"><a href="{p}study.html">study</a> <a href="{p}map.html">map</a> <a href="{p}lab.html">lab</a> <a href="{p}skills.html">skills</a> <a href="{p}now.html">now</a> <a href="{p}tags.html">tags</a> <a href="{p}resources.html">resources</a> <a href="{p}changelog.html">changelog</a> <a href="{p}sync.html" id="sync-link">sync</a> <a href="{p}feed.xml">rss</a> <a href="{GH}">github</a> <a href="{LI}">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
 </footer>
 </div>
 </body>
@@ -115,6 +115,7 @@ home = f'''<section class="term" aria-label="Intro">
   <a class="tile" href="projects.html"><span class="tile__k">./projects</span><span class="tile__v">{NBUILT} builds, labs &amp; challenges</span></a>
   <a class="tile" href="study.html"><span class="tile__k">./study</span><span class="tile__v">guides, courses, Security+, drills</span></a>
   <a class="tile" href="posts.html"><span class="tile__k">./blog</span><span class="tile__v">{len(POSTS)} writeups</span></a>
+  <a class="tile" href="map.html"><span class="tile__k">./map</span><span class="tile__v">every page, grouped by goal</span></a>
   <a class="tile" href="start.html"><span class="tile__k">./start</span><span class="tile__v">what to study next</span></a>
   <button class="tile ghost-open" type="button"><span class="tile__k">./ghost</span><span class="tile__v">ask my terminal assistant</span></button>
 </section>'''
@@ -611,11 +612,9 @@ tiles = "".join(f'<a class="tile" href="{h}"><span class="tile__k">./{k}</span><
 page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>Everything that isn\'t a blog post: practice, references, and the paper trail.</p><div class="hub">{tiles}</div>', cur="lab")
 
 # ---------- study hub: every lab tile, grouped ----------
-GROUPS = [("start here", ["start", "courses", "transcript", "capstones", "log"]),
-          ("cert prep", ["secplus", "comptia", "certs"]),
-          ("learn", ["learn", "code", "basics", "cs", "ai", "dist", "cloud", "detect", "crypto", "langs", "rev", "sdl", "mobile", "web", "pentest", "grc", "qa", "devops", "appdev", "product", "history", "cases", "osdev", "hardware"]),
-          ("practice", ["dojo", "bigo", "arcade", "drills", "glossary", "ossim", "dbsim", "ctf", "man"]),
-          ("career prep", ["roles", "careers", "interview", "jobs", "bullets"])]
+import build_map
+GROUPS = [(g[1], g[3]) for g in build_map.GOALS if g[0] not in ("site", "jobs")]
+GROUPS.insert(2, ("get hired", ["roles", "careers", "interview", "jobs", "bullets", "resume", "skills"]))
 _seen = set(); _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
 _by = {t[0]: t for t in HUB}
 _sec = ""
@@ -623,8 +622,8 @@ for gname, keys in GROUPS:
     ts = [_by[k] for k in keys if k in _by]; _seen.update(k for k in keys if k in _by)
     _sec += f'<h2>{gname}</h2><div class="hub">{"".join(_tile(t) for t in ts)}</div>'
 _rest = [t for t in HUB if t[0] not in _seen]
-_sec += f'<h2>everything else</h2><div class="hub">{"".join(_tile(t) for t in _rest)}<a class="tile" href="skills.html"><span class="tile__k">./skills</span><span class="tile__v">skills matrix with proof</span></a><a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div>'
-page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Everything I use to teach myself this stuff: guides, courses, Security+ prep, drills and quizzes. Looking for the work itself? Try <a href="recruiters.html">./recruiters</a> or <a href="projects.html">./projects</a>. The flat index is still at <a href="lab.html">~/lab</a>.</p>{_sec}', cur="study")
+_sec += f'<h2>everything else</h2><div class="hub">{"".join(_tile(t) for t in _rest)}<a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div>'
+page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Everything I use to teach myself this stuff: guides, courses, Security+ prep, drills and quizzes. Looking for the work itself? Try <a href="recruiters.html">./recruiters</a> or <a href="projects.html">./projects</a>. Every page is listed, with a filter, at <a href="map.html">~/map</a>. The flat index is still at <a href="lab.html">~/lab</a>.</p>{_sec}', cur="study")
 
 # ---------- for recruiters ----------
 _best = [x for x in PROJECTS if x["slug"] in ("homelab", "it-lab", "wg2", "slammer", "hitek")] or PROJECTS[:5]
@@ -661,6 +660,10 @@ import build_capstones
 CAPSTONES = build_capstones.build(page, esc)  # after build_courses: reads its tier meta
 import build_start
 START = build_start.build(page, esc)  # last: its "if" hooks look for pages the other builders wrote
+
+# ---------- ~/map + finder index (reads the finished pages) ----------
+MAP_N = build_map.build(page, esc, HUB)
+print("map:", MAP_N, "pages indexed")
 
 # ---------- search index for ~/ai/chat (reads the finished pages, so it runs last) ----------
 CHAT_N, CHAT_BYTES = build_chat.index()

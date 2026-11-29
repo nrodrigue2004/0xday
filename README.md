@@ -104,3 +104,9 @@ Job-track sections for QA and DevOps/SRE. Chapters are `content/<section>/<slug>
 ## ~/appdev, ~/product and ~/roles
 
 Same format as ~/qa and ~/devops (`SECTIONS` in `build_sectracks.py`, courses MOB200 and PM200, banks in `content/courses/`). `content/roles.json` drives ~/roles (`build_roles.py`): the 15 common CS-degree jobs, each with listing asks, an ordered route through the site, a free toolbox, labs, a portfolio idea and an honest "what the site cannot give you" note. Route and lab hrefs must exist or the build fails.
+
+## ~/map and the finder
+
+`build_map.py` runs near the end of `build.py`, after every other page exists, and reads the finished HTML. It writes `map.html` (every page, grouped by goal, with a live filter in `map.js`) and `siteindex.js` (the full page list that Ctrl+P loads on first open). A new chapter appears in both with no edit. To place a new section, add its hub key to a goal in `GOALS` in `build_map.py`; `~/study` uses the same goals. A hub key that no goal lists lands in "everything else", so nothing is left off the map.
+
+Links inside `content/interview/*.txt` are written for pages under `interview/`, so site pages need a `../` prefix.

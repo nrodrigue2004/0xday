@@ -51,7 +51,7 @@ def build(page, esc):
         for g in gl: assert g in guides, f"{slug}: guide {g}"
         for p in pl: assert p in posts, f"{slug}: post {p}"
         bullets = "".join(f"<li>{esc(b)}</li>" for b in rbul[meta["resume"]])
-        links = " ".join([f'<a href="learn/{g}.html">guide: {g}</a>' for g in gl] + [f'<a href="posts/{p}.html">post: {p}</a>' for p in pl])
+        links = " ".join([f'<a href="../learn/{g}.html">guide: {g}</a>' for g in gl] + [f'<a href="../posts/{p}.html">post: {p}</a>' for p in pl])
         prep = "".join(f"<li>{L.inline(x[2:])}</li>" for x in S["prep"])
         pv = projs[ORDER[idx - 1]][0] if idx else None
         nx = projs[ORDER[idx + 1]][0] if idx + 1 < len(ORDER) else None
