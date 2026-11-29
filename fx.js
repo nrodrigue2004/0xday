@@ -190,8 +190,11 @@
   function fzf() {
     if (document.querySelector(".fzf")) return;
     const items = index(); let sel = 0, res = items;
+    /* the full page list (every chapter, lab and quiz) loads once, on first open */
+    const addAll = () => { const have = new Set(items.map(x => x.h)); (window.OXINDEX || []).forEach(([p, t]) => { if (!have.has(ROOT + p)) items.push({ n: t + "  (" + p.replace(/\.html$/, "") + ")", h: ROOT + p, kind: "page" }); }); };
+    if (window.OXINDEX) addAll(); else { const sc = document.createElement("script"); sc.src = ROOT + "siteindex.js"; sc.onload = () => { addAll(); if (typeof draw === "function") draw(); }; document.head.append(sc); }
     const box = document.createElement("div"); box.className = "fzf"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "fuzzy finder");
-    box.innerHTML = `<div class="fzf__win"><ul class="fzf__list" role="listbox"></ul><div class="fzf__info"></div><form class="fzf__prompt"><label for="fzf-in">&gt;</label><input id="fzf-in" spellcheck="false" autocomplete="off" placeholder="fuzzy find pages, posts, rooms, skills"></form></div>`;
+    box.innerHTML = `<div class="fzf__win"><ul class="fzf__list" role="listbox"></ul><div class="fzf__info"></div><form class="fzf__prompt"><label for="fzf-in">&gt;</label><input id="fzf-in" spellcheck="false" autocomplete="off" placeholder="fuzzy find any page, post, chapter, room, skill"></form></div>`;
     document.body.append(box);
     const list = box.querySelector(".fzf__list"), info = box.querySelector(".fzf__info"), input = box.querySelector("input");
     const hl = (s, q) => { let i = 0, out = ""; const lq = q.toLowerCase(); for (const ch of s) { if (i < lq.length && ch.toLowerCase() === lq[i]) { out += `<b>${esc(ch)}</b>`; i++; } else out += esc(ch); } return out; };
