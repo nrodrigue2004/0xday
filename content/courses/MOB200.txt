@@ -1,16 +1,16 @@
 ## 0
 Q: What should an app do when the OS may kill it after it goes to the background?
 * Save important state when paused, because it may never be resumed
-- Wait for onDestroy to save
-- Keep a timer running to stay alive
-- Nothing; the OS always restores it
+- Wait for onDestroy to be called and save everything there, since it always runs before the process ends
+- Keep a timer running in the background so the OS sees the app as active and leaves the process alone
+- Do nothing, because the OS always restores the exact state of every app when the user returns to it
 ? onDestroy is not guaranteed when a process is killed.
 
 Q: Why must network calls not run on the main thread?
 * The main thread draws the UI, so blocking it freezes the app
-- The main thread has no internet access
-- It would use too much battery in the store
-- It is only a style rule
+- The main thread has no access to the network stack, so any request made there fails immediately
+- The main thread is reserved for the store listing, so network work would delay review and release
+- It is only a style convention in the documentation and has no effect on how the app behaves
 ? Android throws NetworkOnMainThreadException.
 
 Q: When is the best moment to ask for a camera permission?
@@ -22,17 +22,17 @@ Q: When is the best moment to ask for a camera permission?
 
 Q: Which is a reasonable first choice for a JavaScript developer who wants a phone app quickly?
 * React Native with Expo
-- Writing a custom OS
-- Native iOS only
-- A desktop framework
+- Native iOS development in Swift only, since it is the most widely used language for new phone apps
+- A desktop framework such as Electron, since the same bundle can be installed directly on any phone
+- Writing a custom rendering engine in C++ so that the app does not depend on any outside framework
 ? It reuses JavaScript and React skills.
 
 ## 1
 Q: What does a Kotlin type such as String? mean?
 * The value may be null and must be handled
-- The string is optional to print
-- The string is encrypted
-- The string is empty
+- The string is optional to print, so the compiler skips it when the object is converted to text
+- The string is encrypted in memory and must be decrypted before it can be read by other code
+- The string may only be empty and can never hold a value of any other kind in the program
 ? Null safety is built into the type system.
 
 Q: What is the role of a ViewModel in Android?
@@ -51,9 +51,9 @@ Q: Which Jetpack library provides a type-safe SQLite database?
 
 Q: What does exported=true on an Android component mean for security?
 * Other apps can start it, so it must validate its input
-- It is encrypted
-- It can only be used by Google
-- It is hidden from the OS
+- The component's data is encrypted when it leaves the app, so it is safe to accept without checking
+- The component can only be started by Google's own apps, so ordinary input does not need checking
+- The component is hidden from the OS and from other apps, so no outside code can ever reach it
 ? Unprotected exported components are a common vulnerability.
 
 ## 2
@@ -88,16 +88,16 @@ Q: What does a missing NSCameraUsageDescription cause?
 ## 3
 Q: How does React Native render UI compared with Flutter?
 * React Native uses real native widgets; Flutter draws everything with its own engine
-- They are identical
-- React Native draws pixels; Flutter uses native widgets
-- Both use web views
+- React Native draws every pixel with its own engine; Flutter creates real native widgets for each element
+- Both frameworks embed a web view and draw the interface as web pages inside a shell application
+- They render in exactly the same way, and the only difference between them is the language used
 ? That is the main architectural difference.
 
 Q: Why use FlatList instead of mapping thousands of items into a ScrollView?
 * It virtualizes rows so only visible items are rendered
-- It changes the font
-- It disables scrolling
-- It is required by Apple
+- It changes the font used for each row so that long lists stay easy to read at small sizes
+- It disables scrolling past the first screen of items, which keeps memory use low on older phones
+- It is required by Apple's review guidelines for any list that holds more than a hundred rows
 ? Rendering everything wastes memory and drops frames.
 
 Q: On which device should performance be tested?
@@ -109,17 +109,17 @@ Q: On which device should performance be tested?
 
 Q: What is server state versus UI state?
 * Server state is a cached copy of remote data; UI state is local things like the selected tab
-- They are the same
-- Server state is stored in CSS
-- UI state lives only on the server
+- They are the same thing, and the split only exists because different libraries use different names
+- Server state is stored in the app's stylesheet files, and UI state lives in the server's database
+- UI state lives only on the server so that every device sees the same selected tab at all times
 ? Tools like TanStack Query manage the first kind.
 
 ## 4
 Q: A request times out after the server already processed it, and the app retries. What prevents a double charge?
 * An idempotency key that the server remembers
-- A faster network
-- Longer timeouts
-- A larger retry count
+- A faster network connection, which makes timeouts rare enough that retries stop mattering
+- Longer client timeouts, so that the app always waits for a response rather than sending again
+- A larger retry count, so that the app is sure the server has received the request at least once
 ? The server returns the original result for a repeated key.
 
 Q: What is offline-first?
@@ -131,16 +131,16 @@ Q: What is offline-first?
 
 Q: What should an app do after an HTTP 401 response?
 * Refresh the token once and retry, then sign out if it still fails
-- Retry forever
-- Ignore it
-- Delete the database
+- Retry the same request in a loop until it succeeds, since 401 usually means a temporary server fault
+- Ignore the response and show cached data forever, since the user cannot fix a token problem
+- Delete the local database and send the user back to the start screen so all data is fetched again
 ? Avoid infinite refresh loops.
 
 Q: Why must an API for mobile stay backward compatible?
 * Old app versions stay installed for months or years
-- Phones cannot parse JSON
-- Stores forbid changes
-- Compatibility is optional
+- Phones cannot parse a changed JSON response and will crash before the app can show an error message
+- The stores forbid any change to a server's response format once the app has been published
+- Compatibility is optional, because users are forced to update as soon as a new release is published
 ? You cannot force everyone to update.
 
 ## 5
@@ -153,16 +153,16 @@ Q: What must happen to the build number on each store upload?
 
 Q: What is a staged rollout?
 * Releasing to a growing percentage of users while watching crash and business metrics
-- Releasing only to employees forever
-- Testing in the simulator
-- Skipping review
+- Releasing the app only to employees and never widening the audience beyond the internal team
+- Running the app in the simulator at several screen sizes before the first real release
+- Skipping store review for the first few days so that the first users get the build sooner
 ? It is the mobile canary release.
 
 Q: What happens if you lose the only Android upload key without Play App Signing recovery?
 * Updating the app becomes difficult or impossible without store support
-- Nothing; keys are optional
-- Apple provides a new one
-- The app updates itself
+- Nothing, because upload keys are optional and any other key can sign the next update
+- Apple provides a replacement key, since both stores share the same certificate authority
+- The app updates itself with a key held by the device, so users never notice the difference
 ? Back up signing keys securely.
 
 Q: How do you fix a critical bug when you cannot roll back a mobile release instantly?
