@@ -494,6 +494,8 @@ page("ctf.html", "ctf :: 0xDay", f'<p class="cmd">cat ~/ctf/scoreboard</p><h1>~/
 # ---------- tools, detections, books (see build_ref.py) ----------
 import build_ref
 TOOLS, DETS, BOOKS = build_ref.build(page)
+import build_sites
+SITES = build_sites.build(page, head=build_ref._head())
 
 # ---------- man pages ----------
 os.makedirs("man", exist_ok=True)
@@ -526,6 +528,7 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("tools", "tools.html", "toolbox: install steps + everyday commands", n(TOOLS, "tool")),
        ("detections", "detections.html", "SOC rules by ATT&CK: Sigma, Splunk, KQL", n(DETS, "rule")),
        ("books", "books.html", "reading list by track", n(BOOKS, "book")),
+       ("sites", "sites.html", "useful websites: tech, money, health, travel, learning", n([s for c in SITES for s in c["sites"]], "site")),
        ("resume", "resume.html", "printable resume", "1 page"),
        ("learn", "learn.html", "skill guides + sandbox labs", f'{len(GUIDES)} guides'),
        ("code", "code.html", "programming path: Python, Bash, PowerShell, SQL, git", f'{len(CODE)} chapters'),

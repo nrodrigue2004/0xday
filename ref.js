@@ -76,4 +76,21 @@
   setup({ input: "#det-q", item: ".det", section: ".det__sec", count: "#det-count" });
   setup({ input: "#tl-q", item: ".tl", section: ".tl__sec", count: "#tl-count" });
   setup({ input: "#bk-q", item: ".book", section: ".bk__sec", count: "#bk-count" });
+
+  // ---- ~/sites: filter that opens matching categories ----
+  var sq = $("#st-q");
+  if (sq) {
+    var sc = $("#st-count");
+    sq.addEventListener("input", function () {
+      var t = sq.value.trim().toLowerCase(), n = 0;
+      $$(".site__sec").forEach(function (sec) {
+        var hit = 0;
+        $$(".site", sec).forEach(function (li) { var ok = !t || li.dataset.text.indexOf(t) > -1; li.hidden = !ok; if (ok) hit++; });
+        sec.hidden = !hit; if (t) sec.open = !!hit; n += hit;
+      });
+      sc.textContent = t ? n + " match" + (n === 1 ? "" : "es") : "";
+    });
+    var hm = location.hash.slice(1), tgt = hm && document.getElementById(hm);
+    if (tgt && tgt.tagName === "DETAILS") tgt.open = true;
+  }
 })();
