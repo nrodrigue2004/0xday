@@ -1,0 +1,76 @@
+tagline: Agent skills for game development: what a skill is, the open gamedev-skills collection (12 engines), how to install and route it, and how to check what it tells your agent.
+:: simple
+A **skill** is a folder with a `SKILL.md` file: plain instructions an AI coding agent loads when a task matches. Instead of re-explaining "how Godot signals work" every session, the agent reads it once from the skill.
+
+**The collection:** *awesome-gamedev-agent-skills* by the `gamedev-skills` group on GitHub. It covers **12 engines**, including Godot, Unity, Unreal, Roblox, Bevy, Phaser, PixiJS and three.js. You describe the game, and a **router** picks the skills that fit.
+
+**What is inside**
+- Engine-specific guidance for each engine.
+- Cross-engine systems: saves, game AI, procedural generation, audio, input, performance.
+- Genres and workflows: platformers, roguelikes, game jams, Steam and itch.io publishing.
+- A game-asset workflow: visual direction, asset families, in-game checks.
+
+**Works with** Claude Code, Cursor, Codex, Gemini CLI and GitHub Copilot, because `SKILL.md` is an open format. The licence is Apache-2.0, so commercial use is allowed if you keep the licence and notice files.
+
+**5-minute start:** read one skill file in the repo and notice that it is just a checklist and some rules.
+:: mid
+### Install (check the README first)
+```code
+# needs a recent Node.js (22.20 or newer at the time of writing)
+npx skills add gamedev-skills/awesome-gamedev-agent-skills
+```
+The README also documents a Claude Code plugin install, a manual copy into your skills folder, and per-agent options. Pick one, run it on a **throwaway project first**, and read what it adds.
+
+### Using it well
+- Tell the agent the **engine and version** ("Godot 4.3, GDScript"). Skills are pinned to versions, and wrong-version code is the top failure.
+- Ask for one system at a time (movement, then save/load, then enemies), and test after each.
+- Keep your own project notes (`CLAUDE.md` or `AGENTS.md`) with art style, naming and performance budgets. Skills are general; the notes make it yours.
+- For a **local model**, copy only the two or three skills you need into its context; a small model cannot hold 77.
+
+### Know the limits
+- The project is young and mostly maintained by one person, so check dates and issues before you rely on it.
+- The authors report real-toolchain checks for 10 of the 12 engines. Verify the guidance against your own project and engine version.
+- Treat skills like any dependency: read them, pin a commit, and update on purpose.
+:: complex
+### Skills are supply chain
+A skill is text your agent **obeys**. A malicious or careless skill can tell it to download things, disable checks or exfiltrate files. Only install from sources you trust, read the `SKILL.md` and any scripts, and run agents with limited permissions. See [agent security](attacking-ai.html).
+
+### Writing your own skill
+Keep one skill per job. Include: when to use it, the steps, the exact commands, what "done" looks like, and common mistakes. Test it by running a fresh agent session on a sample task and checking the result against your checklist.
+
+### Commercial and licensing notes
+Apache-2.0 covers the skills. It does **not** cover assets or code the agent generates for you: check your engine's licence, your asset licences and the rules on AI-generated art for the stores you plan to ship on.
+
+### How this connects to your own game plans
+Use the genre and Steam/itch.io skills as a checklist when you plan a release, then keep a human review step for every system the agent writes. Pair with [AI in game dev](ai-gamedev.html) and [AI in the 3D pipeline](ai-3d-pipeline.html).
+:: ref
+### install and inspect
+npx skills add gamedev-skills/awesome-gamedev-agent-skills | install the collection (check README for current syntax)
+git clone https://github.com/gamedev-skills/awesome-gamedev-agent-skills | read the skills locally
+ls skills/ | see what is available
+cat skills/NAME/SKILL.md | read one skill before trusting it
+git log -1 --format=%cd | when it was last updated
+:: lab
+host: gamedev
+user: nate
+cwd: /home/nate/skills
+:: brief
+**Scenario (fictional, simulated):** you plan a Godot game. `skills.txt` lists `name engine`. Pick only the skills for your engine.
+
+Count the skills whose engine is **godot** and submit the number.
+:: answer
+3
+:: hint
+Match the second column.
+:: hint
+`awk '$2=="godot"' skills.txt | wc -l`
+:: solution
+Three Godot skills. Loading the Unity or Unreal skills too would waste context and could pull in wrong-engine code.
+:: file /home/nate/skills/skills.txt
+platformer godot
+save-system godot
+unity-ui unity
+input godot
+unreal-gas unreal
+:: verify
+awk '$2=="godot"' skills.txt | wc -l
