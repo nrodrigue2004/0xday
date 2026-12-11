@@ -115,6 +115,6 @@ Same format as ~/qa and ~/devops (`SECTIONS` in `build_sectracks.py`, courses MO
 
 Links inside `content/interview/*.txt` are written for pages under `interview/`, so site pages need a `../` prefix.
 
-## Recruiter site
+## Recruiter site (the front door)
 
-`build_recruiter.py` builds a separate, self-contained recruiter site (home, resume with role views, projects) into `recruiter/` on every `python3 build.py`. It is served at `/0xday/recruiter/`. To host it as its own site, copy `recruiter/` to the root of a new repo and rebuild with `RECRUITER_URL=https://<new-url>/ python3 build.py`.
+`build_recruiter.py` builds a separate, self-contained recruiter site (home, resume with role views, projects) into `recruiter/` on every `python3 build.py`. The root `index.html` is the recruiter home (the link on the resumes), and the learning site home moved to `hub.html`. The full recruiter pages are at `/0xday/recruiter/`. To host it as its own site, copy `recruiter/` to the root of a new repo and rebuild with `RECRUITER_URL=https://<new-url>/ python3 build.py`.

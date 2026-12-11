@@ -40,24 +40,29 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:v
 """
 
 def build(RESUME, PROJECTS, now=None):
+    _build(RESUME, PROJECTS, "", OUT)
+    _build(RESUME, PROJECTS, "recruiter/", ".", only=("index.html",))
+
+def _build(RESUME, PROJECTS, pre, outdir, only=None):
     os.makedirs(OUT, exist_ok=True)
     r = RESUME
     def page(fn, title, body, cur, desc):
+        if only and fn not in only: return
         nav = "".join(f'<a href="{h}"{" aria-current=\"page\"" if k == cur else ""}>{k}</a>'
-                      for k, h in (("home", "index.html"), ("resume", "resume.html"), ("projects", "projects.html")))
-        scripts = '<script src="resume.js" defer></script>' if cur == "resume" else ""
+                      for k, h in (("home", "index.html" if not pre else "index.html"), ("resume", pre + "resume.html"), ("projects", pre + "projects.html")))
+        scripts = f'<script src="{pre}resume.js" defer></script>' if cur == "resume" else ""
         out = f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title><meta name="description" content="{esc(desc)}">
-<link rel="canonical" href="{RECRUIT}{fn if fn != 'index.html' else ''}">
-<link rel="stylesheet" href="style.css?v={V}">{scripts}</head>
+<link rel="canonical" href="{(LEARN if pre else RECRUIT) + (fn if fn != 'index.html' else '')}">
+<link rel="stylesheet" href="{pre}style.css?v={V}">{scripts}</head>
 <body><div class="wrap">
 <nav aria-label="Main"><a class="brand" href="index.html">{FULL}</a>{nav}</nav>
 <main>{body}</main>
 <footer>{FULL} · <a href="{GH}">GitHub</a> · <a href="{LI}">LinkedIn</a> · <a href="{THM}">TryHackMe</a><br>
-Study notes and labs live on <a href="{LEARN}">0xDay</a>.</footer>
+Study notes and labs live on <a href="{LEARN}hub.html">0xDay</a>.</footer>
 </div></body></html>'''
-        open(f"{OUT}/{fn}", "w").write(out)
+        open(f"{outdir}/{fn}", "w").write(out)
 
     def card(p):
         u = p["url"]; link = u if u.startswith("http") else LEARN + u
@@ -105,14 +110,15 @@ Study notes and labs live on <a href="{LEARN}">0xDay</a>.</footer>
 
     page("index.html", f"{FULL} · IT, SOC and software", f'''<h1>{FULL}</h1>
 <p class="lead">CS student (cybersecurity concentration) looking for IT support, SOC analyst or software roles.</p>
-<div class="btns"><a class="btn" href="resume.html#it">IT resume</a><a class="btn" href="resume.html#cyber">Cyber / SOC resume</a><a class="btn" href="resume.html#dev">Software / Data resume</a></div>
+<div class="btns"><a class="btn" href="{pre}resume.html#it">IT resume</a><a class="btn" href="{pre}resume.html#cyber">Cyber / SOC resume</a><a class="btn" href="{pre}resume.html#dev">Software / Data resume</a></div>
 <div class="facts"><div><b>Education</b>B.S. Computer Science, LSU</div><div><b>Studying</b>Security+, target Q1 2027</div><div><b>Hands-on</b>7-VM homelab, malware and forensics labs</div></div>
 <h2>Best work</h2><div class="cards">{"".join(card(p) for p in featured)}</div>
-<p><a href="projects.html">All projects</a></p>
+<p><a href="{pre}projects.html">All projects</a></p>
 <h2>Find me</h2><p><a href="{LI}">LinkedIn</a> · <a href="{GH}">GitHub</a> · <a href="{THM}">TryHackMe</a></p>
-<div class="learn"><b>Want to see how I study?</b><br>My notes, labs and courses are on <a href="{LEARN}">0xDay</a>.</div>''',
+<div class="learn"><b>Want to see how I study?</b><br>My notes, labs and courses are on <a href="{LEARN}hub.html">0xDay</a>.</div>''',
          "home", f"{FULL}: IT support, SOC analyst and software roles. Resume and projects.")
 
+    if only: return
     js = open("resume.js").read().replace("'> ' + b.dataset.hint", "b.dataset.hint")
     open(f"{OUT}/resume.js", "w").write(js)
     open(f"{OUT}/style.css", "w").write(CSS)

@@ -59,7 +59,7 @@
   const postUrl = p => `${ROOT}posts/${p.slug}.html`;
   const projUrl = p => (p.url && !/^https?:/.test(p.url) ? ROOT + p.url : p.url);
   const go = (url, log) => { log(`<span class="sys">opening ${esc(url)} ...</span>`); setTimeout(() => (location.href = url), 450); };
-  const PAGES = { home: "index.html", "~": "index.html", blog: "posts.html", posts: "posts.html", projects: "projects.html", resources: "resources.html", about: "about.html", skills: "skills.html", certs: "certs.html", now: "now.html", tags: "tags.html", changelog: "changelog.html", lab: "lab.html", resume: "resume.html", ctf: "ctf.html", man: "man.html", tools: "tools.html", detections: "detections.html", books: "books.html", homelab: "homelab.html", "attack-chain": "attack-chain.html", "deep-dives": "deep-dives.html", deepdives: "deep-dives.html", arcade: "arcade.html", games: "arcade.html", bigo: "bigo.html", "big-o": "bigo.html", dojo: "dojo.html" };
+  const PAGES = { home: "hub.html", "~": "hub.html", blog: "posts.html", posts: "posts.html", projects: "projects.html", resources: "resources.html", about: "about.html", skills: "skills.html", certs: "certs.html", now: "now.html", tags: "tags.html", changelog: "changelog.html", lab: "lab.html", resume: "resume.html", ctf: "ctf.html", man: "man.html", tools: "tools.html", detections: "detections.html", books: "books.html", homelab: "homelab.html", "attack-chain": "attack-chain.html", "deep-dives": "deep-dives.html", deepdives: "deep-dives.html", arcade: "arcade.html", games: "arcade.html", bigo: "bigo.html", "big-o": "bigo.html", dojo: "dojo.html" };
   const started = Date.now();
 
   function findPost(q) {
@@ -115,7 +115,7 @@
     skills: (a) => (a.join(" ").includes("matrix") ? matrixOut() : Object.entries(D.skills).map(([k, v]) => `<b>${k.padEnd(9)}</b>${esc(v)}`).join("\n") + `\n\n<span class="sys">skills --matrix for levels</span>`),
     contact: () => `${link(D.gh, "github.com/nrodrigue2004")}\n${link(D.li, "linkedin")}`,
     github: (a, log) => go(D.gh, log), linkedin: (a, log) => go(D.li, log),
-    cd: (a, log) => { const k = (a[0] || "~").replace(/^\.?\/?|\/$/g, "").toLowerCase() || "~"; if (k === "..") return go(ROOT + "index.html", log); const u = PAGES[k]; return u ? go(ROOT + u, log) : `<span class="err">cd: ${esc(a[0])}: No such file or directory</span>`; },
+    cd: (a, log) => { const k = (a[0] || "~").replace(/^\.?\/?|\/$/g, "").toLowerCase() || "~"; if (k === "..") return go(ROOT + "hub.html", log); const u = PAGES[k]; return u ? go(ROOT + u, log) : `<span class="err">cd: ${esc(a[0])}: No such file or directory</span>`; },
     search: (a) => {
       const q = a.join(" ").toLowerCase(); if (!q) return "usage: search &lt;query&gt;";
       const ps = D.posts.filter(p => (p.title + " " + p.tags.join(" ")).toLowerCase().includes(q));
