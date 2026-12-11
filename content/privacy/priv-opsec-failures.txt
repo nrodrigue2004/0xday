@@ -1,0 +1,79 @@
+tagline: How anonymous people actually get identified. A pattern study of public cases: it is almost always a human mistake, not broken cryptography. Read it as both a warning and an investigator's playbook.
+sheet: privacy
+:: simple
+**Question people ask:** *how do people running illegal sites avoid being caught? Is it just a VPN?*
+
+**Short answer:** a VPN is nowhere near enough, and most of them *do* get caught. Tools are the easy part. The hard part is **never making a single mistake, for years**.
+
+**What public court records show gets people identified**
+- **Reused identity:** the same username, email or avatar on a forum and a personal account.
+- **A server detail leaking the real address** (a misconfiguration, an error page, a certificate).
+- **Money trails:** payments, cash-outs and exchanges that tie a wallet to a person.
+- **Human sources:** informants, co-operators, and arrested staff who talk.
+- **Seized servers and devices,** then logs and backups.
+- **Boasting and routine:** time zone, language, slip-ups in chats.
+
+**The lesson for you:** protect the *seams* (accounts, payments, habits), not just the connection. And for defenders: these are the same trails investigators and fraud teams follow.
+:: mid
+### The recurring failure patterns
+| Pattern | What happens | Defender's mirror |
+|---|---|---|
+| Identity reuse | one old account links to a real name | OSINT linking, breach data |
+| Infrastructure slip | origin IP exposed behind a protection layer | scan history, certificate transparency |
+| Payment link | exchange KYC ties wallet to person | blockchain analytics, financial subpoenas |
+| Insider | admin or customer flips | informants, plea deals |
+| Opsec drift | tiredness, shortcuts over years | long-term pattern analysis |
+
+### Why takedowns still happen
+Law enforcement combines legal process (to exchanges, hosts, providers), device seizure, undercover work and international cooperation. Their strength is time and patience; one lapse is enough.
+
+### Ethics note
+This chapter exists so you understand risk, protect legitimate privacy (journalists, victims, activists) and build defences. It does not give a method to run an illegal service and stay uncaught, and none exists that you should trust.
+
+### Defender takeaways
+- Staff and executives should keep work and personal identities separate.
+- Remove debug pages and verbose errors from public servers.
+- Monitor for your own data in breach dumps.
+- Practise the investigator view on your own footprint with the [OSINT self-audit](../learn/osint.html).
+:: complex
+### Reading a case like an analyst
+For any public indictment or press release, extract: the initial lead, the first identifier tied to a person, the corroboration, and the legal process used. Write a timeline. This is the same skill as an incident timeline.
+
+### Attribution is probabilistic
+Analysts weigh evidence: infrastructure overlap, tooling, working hours, language, and mistakes. Good teams record confidence levels and alternative explanations. Over-confident attribution has embarrassed vendors.
+
+### Threat intel link
+Threat-intelligence teams do this to criminal groups and state actors lawfully, with legal review. It leads to roles in CTI, fraud, trust and safety, and DFIR (see the [careers](../careers.html) path).
+
+### Defensive design
+Assume your staff will make mistakes and design so one mistake is not fatal: least privilege, separate devices, MFA, logging, and rehearsed response.
+:: ref
+### defender investigation moves
+whois domain | registration data (often redacted)
+dig any domain | DNS records and history clues
+curl -s crt.sh/?q=example.com | certificate transparency lookups
+sherlock username | check username reuse on your own handles
+haveibeenpwned | check your own email in breaches
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/opsec
+:: brief
+**Scenario (fictional, simulated):** `logins.log` shows logins to an admin panel as `time ip via`. Every login came through a proxy except one.
+
+Submit the **IP of the login that was direct** (not proxied).
+:: answer
+198.51.100.23
+:: hint
+Look for the row where the third column is not `proxy`.
+:: hint
+`awk '$3 != "proxy" {print $2}' logins.log`
+:: solution
+One direct login from 198.51.100.23 is a classic single slip. An investigator would ask the ISP who held that address, and the whole identity is exposed even though every other login was careful.
+:: file /home/nate/opsec/logins.log
+01:02 203.0.113.9 proxy
+03:15 203.0.113.9 proxy
+04:40 198.51.100.23 direct
+05:55 203.0.113.9 proxy
+:: verify
+awk '$3 != "proxy" {print $2}' logins.log

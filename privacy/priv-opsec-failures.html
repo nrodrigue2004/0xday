@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>how people get identified :: ~/privacy :: 0xDay</title>
+<meta name="description" content="Hardware projects, how people get identified: Public case patterns: human error beats broken crypto. Lab: find the one direct login.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">privacy --chapter priv-opsec-failures</p>
+<h1>~/privacy/priv-opsec-failures</h1>
+<p>How anonymous people actually get identified. A pattern study of public cases: it is almost always a human mistake, not broken cryptography. Read it as both a warning and an investigator's playbook.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="priv-opsec-failures">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Question people ask:</strong> *how do people running illegal sites avoid being caught? Is it just a VPN?*</p>
+<p><strong>Short answer:</strong> a VPN is nowhere near enough, and most of them *do* get caught. Tools are the easy part. The hard part is <strong>never making a single mistake, for years</strong>.</p>
+<p><strong>What public court records show gets people identified</strong></p>
+<ul><li><strong>Reused identity:</strong> the same username, email or avatar on a forum and a personal account.</li><li><strong>A server detail leaking the real address</strong> (a misconfiguration, an error page, a certificate).</li><li><strong>Money trails:</strong> payments, cash-outs and exchanges that tie a wallet to a person.</li><li><strong>Human sources:</strong> informants, co-operators, and arrested staff who talk.</li><li><strong>Seized servers and devices,</strong> then logs and backups.</li><li><strong>Boasting and routine:</strong> time zone, language, slip-ups in chats.</li></ul>
+<p><strong>The lesson for you:</strong> protect the *seams* (accounts, payments, habits), not just the connection. And for defenders: these are the same trails investigators and fraud teams follow.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>The recurring failure patterns</h4>
+<div class="tbl"><table><thead><tr><th>Pattern</th><th>What happens</th><th>Defender's mirror</th></tr></thead><tbody><tr><td>Identity reuse</td><td>one old account links to a real name</td><td>OSINT linking, breach data</td></tr><tr><td>Infrastructure slip</td><td>origin IP exposed behind a protection layer</td><td>scan history, certificate transparency</td></tr><tr><td>Payment link</td><td>exchange KYC ties wallet to person</td><td>blockchain analytics, financial subpoenas</td></tr><tr><td>Insider</td><td>admin or customer flips</td><td>informants, plea deals</td></tr><tr><td>Opsec drift</td><td>tiredness, shortcuts over years</td><td>long-term pattern analysis</td></tr></tbody></table></div>
+<h4>Why takedowns still happen</h4>
+<p>Law enforcement combines legal process (to exchanges, hosts, providers), device seizure, undercover work and international cooperation. Their strength is time and patience; one lapse is enough.</p>
+<h4>Ethics note</h4>
+<p>This chapter exists so you understand risk, protect legitimate privacy (journalists, victims, activists) and build defences. It does not give a method to run an illegal service and stay uncaught, and none exists that you should trust.</p>
+<h4>Defender takeaways</h4>
+<ul><li>Staff and executives should keep work and personal identities separate.</li><li>Remove debug pages and verbose errors from public servers.</li><li>Monitor for your own data in breach dumps.</li><li>Practise the investigator view on your own footprint with the <a href="../learn/osint.html">OSINT self-audit</a>.</li></ul><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Reading a case like an analyst</h4>
+<p>For any public indictment or press release, extract: the initial lead, the first identifier tied to a person, the corroboration, and the legal process used. Write a timeline. This is the same skill as an incident timeline.</p>
+<h4>Attribution is probabilistic</h4>
+<p>Analysts weigh evidence: infrastructure overlap, tooling, working hours, language, and mistakes. Good teams record confidence levels and alternative explanations. Over-confident attribution has embarrassed vendors.</p>
+<h4>Threat intel link</h4>
+<p>Threat-intelligence teams do this to criminal groups and state actors lawfully, with legal review. It leads to roles in CTI, fraud, trust and safety, and DFIR (see the <a href="../careers.html">careers</a> path).</p>
+<h4>Defensive design</h4>
+<p>Assume your staff will make mistakes and design so one mistake is not fatal: least privilege, separate devices, MFA, logging, and rehearsed response.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>logins.log</code> shows logins to an admin panel as <code>time ip via</code>. Every login came through a proxy except one.</p>
+<p>Submit the <strong>IP of the login that was direct</strong> (not proxied).</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/privacy.html">cheatsheet</a></span></h2><h3>defender investigation moves</h3><dl class="man"><dt><code>whois domain</code></dt><dd>registration data (often redacted)</dd><dt><code>dig any domain</code></dt><dd>DNS records and history clues</dd><dt><code>curl -s crt.sh/?q=example.com</code></dt><dd>certificate transparency lookups</dd><dt><code>sherlock username</code></dt><dd>check username reuse on your own handles</dd><dt><code>haveibeenpwned</code></dt><dd>check your own email in breaches</dd></dl></section><nav class="pager"><a href="priv-metadata.html">&lt; metadata</a><a href="priv-defend-detect.html">defend and detect &gt;</a></nav><p><a href="../privacy.html">cd ~/privacy</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "priv-opsec-failures", "title": "how people get identified", "user": "nate", "host": "priv", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>logins.log<\/code> shows logins to an admin panel as <code>time ip via<\/code>. Every login came through a proxy except one.\n\nSubmit the <strong>IP of the login that was direct<\/strong> (not proxied).", "hints": ["Look for the row where the third column is not <code>proxy<\/code>.", "<code>awk &#x27;$3 != &quot;proxy&quot; {print $2}&#x27; logins.log<\/code>"], "answers": ["bfeb4c6192985efa05e7fa0740ac45708a515e569e7edaec7fc060ff72b44a0c"], "solution": "T25lIGRpcmVjdCBsb2dpbiBmcm9tIDE5OC41MS4xMDAuMjMgaXMgYSBjbGFzc2ljIHNpbmdsZSBzbGlwLiBBbiBpbnZlc3RpZ2F0b3Igd291bGQgYXNrIHRoZSBJU1Agd2hvIGhlbGQgdGhhdCBhZGRyZXNzLCBhbmQgdGhlIHdob2xlIGlkZW50aXR5IGlzIGV4cG9zZWQgZXZlbiB0aG91Z2ggZXZlcnkgb3RoZXIgbG9naW4gd2FzIGNhcmVmdWwuCg==", "fs": {"/home/nate/opsec/logins.log": "01:02 203.0.113.9 proxy\n03:15 203.0.113.9 proxy\n04:40 198.51.100.23 direct\n05:55 203.0.113.9 proxy\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/opsec", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

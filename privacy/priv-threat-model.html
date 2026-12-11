@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>threat modeling :: ~/privacy :: 0xDay</title>
+<meta name="description" content="Hardware projects, threat modeling: Who you hide from and what a tool really buys you. Lab: rank a newsroom&#x27;s assets by risk.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">privacy --chapter priv-threat-model</p>
+<h1>~/privacy/priv-threat-model</h1>
+<p>Anonymity is not a switch. It is a plan against a specific opponent. Learn to name who you are hiding from, what you are protecting, and what each tool really buys you.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="priv-threat-model">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Start with one question:</strong> *who am I protecting this from?* The answer changes everything.</p>
+<ul><li><strong>Advertisers and trackers:</strong> a browser with tracker blocking is enough.</li><li><strong>Someone on the same Wi-Fi:</strong> a VPN or HTTPS everywhere.</li><li><strong>Your ISP or employer:</strong> a VPN or Tor, with care about DNS.</li><li><strong>A website or service you use:</strong> separate accounts and no reused details.</li><li><strong>A government or a well-funded investigator:</strong> hard. Tools alone do not save you; habits and mistakes decide it.</li></ul>
+<p><strong>Four questions of a threat model</strong></p>
+<ol><li>What am I protecting? (identity, location, messages, browsing history)</li><li>Who am I protecting it from?</li><li>How bad is it if I fail?</li><li>What can I realistically do about it?</li></ol>
+<p><strong>Two sides of the same skill.</strong> Attackers use the same thinking to decide how to find someone. Defenders use it to decide what their staff, journalists and customers need. This path teaches both, and every chapter ends with the other side's view.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Anonymity vs privacy vs security</h4>
+<ul><li><strong>Privacy:</strong> others cannot read your content (encryption).</li><li><strong>Anonymity:</strong> others cannot tell *who* you are, even if they see the content.</li><li><strong>Pseudonymity:</strong> a stable fake name. Long-lived pseudonyms leak through patterns.</li><li><strong>Security:</strong> nobody can break into your device or account.</li></ul>
+<p>You can have one without the others. A VPN gives some privacy from your ISP and none from the VPN company.</p>
+<h4>The adversary ladder</h4>
+<div class="tbl"><table><thead><tr><th>Level</th><th>Can see</th><th>Typical defence</th></tr></thead><tbody><tr><td>Local (café, roommate)</td><td>your Wi-Fi traffic</td><td>HTTPS, VPN</td></tr><tr><td>Platform (site, app)</td><td>your account, IP, device</td><td>separate identities, no reuse</td></tr><tr><td>ISP / employer</td><td>which sites, when, how much</td><td>VPN or Tor, DoH</td></tr><tr><td>Global passive</td><td>traffic timing across the internet</td><td>very hard; assume correlation is possible</td></tr><tr><td>Legal power</td><td>subpoenas, device seizure, logs</td><td>encryption at rest, minimal logs, no reuse</td></tr></tbody></table></div>
+<h4>The weakest-link rule</h4>
+<p>Real identifications almost never come from breaking a good tool. They come from <strong>one human mistake</strong>: the same username on two sites, a real-name login on a "clean" device, a photo with GPS, a payment trail. <a href="priv-opsec-failures.html">Case studies</a> go through the pattern.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Writing a threat model you can reuse</h4>
+<p>Make a one-page table: <strong>asset, adversary, capability, impact, mitigation, residual risk.</strong> Rank by impact x likelihood and fix the top three first. Review it when your situation changes (new job, new device, public attention).</p>
+<h4>For defenders</h4>
+<p>In an organisation the same table covers journalists, executives, abuse-hotline staff and researchers. Ask: what could an adversary learn from our *public* footprint (staff names, photos, metadata in published PDFs)? Run it as a self-audit like the <a href="../learn/osint.html">OSINT lab</a>.</p>
+<h4>Limits and honesty</h4>
+<p>No tool makes a high-risk person safe by itself. Treat claims of "military-grade anonymity" as marketing. Evaluate by <strong>what the tool hides, from whom, and what it still exposes</strong>.</p>
+<h4>Scope and ethics</h4>
+<p>This path is for protecting your own privacy, building defences, journalism and research safety, and understanding how investigations work. It is not instructions for evading law enforcement while committing crimes, and it stops short of that on purpose.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> a small newsroom listed its assets in <code>assets.txt</code> as <code>name value likelihood</code> (each 1 to 5). Risk is value x likelihood.</p>
+<p>Find the asset with the <strong>highest risk</strong> and submit its name.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/privacy.html">cheatsheet</a></span></h2><h3>threat model checklist</h3><dl class="man"><dt><code>asset</code></dt><dd>what you protect</dd><dt><code>adversary</code></dt><dd>who, with which powers</dd><dt><code>impact</code></dt><dd>what failure costs</dd><dt><code>mitigation</code></dt><dd>the control you will use</dd><dt><code>residual</code></dt><dd>what is still exposed</dd></dl></section><nav class="pager"><span></span><a href="priv-vpn-dns.html">VPN and DNS &gt;</a></nav><p><a href="../privacy.html">cd ~/privacy</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "priv-threat-model", "title": "threat modeling", "user": "nate", "host": "priv", "brief": "<strong>Scenario (fictional, simulated):<\/strong> a small newsroom listed its assets in <code>assets.txt<\/code> as <code>name value likelihood<\/code> (each 1 to 5). Risk is value x likelihood.\n\nFind the asset with the <strong>highest risk<\/strong> and submit its name.", "hints": ["Multiply columns 2 and 3 for each row, skipping the header.", "<code>awk &#x27;NR&gt;1 {print $2*$3, $1}&#x27; assets.txt | sort -nr | head -1<\/code>"], "answers": ["5fa8dc3255fb89c6c45f1deeadeb4f768abf5bcc408ddf53af423d62d8a67ee0"], "solution": "VGhlIHNvdXJjZSBsaXN0IHNjb3JlcyA1IHggNCA9IDIwLCBoaWdoZXIgdGhhbiBhbnl0aGluZyBlbHNlLiBQcm90ZWN0aW5nIHNvdXJjZXMgY29tZXMgZmlyc3QsIHNvIGl0IGdldHMgdGhlIHN0cm9uZ2VzdCBjb250cm9scyAoZW5jcnlwdGVkIHN0b3JhZ2UsIG5vIGxvZ3MsIG5lZWQtdG8ta25vdyBhY2Nlc3MpLgo=", "fs": {"/home/nate/tm/assets.txt": "name value likelihood\nwebsite 2 5\nsource-list 5 4\nlaptops 4 3\nnewsletter 1 4\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/tm", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

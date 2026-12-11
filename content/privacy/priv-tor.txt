@@ -1,0 +1,72 @@
+tagline: How Tor routes traffic through three relays, what it hides, and the well-documented ways it still fails (correlation, bad exits, user mistakes).
+sheet: privacy
+:: simple
+**Tor** sends your traffic through three volunteer relays so no single relay knows both *who you are* and *what you are visiting*.
+
+- **Guard (entry):** sees your IP, not your destination.
+- **Middle:** sees neither.
+- **Exit:** sees the destination (and the content if it is not HTTPS), not you.
+
+**Onion services** (.onion) keep both ends inside Tor, so there is no exit relay at all.
+
+**Good for:** private browsing from your ISP, reaching blocked sites, journalists and sources, research.
+**Not magic:** a site you log in to still knows your account. Tor does not stop malware, and it does not protect a person who reveals themselves.
+
+**Use Tor Browser, not a regular browser with a proxy.** It standardises fingerprints and blocks risky features.
+:: mid
+### What the layers protect
+Each hop only decrypts its own layer ("onion" encryption). The exit sees plain traffic unless you use HTTPS, so treat exits as hostile.
+
+### Known weaknesses
+- **Traffic correlation:** an observer who sees traffic entering *and* leaving the network can match timing and volume. This needs a powerful vantage point, and is the main theoretical limit.
+- **Malicious or monitored relays:** exits can read or alter unencrypted traffic. Entry and exit run by one operator weaken the model.
+- **Browser exploits and misconfiguration:** historically the most common failures.
+- **User behaviour:** logging in to a personal account, downloading a file and opening it outside Tor, torrenting over Tor.
+
+### Public cases (what they teach)
+Investigations of dark-market operators have mostly succeeded through **operational mistakes** (reused handles, real email in setup, server misconfiguration leaking an IP, money movement), compromised servers, and informants, not by "breaking Tor". The lesson for defenders is the same: attackers get caught in the seams, and so do your users.
+
+### Defender view
+Organisations decide whether to **allow, monitor or block** Tor. The list of relay addresses is public, so blocking or flagging it in a proxy or firewall is easy. Fraud and abuse teams treat it as a risk signal.
+:: complex
+### Bridges and pluggable transports
+In places where Tor is blocked, bridges and transports (obfs4, Snowflake, meek) disguise Tor traffic. Censors respond with fingerprinting and probing. It is an arms race, and the tooling is open source.
+
+### Running a relay
+Middle relays are low risk. Exit relays attract abuse complaints and legal contact, so run them only with advice and a suitable provider. Running one teaches a lot about abuse handling.
+
+### Detecting Tor in a SOC
+Match proxy and firewall logs against the published exit list, alert on connections to known entry relays from servers (which should never use Tor), and look for long-lived circuits of regular small packets. Treat a match as context: which host, which account, what data moved.
+
+### Research and ethics
+Studying Tor means passive measurement on your own relay or a lab, never de-anonymising real users. Published research follows ethics review for that reason.
+:: ref
+### Tor basics (own machines)
+tor --version | confirm the daemon
+curl --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip | check you exit through Tor
+torsocks curl ifconfig.me | run one command through Tor
+sudo systemctl status tor | service state
+### Detection ideas
+grep -F -f tor-exits.txt proxy.log | proxy lines hitting known exit nodes
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/tor
+:: brief
+**Scenario (fictional, simulated):** `circuit.txt` lists the relays in a test circuit as `role operator`. If one operator runs **both the guard and the exit**, it can correlate traffic.
+
+Submit the operator that runs both.
+:: answer
+opsA
+:: hint
+Pull out the guard and exit rows and compare the operators.
+:: hint
+`awk '$1=="guard"||$1=="exit" {print $2}' circuit.txt | sort | uniq -d`
+:: solution
+opsA runs the guard and the exit. A real client avoids this by never picking relays from the same family or network, which Tor already enforces for declared families.
+:: file /home/nate/tor/circuit.txt
+guard opsA
+middle opsB
+exit opsA
+:: verify
+awk '$1=="guard"||$1=="exit" {print $2}' circuit.txt | sort | uniq -d

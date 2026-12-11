@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tor :: ~/privacy :: 0xDay</title>
+<meta name="description" content="Hardware projects, Tor: How onion routing works, where it fails, and how defenders see it. Lab: spot a correlating relay operator.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">privacy --chapter priv-tor</p>
+<h1>~/privacy/priv-tor</h1>
+<p>How Tor routes traffic through three relays, what it hides, and the well-documented ways it still fails (correlation, bad exits, user mistakes).</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="priv-tor">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Tor</strong> sends your traffic through three volunteer relays so no single relay knows both *who you are* and *what you are visiting*.</p>
+<ul><li><strong>Guard (entry):</strong> sees your IP, not your destination.</li><li><strong>Middle:</strong> sees neither.</li><li><strong>Exit:</strong> sees the destination (and the content if it is not HTTPS), not you.</li></ul>
+<p><strong>Onion services</strong> (.onion) keep both ends inside Tor, so there is no exit relay at all.</p>
+<p><strong>Good for:</strong> private browsing from your ISP, reaching blocked sites, journalists and sources, research. <strong>Not magic:</strong> a site you log in to still knows your account. Tor does not stop malware, and it does not protect a person who reveals themselves.</p>
+<p><strong>Use Tor Browser, not a regular browser with a proxy.</strong> It standardises fingerprints and blocks risky features.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>What the layers protect</h4>
+<p>Each hop only decrypts its own layer ("onion" encryption). The exit sees plain traffic unless you use HTTPS, so treat exits as hostile.</p>
+<h4>Known weaknesses</h4>
+<ul><li><strong>Traffic correlation:</strong> an observer who sees traffic entering *and* leaving the network can match timing and volume. This needs a powerful vantage point, and is the main theoretical limit.</li><li><strong>Malicious or monitored relays:</strong> exits can read or alter unencrypted traffic. Entry and exit run by one operator weaken the model.</li><li><strong>Browser exploits and misconfiguration:</strong> historically the most common failures.</li><li><strong>User behaviour:</strong> logging in to a personal account, downloading a file and opening it outside Tor, torrenting over Tor.</li></ul>
+<h4>Public cases (what they teach)</h4>
+<p>Investigations of dark-market operators have mostly succeeded through <strong>operational mistakes</strong> (reused handles, real email in setup, server misconfiguration leaking an IP, money movement), compromised servers, and informants, not by "breaking Tor". The lesson for defenders is the same: attackers get caught in the seams, and so do your users.</p>
+<h4>Defender view</h4>
+<p>Organisations decide whether to <strong>allow, monitor or block</strong> Tor. The list of relay addresses is public, so blocking or flagging it in a proxy or firewall is easy. Fraud and abuse teams treat it as a risk signal.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Bridges and pluggable transports</h4>
+<p>In places where Tor is blocked, bridges and transports (obfs4, Snowflake, meek) disguise Tor traffic. Censors respond with fingerprinting and probing. It is an arms race, and the tooling is open source.</p>
+<h4>Running a relay</h4>
+<p>Middle relays are low risk. Exit relays attract abuse complaints and legal contact, so run them only with advice and a suitable provider. Running one teaches a lot about abuse handling.</p>
+<h4>Detecting Tor in a SOC</h4>
+<p>Match proxy and firewall logs against the published exit list, alert on connections to known entry relays from servers (which should never use Tor), and look for long-lived circuits of regular small packets. Treat a match as context: which host, which account, what data moved.</p>
+<h4>Research and ethics</h4>
+<p>Studying Tor means passive measurement on your own relay or a lab, never de-anonymising real users. Published research follows ethics review for that reason.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>circuit.txt</code> lists the relays in a test circuit as <code>role operator</code>. If one operator runs <strong>both the guard and the exit</strong>, it can correlate traffic.</p>
+<p>Submit the operator that runs both.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/privacy.html">cheatsheet</a></span></h2><h3>Tor basics (own machines)</h3><dl class="man"><dt><code>tor --version</code></dt><dd>confirm the daemon</dd><dt><code>curl --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip</code></dt><dd>check you exit through Tor</dd><dt><code>torsocks curl ifconfig.me</code></dt><dd>run one command through Tor</dd><dt><code>sudo systemctl status tor</code></dt><dd>service state</dd></dl><h3>Detection ideas</h3><dl class="man"><dt><code>grep -F -f tor-exits.txt proxy.log</code></dt><dd>proxy lines hitting known exit nodes</dd></dl></section><nav class="pager"><a href="priv-vpn-dns.html">&lt; VPN and DNS</a><a href="priv-identifiers.html">MAC and fingerprints &gt;</a></nav><p><a href="../privacy.html">cd ~/privacy</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "priv-tor", "title": "Tor", "user": "nate", "host": "priv", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>circuit.txt<\/code> lists the relays in a test circuit as <code>role operator<\/code>. If one operator runs <strong>both the guard and the exit<\/strong>, it can correlate traffic.\n\nSubmit the operator that runs both.", "hints": ["Pull out the guard and exit rows and compare the operators.", "<code>awk &#x27;$1==&quot;guard&quot;||$1==&quot;exit&quot; {print $2}&#x27; circuit.txt | sort | uniq -d<\/code>"], "answers": ["41b085ed33792ad1ef61cde81bfb3177da473683eb9e6600cb23d012e5c178ae"], "solution": "b3BzQSBydW5zIHRoZSBndWFyZCBhbmQgdGhlIGV4aXQuIEEgcmVhbCBjbGllbnQgYXZvaWRzIHRoaXMgYnkgbmV2ZXIgcGlja2luZyByZWxheXMgZnJvbSB0aGUgc2FtZSBmYW1pbHkgb3IgbmV0d29yaywgd2hpY2ggVG9yIGFscmVhZHkgZW5mb3JjZXMgZm9yIGRlY2xhcmVkIGZhbWlsaWVzLgo=", "fs": {"/home/nate/tor/circuit.txt": "guard opsA\nmiddle opsB\nexit opsA\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/tor", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

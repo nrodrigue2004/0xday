@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>man privacy :: 0xDay</title>
+<meta name="description" content="privacy cheatsheet: Privacy and anonymity checks: DNS leaks, Tor, MAC and metadata inspection on your own devices">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html">./study</a></li><li><a href="../lab.html" aria-current="page">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">man privacy</p>
+<div class="manhead"><span>PRIVACY(7)</span><span>0xDay Field Manual</span><span>PRIVACY(7)</span></div>
+<h1>privacy <span class="muted">- Privacy and anonymity checks: DNS leaks, Tor, MAC and metadata inspection on your own devices</span></h1>
+<p class="man-toc"><span class="muted">SECTIONS</span> <a href="#g-threat-model-checklist">threat model checklist</a> <a href="#g-leak-checks-your-own-device">leak checks (your own device)</a> <a href="#g-tor-basics-own-machines">Tor basics (own machines)</a> <a href="#g-detection-ideas">Detection ideas</a> <a href="#g-your-own-interfaces">your own interfaces</a> <a href="#g-detection">detection</a> <a href="#g-inspect-and-strip">inspect and strip</a> <a href="#g-defender-investigation-moves">defender investigation moves</a> <a href="#g-blocking-and-checking-own-network">blocking and checking (own network)</a> <a href="#g-scope-checklist">scope checklist</a></p><h2 id="g-threat-model-checklist">threat model checklist</h2><dl class="man"><dt><code>asset</code></dt><dd>what you protect</dd><dt><code>adversary</code></dt><dd>who, with which powers</dd><dt><code>impact</code></dt><dd>what failure costs</dd><dt><code>mitigation</code></dt><dd>the control you will use</dd><dt><code>residual</code></dt><dd>what is still exposed</dd></dl><h2 id="g-leak-checks-your-own-device">leak checks (your own device)</h2><dl class="man"><dt><code>curl -s ifconfig.me</code></dt><dd>what the internet sees as your IP</dd><dt><code>resolvectl status</code></dt><dd>which DNS servers are in use</dd><dt><code>dig +short whoami.akamai.net</code></dt><dd>the resolver address that reached the internet</dd><dt><code>ip -6 addr</code></dt><dd>does this device have IPv6</dd><dt><code>sudo wg show</code></dt><dd>WireGuard peers and handshakes</dd></dl><h2 id="g-tor-basics-own-machines">Tor basics (own machines)</h2><dl class="man"><dt><code>tor --version</code></dt><dd>confirm the daemon</dd><dt><code>curl --socks5-hostname 127.0.0.1:9050 https://check.torproject.org/api/ip</code></dt><dd>check you exit through Tor</dd><dt><code>torsocks curl ifconfig.me</code></dt><dd>run one command through Tor</dd><dt><code>sudo systemctl status tor</code></dt><dd>service state</dd></dl><h2 id="g-detection-ideas">Detection ideas</h2><dl class="man"><dt><code>grep -F -f tor-exits.txt proxy.log</code></dt><dd>proxy lines hitting known exit nodes</dd></dl><h2 id="g-your-own-interfaces">your own interfaces</h2><dl class="man"><dt><code>ip link show</code></dt><dd>list interfaces and current MAC</dd><dt><code>ip -br link</code></dt><dd>short MAC view</dd><dt><code>sudo ip link set dev wlan0 down</code></dt><dd>take the interface down</dd><dt><code>sudo ip link set dev wlan0 address AA:BB:CC:DD:EE:FF</code></dt><dd>set a test MAC on your own device</dd><dt><code>sudo ip link set dev wlan0 up</code></dt><dd>bring it back</dd><dt><code>nmcli connection modify NAME wifi.cloned-mac-address random</code></dt><dd>per-network random MAC</dd></dl><h2 id="g-detection">detection</h2><dl class="man"><dt><code>arp -a</code></dt><dd>see MAC to IP pairs</dd><dt><code>grep DHCPACK /var/log/syslog</code></dt><dd>who got which address</dd></dl><h2 id="g-inspect-and-strip">inspect and strip</h2><dl class="man"><dt><code>exiftool file</code></dt><dd>show all metadata</dd><dt><code>exiftool -gps:all file</code></dt><dd>show only location tags</dd><dt><code>exiftool -all= file</code></dt><dd>remove metadata</dd><dt><code>mat2 file</code></dt><dd>strip metadata from many file types</dd><dt><code>pdfinfo file.pdf</code></dt><dd>PDF author and producer</dd><dt><code>strings -n 8 file</code></dt><dd>find leftover paths and names</dd></dl><h2 id="g-defender-investigation-moves">defender investigation moves</h2><dl class="man"><dt><code>whois domain</code></dt><dd>registration data (often redacted)</dd><dt><code>dig any domain</code></dt><dd>DNS records and history clues</dd><dt><code>curl -s crt.sh/?q=example.com</code></dt><dd>certificate transparency lookups</dd><dt><code>sherlock username</code></dt><dd>check username reuse on your own handles</dd><dt><code>haveibeenpwned</code></dt><dd>check your own email in breaches</dd></dl><h2 id="g-blocking-and-checking-own-network">blocking and checking (own network)</h2><dl class="man"><dt><code>pihole -q domain</code></dt><dd>who blocked or allowed a domain</dd><dt><code>pihole -t</code></dt><dd>live DNS query log</dd><dt><code>grep -F -f tor-exits.txt access.log</code></dt><dd>requests from known Tor exits</dd><dt><code>awk &#x27;{print $1}&#x27; access.log | sort | uniq -c | sort -nr | head</code></dt><dd>busiest source addresses</dd></dl><h2 id="g-scope-checklist">scope checklist</h2><dl class="man"><dt><code>owner</code></dt><dd>who owns the system</dd><dt><code>permission</code></dt><dd>written and dated</dd><dt><code>scope</code></dt><dd>exact hosts, times, methods</dd><dt><code>stop</code></dt><dd>what ends the test</dd><dt><code>report</code></dt><dd>who gets the findings</dd></dl>
+<p><a href="../man.html">cd ..</a></p>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

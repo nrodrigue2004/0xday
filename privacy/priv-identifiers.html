@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAC and fingerprints :: ~/privacy :: 0xDay</title>
+<meta name="description" content="Hardware projects, MAC and fingerprints: MAC randomisation and spoofing, browser fingerprints, account linking. Lab: find a spoofed MAC.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">privacy --chapter priv-identifiers</p>
+<h1>~/privacy/priv-identifiers</h1>
+<p>The fingerprints you leave without noticing: MAC addresses, browser and device fingerprints and account links. How they are used to track and how they are blunted.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="priv-identifiers">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Your device and browser leak a pattern of small details.</strong> Together they identify you even with no name attached.</p>
+<p><strong>MAC address:</strong> the hardware ID of a network card. It is only seen on the local network (Wi-Fi, switch), not across the internet. It can change in several legitimate ways:</p>
+<ul><li><strong>Randomisation:</strong> phones and modern OSes use a random MAC per Wi-Fi network (or per connection) by default.</li><li><strong>Software spoofing:</strong> changing the address in the OS (<code>ip link</code>) on your own machine.</li><li><strong>New hardware:</strong> a different adapter has a different MAC. A driver does not change the burned-in address, but the OS may present a different one.</li></ul>
+<p><strong>Browser fingerprint:</strong> screen size, fonts, time zone, GPU, installed extensions. Combined, often unique. <strong>Account links:</strong> the same email, phone, username, avatar or writing style on two services.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Why MAC spoofing is limited</h4>
+<p>A MAC only matters on your local link. Public Wi-Fi paywalls, network admission and device allow-lists use it, and that is exactly why people change it on <strong>their own</strong> devices for privacy. Sites on the internet never see it.</p>
+<h4>Defender view: spoofing is detectable</h4>
+<ul><li><strong>DHCP and ARP logs:</strong> one MAC suddenly claims a new hostname or fingerprint.</li><li><strong>OS fingerprinting at the switch:</strong> a "printer" MAC that behaves like a laptop.</li><li><strong>802.1X:</strong> certificates, not MAC addresses, prove identity. MAC allow-lists are weak control.</li><li><strong>Randomised MAC:</strong> inventory and tracking systems need to cope (use certificates or per-user profiles).</li></ul>
+<h4>Fingerprint reduction</h4>
+<p>Use a browser that makes everyone look the same (Tor Browser) or blocks fingerprinting APIs; avoid adding unusual fonts and extensions; keep one browser per identity.</p>
+<h4>Account separation</h4>
+<p>Keep identities in separate browser profiles, with separate email and no shared recovery details. Never log in to two identities from the same session.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Measuring uniqueness</h4>
+<p>Research projects (EFF Cover Your Tracks) test how identifying your browser is. A fingerprint is high-entropy when many attributes are rare. Anti-fingerprint tools aim to reduce entropy by making attributes common.</p>
+<h4>Device and hardware identifiers</h4>
+<p>Phones expose advertising IDs, IMEI/serial, Bluetooth and Wi-Fi probes. Users can reset or limit the advertising ID. Enterprises use MDM so the *organisation* controls these identifiers.</p>
+<h4>Probe requests and tracking</h4>
+<p>Devices historically broadcast the names of networks they knew. Modern OSes randomise and limit this. Retail "footfall" tracking and wireless-IDS products use what is left, so sensors in a store can still count devices.</p>
+<h4>Legal and ethical</h4>
+<p>Changing your own device's MAC is normal and legal. Using it to impersonate another device to get into a network you are not allowed on is not. Test only on your own gear or a lab you own.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>dhcp.log</code> lists <code>mac hostname</code>. A MAC claiming <strong>more than one hostname</strong> may be spoofed or reused.</p>
+<p>Submit that MAC.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/privacy.html">cheatsheet</a></span></h2><h3>your own interfaces</h3><dl class="man"><dt><code>ip link show</code></dt><dd>list interfaces and current MAC</dd><dt><code>ip -br link</code></dt><dd>short MAC view</dd><dt><code>sudo ip link set dev wlan0 down</code></dt><dd>take the interface down</dd><dt><code>sudo ip link set dev wlan0 address AA:BB:CC:DD:EE:FF</code></dt><dd>set a test MAC on your own device</dd><dt><code>sudo ip link set dev wlan0 up</code></dt><dd>bring it back</dd><dt><code>nmcli connection modify NAME wifi.cloned-mac-address random</code></dt><dd>per-network random MAC</dd></dl><h3>detection</h3><dl class="man"><dt><code>arp -a</code></dt><dd>see MAC to IP pairs</dd><dt><code>grep DHCPACK /var/log/syslog</code></dt><dd>who got which address</dd></dl></section><nav class="pager"><a href="priv-tor.html">&lt; Tor</a><a href="priv-metadata.html">metadata &gt;</a></nav><p><a href="../privacy.html">cd ~/privacy</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "priv-identifiers", "title": "MAC and fingerprints", "user": "nate", "host": "priv", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>dhcp.log<\/code> lists <code>mac hostname<\/code>. A MAC claiming <strong>more than one hostname<\/strong> may be spoofed or reused.\n\nSubmit that MAC.", "hints": ["Count how many distinct hostnames each MAC has.", "<code>sort -u dhcp.log | awk &#x27;{print $1}&#x27; | uniq -d<\/code>"], "answers": ["4025b2175fcdc745f28be3ea5bc7d141d83b0a285f066a73f0ef217f79f964c1"], "solution": "YWE6YmI6Y2M6MDA6MDA6MDcgYXBwZWFycyBhcyBwcmludGVyLTIgYW5kIGxhcHRvcC05LiBBIHByaW50ZXIgZG9lcyBub3QgdHVybiBpbnRvIGEgbGFwdG9wLCBzbyBjaGVjayB0aGUgc3dpdGNoIHBvcnQsIERIQ1AgZmluZ2VycHJpbnQgYW5kIDgwMi4xWCBiZWZvcmUgdHJ1c3RpbmcgaXQuCg==", "fs": {"/home/nate/mac/dhcp.log": "aa:bb:cc:00:00:01 laptop-1\naa:bb:cc:00:00:07 printer-2\naa:bb:cc:00:00:03 phone-4\naa:bb:cc:00:00:07 laptop-9\naa:bb:cc:00:00:01 laptop-1\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/mac", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
