@@ -11,10 +11,6 @@ GOALS = [
     ("jobs", "get hired", "Resume, role maps, interview prep, application tools and the portfolio.", ["recruiters", "resume", "projects", "roles", "careers", "interview", "jobs", "bullets", "skills"]),
     ("foundations", "learn the foundations", "Computing from the ground up: guides, networking basics, programming, CS theory, systems.", ["learn", "basics", "code", "cs", "langs", "bigo", "dist", "cloud", "history"]),
     ("offense", "learn security: offense and analysis", "Pentesting, web, reverse engineering and real exploit and malware case studies.", ["pentest", "web", "rev", "cases", "mobile", "sdl"]),
-<<<<<<< HEAD
-    ("defense", "learn security: defense and governance", "Detection engineering, crypto and GRC. The rules and checklists themselves are in the workbench below.", ["detect", "crypto", "grc"]),
-    ("build", "build software", "Testing, DevOps, app development and product work.", ["qa", "devops", "appdev", "product", "webdev"]),
-=======
     ("defense", "learn security: defense and governance", "Detection engineering, crypto and GRC. The rules and checklists themselves are in the workbench below.", ["detect", "crypto", "grc", "privacy"]),
     ("build", "build software", "Testing, DevOps, app development and product work.", ["qa", "devops", "appdev", "product", "webdev"]),
     ("ai-sys", "AI, operating systems and hardware", "The long projects: AI and ML, a from-scratch OS, and hands-on hardware builds.", ["ai", "osdev", "hardware"]),
