@@ -1,0 +1,76 @@
+tagline: Talk to servers from a page: HTTP requests, JSON, status codes, forms, and handling errors and CORS without guessing.
+sheet: webdev
+:: simple
+A web app is a page plus **requests** to a server. The server answers with a **status code** and usually **JSON**.
+
+| Code | Meaning |
+|---|---|
+| 200 | OK |
+| 201 | created |
+| 301/302 | moved |
+| 400 | you sent something wrong |
+| 401 / 403 | not logged in / not allowed |
+| 404 | not found |
+| 500 | the server broke |
+
+```code
+const res = await fetch("/api/todos");
+const todos = await res.json();
+```
+**5-minute start:** open any site, press F12, open the Network tab and reload. Click a request and read its status and response.
+:: mid
+### Sending data
+```code
+await fetch("/api/todos", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ title: "learn fetch" })
+});
+```
+### Handling failure
+Three kinds: the network is down (fetch throws), the server says no (`res.ok` false), the data is not what you expect. Show the user a message for each.
+
+### CORS in one paragraph
+Browsers block a page from reading another site's response unless that server allows it with `Access-Control-Allow-Origin`. It protects users, not servers. Fix it on the server, never by turning off browser security.
+
+### Where to keep a login
+Prefer an `HttpOnly` cookie set by the server over `localStorage`, which any injected script can read.
+:: complex
+### REST design
+Nouns in URLs (`/users/12`), verbs as HTTP methods (GET, POST, PUT, DELETE), consistent errors, pagination, and idempotent PUT/DELETE. See [REST APIs](../learn/rest-apis-and-spring-boot.html).
+
+### Caching and performance
+Use `Cache-Control`, ETags and a CDN for static files. Debounce search boxes. Cancel old requests with `AbortController`.
+
+### Security mirror
+Validate on the server; client checks are for convenience. Protect state-changing requests against CSRF; limit rates; log failures. The [web security chapters](../web.html) show each attack.
+:: ref
+### http
+GET POST PUT DELETE | read, create, replace, remove
+res.ok res.status | success flag and code
+fetch(url, {method, headers, body}) | full request
+curl -i URL | see headers and status
+curl -X POST -d '{"a":1}' -H 'Content-Type: application/json' URL | test an API
+:: lab
+host: web
+user: nate
+cwd: /home/nate/api
+:: brief
+**Scenario (fictional, simulated):** `access.log` lists `method path status`. Find how many requests ended in **404** and submit the number.
+:: answer
+3
+:: hint
+Column 3 is the status.
+:: hint
+`awk '$3==404' access.log | wc -l`
+:: solution
+Three 404s. Check whether links are broken or someone is scanning for paths (a run of 404s from one client is a recon signal).
+:: file /home/nate/api/access.log
+GET /index.html 200
+GET /wp-admin 404
+GET /admin 404
+POST /api/login 401
+GET /.env 404
+GET /about 200
+:: verify
+awk '$3==404' access.log | wc -l

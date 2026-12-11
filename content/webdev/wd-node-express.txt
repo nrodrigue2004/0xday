@@ -1,0 +1,73 @@
+tagline: Run JavaScript on a server with Node and Express: routes, middleware, JSON APIs, a database, and the basics of keeping it secure.
+sheet: webdev
+:: simple
+**Node.js** runs JavaScript outside the browser. **Express** is a small web framework.
+
+```code
+// npm init -y && npm i express
+import express from "express";
+const app = express();
+app.use(express.json());
+app.get("/api/hello", (req, res) => res.json({ msg: "hi" }));
+app.listen(3000);
+```
+Run `node server.js`, then `curl localhost:3000/api/hello`.
+
+**Remember**
+- A **route** matches a method and a path.
+- **Middleware** runs before routes: logging, parsing, auth.
+- `npm` installs packages from a `package.json` list.
+
+**5-minute start:** paste the example and call it with curl.
+:: mid
+### Structure
+`routes/`, `controllers/`, `models/`, config in environment variables (`process.env`). Never commit `.env`.
+
+### Data
+Use a database (SQLite, Postgres or MongoDB). Use **parameterised queries** or an ORM; never glue user text into SQL.
+
+### Auth
+Hash passwords (bcrypt/argon2), use sessions or short-lived tokens, set cookie flags (`HttpOnly`, `Secure`, `SameSite`), and check permissions on **every** route.
+
+### Hardening middleware
+`helmet` for headers, `express-rate-limit`, input validation (zod/joi), and `npm audit` for dependencies.
+:: complex
+### Testing and deployment
+Test routes with `supertest`. Containerise with a small Dockerfile, run as a non-root user, and put a reverse proxy (Caddy/Nginx) with HTTPS in front. See [DevOps Docker](../devops/devops-docker.html).
+
+### Logging and errors
+Log structured JSON with request IDs, never passwords or tokens. Return generic error messages to clients and details only to logs.
+
+### Supply-chain care
+Pin versions, review new dependencies, enable 2FA on npm, and watch for typosquatted package names.
+:: ref
+### commands
+node file.js | run a script
+npm init -y | create package.json
+npm i pkg | install a package
+npm run dev | run a script from package.json
+npm audit | check dependencies for known problems
+curl localhost:3000/path | call your server
+:: lab
+host: web
+user: nate
+cwd: /home/nate/api
+:: brief
+**Scenario (fictional, simulated):** `routes.txt` lists `method path auth` (yes or no). Public routes are fine for login, but data routes need auth.
+
+Submit the **path of the POST route that has no auth and is not /login**.
+:: answer
+/api/orders
+:: hint
+Filter POST rows where auth is no.
+:: hint
+`awk '$1=="POST" && $3=="no" && $2!="/login" {print $2}' routes.txt`
+:: solution
+POST /api/orders is open to anyone. Add the auth middleware and an ownership check, otherwise anyone can create orders for anyone.
+:: file /home/nate/api/routes.txt
+GET /api/items yes
+POST /login no
+POST /api/orders no
+DELETE /api/items yes
+:: verify
+awk '$1=="POST" && $3=="no" && $2!="/login" {print $2}' routes.txt

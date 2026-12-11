@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>requests and APIs :: ~/webdev :: 0xDay</title>
+<meta name="description" content="Hardware projects, requests and APIs: HTTP, status codes, fetch, JSON, CORS. Lab: count 404s.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">webdev --chapter wd-dom-fetch</p>
+<h1>~/webdev/wd-dom-fetch</h1>
+<p>Talk to servers from a page: HTTP requests, JSON, status codes, forms, and handling errors and CORS without guessing.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="wd-dom-fetch">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p>A web app is a page plus <strong>requests</strong> to a server. The server answers with a <strong>status code</strong> and usually <strong>JSON</strong>.</p>
+<div class="tbl"><table><thead><tr><th>Code</th><th>Meaning</th></tr></thead><tbody><tr><td>200</td><td>OK</td></tr><tr><td>201</td><td>created</td></tr><tr><td>301/302</td><td>moved</td></tr><tr><td>400</td><td>you sent something wrong</td></tr><tr><td>401 / 403</td><td>not logged in / not allowed</td></tr><tr><td>404</td><td>not found</td></tr><tr><td>500</td><td>the server broke</td></tr></tbody></table></div>
+<pre class="ex ex--code"><code>const res = await fetch(&quot;/api/todos&quot;);
+const todos = await res.json();</code></pre>
+<p><strong>5-minute start:</strong> open any site, press F12, open the Network tab and reload. Click a request and read its status and response.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Sending data</h4>
+<pre class="ex ex--code"><code>await fetch(&quot;/api/todos&quot;, {
+  method: &quot;POST&quot;,
+  headers: { &quot;Content-Type&quot;: &quot;application/json&quot; },
+  body: JSON.stringify({ title: &quot;learn fetch&quot; })
+});</code></pre>
+<h4>Handling failure</h4>
+<p>Three kinds: the network is down (fetch throws), the server says no (<code>res.ok</code> false), the data is not what you expect. Show the user a message for each.</p>
+<h4>CORS in one paragraph</h4>
+<p>Browsers block a page from reading another site's response unless that server allows it with <code>Access-Control-Allow-Origin</code>. It protects users, not servers. Fix it on the server, never by turning off browser security.</p>
+<h4>Where to keep a login</h4>
+<p>Prefer an <code>HttpOnly</code> cookie set by the server over <code>localStorage</code>, which any injected script can read.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>REST design</h4>
+<p>Nouns in URLs (<code>/users/12</code>), verbs as HTTP methods (GET, POST, PUT, DELETE), consistent errors, pagination, and idempotent PUT/DELETE. See <a href="../learn/rest-apis-and-spring-boot.html">REST APIs</a>.</p>
+<h4>Caching and performance</h4>
+<p>Use <code>Cache-Control</code>, ETags and a CDN for static files. Debounce search boxes. Cancel old requests with <code>AbortController</code>.</p>
+<h4>Security mirror</h4>
+<p>Validate on the server; client checks are for convenience. Protect state-changing requests against CSRF; limit rates; log failures. The <a href="../web.html">web security chapters</a> show each attack.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>access.log</code> lists <code>method path status</code>. Find how many requests ended in <strong>404</strong> and submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/webdev.html">cheatsheet</a></span></h2><h3>http</h3><dl class="man"><dt><code>GET POST PUT DELETE</code></dt><dd>read, create, replace, remove</dd><dt><code>res.ok res.status</code></dt><dd>success flag and code</dd><dt><code>fetch(url, {method, headers, body})</code></dt><dd>full request</dd><dt><code>curl -i URL</code></dt><dd>see headers and status</dd><dt><code>curl -X POST -d &#x27;{&quot;a&quot;:1}&#x27; -H &#x27;Content-Type: application/json&#x27; URL</code></dt><dd>test an API</dd></dl></section><nav class="pager"><a href="wd-javascript.html">&lt; JavaScript</a><a href="wd-node-express.html">Node and Express &gt;</a></nav><p><a href="../webdev.html">cd ~/webdev</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "wd-dom-fetch", "title": "requests and APIs", "user": "nate", "host": "web", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>access.log<\/code> lists <code>method path status<\/code>. Find how many requests ended in <strong>404<\/strong> and submit the number.", "hints": ["Column 3 is the status.", "<code>awk &#x27;$3==404&#x27; access.log | wc -l<\/code>"], "answers": ["4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"], "solution": "VGhyZWUgNDA0cy4gQ2hlY2sgd2hldGhlciBsaW5rcyBhcmUgYnJva2VuIG9yIHNvbWVvbmUgaXMgc2Nhbm5pbmcgZm9yIHBhdGhzIChhIHJ1biBvZiA0MDRzIGZyb20gb25lIGNsaWVudCBpcyBhIHJlY29uIHNpZ25hbCkuCg==", "fs": {"/home/nate/api/access.log": "GET /index.html 200\nGET /wp-admin 404\nGET /admin 404\nPOST /api/login 401\nGET /.env 404\nGET /about 200\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/api", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

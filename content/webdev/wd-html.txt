@@ -1,0 +1,83 @@
+tagline: HTML is the skeleton of every web page. Learn the tags that carry meaning (headings, links, forms, images) and why alt text and structure matter.
+sheet: webdev
+sheet_summary: Web dev quick reference: HTML tags, CSS selectors and layout, JavaScript, fetch, Node and npm
+:: simple
+**HTML** describes what is on a page. Browsers read it top to bottom and build a tree.
+
+```code
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>My page</title></head>
+<body>
+  <h1>Hello</h1>
+  <p>A <a href="https://example.com">link</a> and an image:</p>
+  <img src="cat.jpg" alt="A grey cat on a sofa">
+</body>
+</html>
+```
+
+**Remember**
+- One `<h1>`, then `<h2>`, `<h3>` in order. Headings are an outline, not a font size.
+- Every `<img>` needs `alt` text (empty `alt=""` if it is decoration).
+- Use meaningful tags: `<nav>`, `<main>`, `<button>`, `<ul>`. Screen readers rely on them.
+
+**5-minute start:** save the example as `index.html`, open it in a browser, change the heading.
+:: mid
+### Forms
+```code
+<form action="/login" method="post">
+  <label for="u">Username</label>
+  <input id="u" name="username" required>
+  <label for="p">Password</label>
+  <input id="p" name="password" type="password" autocomplete="current-password">
+  <button>Sign in</button>
+</form>
+```
+`label for` links text to the field. `name` is the key the server receives. `type="password"` hides characters but does not make it secure: HTTPS does.
+
+### Semantics
+`<header> <nav> <main> <article> <section> <footer>` describe regions. `<div>` and `<span>` mean nothing and are the last resort.
+
+### Security link
+Any HTML you build from user text must be escaped, or you have [XSS](../web/injection-and-xss.html). Frameworks escape by default; raw HTML insertion is the risk.
+:: complex
+### The DOM
+The browser turns HTML into a tree of objects (the **DOM**). JavaScript changes the tree and the screen follows. Invalid HTML is repaired by the parser, which is why validators exist.
+
+### Metadata worth knowing
+`<meta name="viewport" content="width=device-width, initial-scale=1">` makes pages work on phones. `<link rel="canonical">`, Open Graph tags and `<title>` drive search and link previews.
+
+### Accessibility basics
+Keyboard order follows source order. Use `<button>` for actions and `<a>` for navigation, never click handlers on a `<div>`. Test by tabbing through your page.
+:: ref
+### tags
+<a href> | link
+<img src alt> | image with description
+<form> <input name> <button> | collect input
+<label for> | tie text to a field
+<ul> <ol> <li> | lists
+<nav> <main> <header> <footer> | page regions
+<meta name=viewport> | mobile layout
+:: lab
+host: web
+user: nate
+cwd: /home/nate/site
+:: brief
+**Scenario (fictional, simulated):** `page.html` is a draft. Accessibility rule: every `<img>` needs an `alt`.
+
+Count the `<img>` tags that have **no alt attribute** and submit the number.
+:: answer
+2
+:: hint
+List the img lines and remove the ones containing alt.
+:: hint
+`grep '<img' page.html | grep -vc 'alt='`
+:: solution
+Two images (logo.png and hero.png) have no alt text. A screen reader would read the file name instead. Add a short description, or `alt=""` for pure decoration.
+:: file /home/nate/site/page.html
+<img src="logo.png">
+<img src="team.jpg" alt="The team at a whiteboard">
+<img src="hero.png">
+<img src="line.svg" alt="">
+:: verify
+grep '<img' page.html | grep -vc 'alt='

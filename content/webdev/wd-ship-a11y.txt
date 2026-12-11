@@ -1,0 +1,62 @@
+tagline: Put your site on the internet and make sure everyone can use it: Git, GitHub Pages, performance budgets, contrast and keyboard checks.
+sheet: webdev
+:: simple
+**Ship it**
+1. Put your project in a Git repository ([git guide](../learn/git-github.html)).
+2. Push to GitHub.
+3. Turn on **GitHub Pages** (Settings, Pages, deploy from a branch). This site is hosted that way.
+4. Visit the URL and test on your phone.
+
+**Make it usable for everyone**
+- Text contrast of at least **4.5 : 1**.
+- Everything works with the keyboard (Tab, Enter, Esc).
+- Images have alt text, links say where they go ("read the report", not "click here").
+
+**5-minute start:** press Tab through your page and see if you can reach and use everything.
+:: mid
+### Performance
+Compress images, use modern formats (WebP/AVIF), load scripts with `defer`, and keep the page small. Run Lighthouse in Chrome DevTools and read the top three suggestions.
+
+### Checklist before launch
+HTTPS on, titles and descriptions set, mobile layout checked, no secrets in the repo, 404 page present, links work.
+
+### Tools
+Lighthouse, axe DevTools, WebAIM contrast checker, and a screen reader (NVDA or VoiceOver) for ten minutes.
+:: complex
+### Budgets and monitoring
+Set a performance budget (for example under 200 KB for the first load) and fail the build if it is exceeded. Track real-user metrics (Core Web Vitals) after launch.
+
+### Security headers
+Content-Security-Policy, X-Content-Type-Options, Referrer-Policy and HSTS. Check them with securityheaders.com. Static hosts may limit what you can set.
+
+### Beyond Pages
+Netlify, Vercel and Cloudflare Pages add build steps and previews per branch. Pick one, learn it fully, and keep your own domain optional.
+:: ref
+### shipping
+git init && git add . && git commit -m msg | first commit
+git push -u origin main | publish
+npx serve . | test locally
+npx lighthouse URL | performance and accessibility report
+:: lab
+host: web
+user: nate
+cwd: /home/nate/ship
+:: brief
+**Scenario (fictional, simulated):** `sizes.txt` lists `file kilobytes` for a page. The budget is 200 KB total.
+
+Submit the **total kilobytes**.
+:: answer
+260
+:: hint
+Add the second column.
+:: hint
+`awk '{s+=$2} END {print s}' sizes.txt`
+:: solution
+The page weighs 260 KB, 60 over budget. The 150 KB hero image is the fix: compress it or serve a smaller size.
+:: file /home/nate/ship/sizes.txt
+index.html 10
+styles.css 20
+app.js 80
+hero.jpg 150
+:: verify
+awk '{s+=$2} END {print s}' sizes.txt
