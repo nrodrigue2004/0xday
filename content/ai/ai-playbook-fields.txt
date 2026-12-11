@@ -1,0 +1,73 @@
+tagline: What to hand to AI, what to keep, and what to check in four fields: software, IT support and admin, cybersecurity, and data analysis.
+:: simple
+**One rule for every field:** AI drafts, **you decide**. The riskier a task is to change or leak something, the more you check.
+
+| Field | Good to delegate | Keep for yourself |
+|---|---|---|
+| Software | boilerplate, tests, explaining errors | design choices, security-sensitive code |
+| IT support / admin | ticket replies, scripts, how-tos | changes on live systems, user data |
+| Cybersecurity | summaries, rule drafts, log reading help | verdicts, containment, sharing sensitive data |
+| Data | cleaning, SQL drafts, chart ideas | what the numbers mean, conclusions |
+
+**5-minute start:** pick one small task from your field and run it through "draft, check, keep or fix".
+:: mid
+### Software
+Ask for tests first, then code. Run everything. Review diffs line by line. Keep secrets out of prompts. See [coding with AI](ai-coding.html) and [quality-controlling AI work](agent-qc.html).
+
+### IT support and admin
+Use AI to explain an error and propose steps, then try the **safest step first** on a test machine. Scripts that change many machines get a dry run and a rollback plan. Never paste user data or passwords.
+
+### Cybersecurity
+Great for turning a log into a plain summary, drafting detection rules, and explaining a technique. Poor at final verdicts. Validate rules on sample data, and use approved tools only. See [AI in security work](ai-security-work.html).
+
+### Data
+Let it draft SQL and cleaning steps, then check row counts before and after, spot-check ten rows, and ask "what could make this misleading?". See data and analytics with AI (its own chapter).
+
+### Habit for all four
+Write down what you checked. A short note ("ran tests, 14 pass, reviewed diff, no secrets") beats "looks fine".
+:: complex
+### Delegation matrix
+For each recurring task, score **impact if wrong** (1 to 5) and **ease of checking** (1 to 5). High impact and hard to check: do it yourself or add a second reviewer. Low impact and easy to check: delegate freely.
+
+### Failure modes by field
+- Software: plausible code for the wrong library version.
+- IT: a fix that works on a lab and breaks production.
+- Cyber: invented indicators and confident false positives.
+- Data: a join that silently duplicates rows.
+
+### Evidence for interviews
+Keep one example per field of **what you delegated, what you checked and what you caught**. That shows judgement, which is the skill employers want.
+
+### Keep learning the basics
+The fields' fundamentals still matter. You cannot check what you do not understand.
+:: ref
+### prompts
+Write tests for this function before the code | test-first
+Explain this error and the safest first step | support
+Summarize these log lines; quote each line you used | security triage
+Draft SQL; list assumptions and edge cases | data
+What could make this result misleading? | sanity check
+:: lab
+host: fields
+user: nate
+cwd: /home/nate/matrix
+:: brief
+**Scenario (fictional, simulated):** `tasks.txt` lists `task impact check_ease` (each 1 to 5). Keep tasks yourself when **impact is high and checking is hard**: impact at least 4 and check_ease at most 2.
+
+Count the tasks to keep yourself and submit the number.
+:: answer
+2
+:: hint
+Both conditions must be true.
+:: hint
+`awk '$2>=4 && $3<=2' tasks.txt | wc -l`
+:: solution
+Two tasks (the prod change and the incident verdict) are high impact and hard to check, so a human owns them.
+:: file /home/nate/matrix/tasks.txt
+ticket-reply 1 5
+prod-change 5 2
+log-summary 2 4
+incident-verdict 5 1
+chart-colors 1 5
+:: verify
+awk '$2>=4 && $3<=2' tasks.txt | wc -l
