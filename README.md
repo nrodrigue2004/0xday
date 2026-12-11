@@ -118,3 +118,7 @@ Links inside `content/interview/*.txt` are written for pages under `interview/`,
 ## Recruiter site (the front door)
 
 `build_recruiter.py` builds a separate, self-contained recruiter site (home, resume with role views, projects) into `recruiter/` on every `python3 build.py`. The root `index.html` is the recruiter home (the link on the resumes), and the learning site home moved to `hub.html`. The full recruiter pages are at `/0xday/recruiter/`. To host it as its own site, copy `recruiter/` to the root of a new repo and rebuild with `RECRUITER_URL=https://<new-url>/ python3 build.py`.
+
+## Readability layer
+
+`read.js` (loaded on every page) folds long static pages into collapsed `<details class="fold">` sections, folds long callouts, and adds a `[calm]` toggle in the footer (no scanlines, glow or blink; remembered in localStorage). Pages that load their own interactive script are left alone, and `data-nofold` on `<main>` opts a page out. Hub groups on ~/study and ~/lab are built folded in `build.py`. Nothing is removed, only moved behind an expander.
