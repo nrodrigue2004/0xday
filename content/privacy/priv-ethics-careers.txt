@@ -1,0 +1,75 @@
+tagline: The rules and the jobs: what is lawful, what authorisation really means, and the careers (threat intel, DFIR, trust and safety, privacy engineering) that use this knowledge.
+sheet: privacy
+:: simple
+**The rule that matters:** only test, scan or investigate what you **own or have written permission** to examine.
+
+**Fine (own or authorised)**
+- Your own devices, accounts and home network.
+- A lab you built.
+- A client with a signed scope.
+- Public, lawful research on your own footprint.
+
+**Not fine**
+- Following or identifying a real person who has not agreed to it.
+- Joining a network or Wi-Fi you were not given.
+- Impersonating another device or person to get access.
+- Helping someone commit or hide a crime.
+
+If a project idea only works by crossing those lines, change the project.
+:: mid
+### Why law matters here
+Computer misuse laws cover unauthorised access and interception. Privacy laws cover personal data. "I was just curious" is not a defence. Write the scope down first, keep it, and stay inside it.
+
+### Jobs that use this
+| Role | What you do |
+|---|---|
+| Threat intelligence analyst | track actors lawfully, assess evidence |
+| DFIR analyst | reconstruct events from logs and devices |
+| Trust and safety / fraud | detect abuse, linked accounts, risk scoring |
+| Privacy engineer | data minimisation, consent, retention |
+| Security awareness | teach staff what they leak |
+
+### Interview angle
+"I built a threat model for a small newsroom, found the source list was the top risk, and listed controls." That shows judgement.
+:: complex
+### A responsible practice routine
+1. Build a lab (VMs, isolated network).
+2. Write a one-page scope and rules of engagement for it.
+3. Practise the attacker view on your own lab, the defender view on the logs it creates.
+4. Write up both sides.
+
+### Disclosure
+If you find a real problem on a system you did not own, stop, document it, and report it through the owner's security contact or a bug bounty programme.
+
+### Staying calm about risk
+Most readers need ordinary privacy: password manager, MFA, updates, tracker blocking, careful sharing. Do those well before reaching for advanced tools.
+:: ref
+### scope checklist
+owner | who owns the system
+permission | written and dated
+scope | exact hosts, times, methods
+stop | what ends the test
+report | who gets the findings
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/scope
+:: brief
+**Scenario (fictional, simulated):** `targets.txt` lists `host authorised` (yes or no) for a practice engagement.
+
+Count how many targets are **not authorised** and submit the number.
+:: answer
+2
+:: hint
+Count rows whose second column is no.
+:: hint
+`awk '$2=="no"' targets.txt | wc -l`
+:: solution
+Two hosts are out of scope: leave them alone and ask the owner in writing before touching them.
+:: file /home/nate/scope/targets.txt
+lab-web yes
+lab-db yes
+partner-vpn no
+public-site no
+:: verify
+awk '$2=="no"' targets.txt | wc -l

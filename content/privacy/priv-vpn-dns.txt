@@ -1,0 +1,75 @@
+tagline: What a VPN really does, what it moves rather than removes, and the leaks (DNS, WebRTC, IPv6) that quietly undo it.
+sheet: privacy
+:: simple
+**A VPN moves trust. It does not delete it.** Without a VPN your ISP sees where you go. With one, the **VPN company** sees where you go, and websites see the VPN's address instead of yours.
+
+**Good for:** hiding traffic from a café or ISP, appearing in another region, protecting you on untrusted Wi-Fi, reaching your own homelab ([Tailscale or WireGuard](../learn/vpn-tailscale.html)).
+
+**Not for:** being anonymous to a site you log in to (you identified yourself), stopping malware, or hiding from the VPN provider.
+
+**Leaks to know**
+- **DNS leak:** your device still asks your ISP's DNS server for names, so the ISP sees every site.
+- **WebRTC leak:** a browser feature that can reveal your real IP to a page.
+- **IPv6 leak:** traffic goes out over IPv6, outside the IPv4-only tunnel.
+- **Kill switch:** if the VPN drops, traffic should stop, not fall back to the open connection.
+:: mid
+### How to check your own setup
+1. Note your real public IP, connect the VPN, confirm the IP changed.
+2. Run a DNS leak test and confirm the resolver belongs to the VPN or your chosen DoH provider.
+3. Test with IPv6 enabled.
+4. Drop the VPN on purpose and see whether traffic stops.
+
+### Logs and jurisdiction
+"No-logs" is a claim. What matters is what the provider *can* record (connection time, source IP, volume), who audits it, and what law applies where it runs. Court cases and server seizures have tested these claims; some held up, some did not.
+
+### DNS options
+- **DoH / DoT:** encrypt DNS to a resolver you choose. The resolver still sees your queries.
+- **Local resolver (Pi-hole, Unbound):** blocks trackers at home and removes your ISP from the DNS path.
+- **Split tunnel:** only some traffic goes through the VPN. Convenient, but easy to leak by mistake.
+
+### Defender view
+Organisations log VPN and DNS to catch abuse. A consumer VPN address in your logs is a signal worth tagging, not proof of attack. Many fraud systems add risk for known VPN or hosting ranges.
+:: complex
+### Attribution through logs (how investigations use them)
+A site records IP, time, account and device. A VPN records which customer held that IP at that time. With a valid legal request those two records join. This is why the rule is: **a VPN is one layer, not the plan**. Payments, email and reused usernames still link you.
+
+### Corporate VPN and zero trust
+For work, a VPN is access control, not privacy. Modern designs use identity-aware access (ZTNA) with per-app policy, device posture checks and full logging.
+
+### WireGuard in two lines
+A modern VPN: small codebase, fast, keys instead of passwords. Each peer has a key pair and a list of allowed IPs. Misconfigured `AllowedIPs` is the usual cause of split-tunnel leaks.
+
+### Sources of truth
+Read the provider's audit reports and transparency reports, not the homepage. Test the setup yourself on your own device.
+:: ref
+### leak checks (your own device)
+curl -s ifconfig.me | what the internet sees as your IP
+resolvectl status | which DNS servers are in use
+dig +short whoami.akamai.net | the resolver address that reached the internet
+ip -6 addr | does this device have IPv6
+sudo wg show | WireGuard peers and handshakes
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/vpn
+:: brief
+**Scenario (fictional, simulated):** the VPN is up and its DNS server is `10.8.0.1`. `resolver.log` lists `time query resolver`.
+
+Count the queries that went to a resolver **other than 10.8.0.1** (leaks) and submit the number.
+:: answer
+3
+:: hint
+Look at column 3 and skip anything equal to 10.8.0.1.
+:: hint
+`awk '$3 != "10.8.0.1"' resolver.log | wc -l`
+:: solution
+Three lookups (shop, bank, mail) went to the ISP resolver 192.168.1.1, so the ISP could see those sites even though the tunnel was up. Fix: set the VPN's DNS, block outside port 53, and enable the kill switch.
+:: file /home/nate/vpn/resolver.log
+09:01 news.example 10.8.0.1
+09:02 shop.example 192.168.1.1
+09:03 bank.example 192.168.1.1
+09:04 video.example 10.8.0.1
+09:05 mail.example 192.168.1.1
+09:06 docs.example 10.8.0.1
+:: verify
+awk '$3 != "10.8.0.1"' resolver.log | wc -l

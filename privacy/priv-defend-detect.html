@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>defend and detect :: ~/privacy :: 0xDay</title>
+<meta name="description" content="Hardware projects, defend and detect: Cut your own tracking, flag anonymised access fairly. Lab: count Tor logins.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">privacy --chapter priv-defend-detect</p>
+<h1>~/privacy/priv-defend-detect</h1>
+<p>The defender's side: reduce tracking on your own devices and spot anonymised or suspicious access in your logs without wrongly blocking real people.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="priv-defend-detect">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Two jobs on this page</strong></p>
+<ol><li><strong>Protect yourself:</strong> cut the tracking that follows you around.</li><li><strong>Protect an organisation:</strong> notice when traffic comes from Tor, VPNs or proxies and decide what to do.</li></ol>
+<p><strong>Protect yourself (an easy start)</strong></p>
+<ul><li>Use a browser with tracker and fingerprint protection, and block third-party cookies.</li><li>Use a <strong>password manager</strong> and unique logins, plus MFA.</li><li>Add a DNS filter (Pi-hole, NextDNS) at home.</li><li>Turn off location and ad ID where you do not need them.</li><li>Review app permissions every few months.</li></ul>
+<p><strong>Protect an organisation</strong></p>
+<ul><li>Log VPN, proxy, DNS and web-app logins.</li><li>Tag known Tor exits, hosting and VPN ranges.</li><li>Raise risk, do not auto-ban: a real customer may use a VPN.</li></ul><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Detection ideas</h4>
+<div class="tbl"><table><thead><tr><th>Signal</th><th>Why it matters</th><th>Action</th></tr></thead><tbody><tr><td>Login from a Tor exit</td><td>anonymised access</td><td>step-up MFA, review account</td></tr><tr><td>Impossible travel</td><td>two countries in minutes</td><td>confirm with user</td></tr><tr><td>New device + new country</td><td>possible account takeover</td><td>require reset</td></tr><tr><td>Server talking to Tor</td><td>server should never</td><td>investigate (malware or tunnel)</td></tr><tr><td>Many accounts, one device fingerprint</td><td>fraud ring</td><td>link and review</td></tr></tbody></table></div>
+<h4>Privacy and fairness</h4>
+<p>Blocking all VPN and Tor users hurts journalists, abuse survivors and people in restrictive countries. Prefer <strong>risk scoring and step-up checks</strong> over blocks, and publish what you collect.</p>
+<h4>Network-level</h4>
+<p>Use egress filtering, DNS logging, and TLS inspection only where policy and law allow it. Document it in the acceptable-use policy.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Building the rule</h4>
+<p>In a SIEM, enrich logins with an IP-reputation feed (Tor, hosting, residential proxies) and score: anonymiser +2, new device +2, new country +3, off hours +1. Alert above a threshold. Tune with a week of baseline, then measure false positives.</p>
+<h4>Honeypots and canaries</h4>
+<p>Planted canary documents and tokens tell you when data is opened, from where, and with which user agent. Used lawfully on your own systems, they expose snooping and stolen laptops.</p>
+<h4>Privacy by design</h4>
+<p>Collect less, keep it for less time, and encrypt it. Data you do not keep cannot be subpoenaed, leaked or misused. This is also compliance (GDPR, CCPA) and a strong interview talking point.</p>
+<h4>Link to the rest</h4>
+<p>Pair this with the <a href="../detections.html">detection library</a> and the <a href="../hardware/hw-home-siem.html">home SIEM</a> chapter.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>access.log</code> lists <code>ip tag</code> per login. <code>tag</code> is <code>tor</code>, <code>hosting</code> or <code>normal</code>.</p>
+<p>Count the logins tagged <strong>tor</strong> and submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/privacy.html">cheatsheet</a></span></h2><h3>blocking and checking (own network)</h3><dl class="man"><dt><code>pihole -q domain</code></dt><dd>who blocked or allowed a domain</dd><dt><code>pihole -t</code></dt><dd>live DNS query log</dd><dt><code>grep -F -f tor-exits.txt access.log</code></dt><dd>requests from known Tor exits</dd><dt><code>awk &#x27;{print $1}&#x27; access.log | sort | uniq -c | sort -nr | head</code></dt><dd>busiest source addresses</dd></dl></section><nav class="pager"><a href="priv-opsec-failures.html">&lt; how people get identified</a><a href="priv-ethics-careers.html">law, ethics, careers &gt;</a></nav><p><a href="../privacy.html">cd ~/privacy</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "priv-defend-detect", "title": "defend and detect", "user": "nate", "host": "priv", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>access.log<\/code> lists <code>ip tag<\/code> per login. <code>tag<\/code> is <code>tor<\/code>, <code>hosting<\/code> or <code>normal<\/code>.\n\nCount the logins tagged <strong>tor<\/strong> and submit the number.", "hints": ["Match column 2 equal to tor.", "<code>awk &#x27;$2==&quot;tor&quot;&#x27; access.log | wc -l<\/code>"], "answers": ["d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"], "solution": "VHdvIFRvciBsb2dpbnMuIERvIG5vdCBibG9jayB0aGVtIGF1dG9tYXRpY2FsbHk7IHN0ZXAgdXAgdG8gTUZBIGFuZCBjb21wYXJlIHRvIHRoZSBhY2NvdW50J3MgdXN1YWwgcGF0dGVybi4K", "fs": {"/home/nate/det/access.log": "192.0.2.1 normal\n192.0.2.7 tor\n192.0.2.9 hosting\n192.0.2.2 normal\n192.0.2.8 tor\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/det", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

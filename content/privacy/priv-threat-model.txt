@@ -1,0 +1,81 @@
+tagline: Anonymity is not a switch. It is a plan against a specific opponent. Learn to name who you are hiding from, what you are protecting, and what each tool really buys you.
+sheet: privacy
+sheet_summary: Privacy and anonymity checks: DNS leaks, Tor and VPN state, MAC and metadata inspection (own devices only)
+:: simple
+**Start with one question:** *who am I protecting this from?* The answer changes everything.
+
+- **Advertisers and trackers:** a browser with tracker blocking is enough.
+- **Someone on the same Wi-Fi:** a VPN or HTTPS everywhere.
+- **Your ISP or employer:** a VPN or Tor, with care about DNS.
+- **A website or service you use:** separate accounts and no reused details.
+- **A government or a well-funded investigator:** hard. Tools alone do not save you; habits and mistakes decide it.
+
+**Four questions of a threat model**
+1. What am I protecting? (identity, location, messages, browsing history)
+2. Who am I protecting it from?
+3. How bad is it if I fail?
+4. What can I realistically do about it?
+
+**Two sides of the same skill.** Attackers use the same thinking to decide how to find someone. Defenders use it to decide what their staff, journalists and customers need. This path teaches both, and every chapter ends with the other side's view.
+:: mid
+### Anonymity vs privacy vs security
+- **Privacy:** others cannot read your content (encryption).
+- **Anonymity:** others cannot tell *who* you are, even if they see the content.
+- **Pseudonymity:** a stable fake name. Long-lived pseudonyms leak through patterns.
+- **Security:** nobody can break into your device or account.
+You can have one without the others. A VPN gives some privacy from your ISP and none from the VPN company.
+
+### The adversary ladder
+| Level | Can see | Typical defence |
+|---|---|---|
+| Local (café, roommate) | your Wi-Fi traffic | HTTPS, VPN |
+| Platform (site, app) | your account, IP, device | separate identities, no reuse |
+| ISP / employer | which sites, when, how much | VPN or Tor, DoH |
+| Global passive | traffic timing across the internet | very hard; assume correlation is possible |
+| Legal power | subpoenas, device seizure, logs | encryption at rest, minimal logs, no reuse |
+
+### The weakest-link rule
+Real identifications almost never come from breaking a good tool. They come from **one human mistake**: the same username on two sites, a real-name login on a "clean" device, a photo with GPS, a payment trail. [Case studies](priv-opsec-failures.html) go through the pattern.
+:: complex
+### Writing a threat model you can reuse
+Make a one-page table: **asset, adversary, capability, impact, mitigation, residual risk.** Rank by impact x likelihood and fix the top three first. Review it when your situation changes (new job, new device, public attention).
+
+### For defenders
+In an organisation the same table covers journalists, executives, abuse-hotline staff and researchers. Ask: what could an adversary learn from our *public* footprint (staff names, photos, metadata in published PDFs)? Run it as a self-audit like the [OSINT lab](../learn/osint.html).
+
+### Limits and honesty
+No tool makes a high-risk person safe by itself. Treat claims of "military-grade anonymity" as marketing. Evaluate by **what the tool hides, from whom, and what it still exposes**.
+
+### Scope and ethics
+This path is for protecting your own privacy, building defences, journalism and research safety, and understanding how investigations work. It is not instructions for evading law enforcement while committing crimes, and it stops short of that on purpose.
+:: ref
+### threat model checklist
+asset | what you protect
+adversary | who, with which powers
+impact | what failure costs
+mitigation | the control you will use
+residual | what is still exposed
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/tm
+:: brief
+**Scenario (fictional, simulated):** a small newsroom listed its assets in `assets.txt` as `name value likelihood` (each 1 to 5). Risk is value x likelihood.
+
+Find the asset with the **highest risk** and submit its name.
+:: answer
+source-list
+:: hint
+Multiply columns 2 and 3 for each row, skipping the header.
+:: hint
+`awk 'NR>1 {print $2*$3, $1}' assets.txt | sort -nr | head -1`
+:: solution
+The source list scores 5 x 4 = 20, higher than anything else. Protecting sources comes first, so it gets the strongest controls (encrypted storage, no logs, need-to-know access).
+:: file /home/nate/tm/assets.txt
+name value likelihood
+website 2 5
+source-list 5 4
+laptops 4 3
+newsletter 1 4
+:: verify
+awk 'NR>1 {print $2*$3, $1}' assets.txt | sort -nr | head -1 | cut -d' ' -f2
