@@ -33,7 +33,7 @@ FLAGS = {"source": "0xDAY{v13w_s0urc3_4lw4ys}", "console": "0xDAY{c0ns0l3_c0wb0y
 for p in POSTS:
     p["body"] = open(f"content/posts/{p['slug']}.html").read()
 esc = html.escape
-V = hashlib.sha1("".join(open(f).read() for f in ("style.css", "site.js", "fx.js", "tty.js", "htop.js", "desktop.js", "sandbox.js", "learn.js", "study.js", "train.js", "train.css", "resume.js", "glossary.js", "chat.js", "chatcore.js", "sync.js", "map.js")).encode()).hexdigest()[:8]  # cache-buster
+V = hashlib.sha1("".join(open(f).read() for f in ("style.css", "site.js", "fx.js", "tty.js", "htop.js", "desktop.js", "sandbox.js", "learn.js", "study.js", "train.js", "train.css", "resume.js", "glossary.js", "chat.js", "chatcore.js", "sync.js", "map.js", "read.js")).encode()).hexdigest()[:8]  # cache-buster
 
 def short(d):
     import datetime
@@ -67,7 +67,7 @@ def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cy
 <script src="{p}sync.js?v={V}" defer></script>
 <script src="{p}data.js?v={V}" defer></script>
 <script src="{p}site.js?v={V}" defer></script>
-<script src="{p}fx.js?v={V}" defer></script>{"".join(f'\n<script src="{p}{x}?v={V}" defer></script>' for x in scripts)}
+<script src="{p}fx.js?v={V}" defer></script>\n<script src="{p}read.js?v={V}" defer></script>{"".join(f'\n<script src="{p}{x}?v={V}" defer></script>' for x in scripts)}
 <script>{BOOT_JS}</script>
 </head>
 <body>
@@ -119,13 +119,13 @@ home = f'''<section class="term" aria-label="Intro">
   </div>
 </section>
 <section class="quick">
+  <a class="tile tile--go" href="start.html"><span class="tile__k">&gt; ./start</span><span class="tile__v">one 5-minute step. no decisions.</span></a>
   <a class="tile" href="index.html"><span class="tile__k">./recruiter site</span><span class="tile__v">resume + best projects (hiring?)</span></a>
   <a class="tile" href="projects.html"><span class="tile__k">./projects</span><span class="tile__v">{NBUILT} builds, labs &amp; challenges</span></a>
   <a class="tile" href="study.html"><span class="tile__k">./study</span><span class="tile__v">guides, courses, Security+, careers</span></a>
   <a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, detections, tools, homelab</span></a>
   <a class="tile" href="posts.html"><span class="tile__k">./blog</span><span class="tile__v">{len(POSTS)} writeups</span></a>
   <a class="tile" href="map.html"><span class="tile__k">./map</span><span class="tile__v">every page, grouped by goal</span></a>
-  <a class="tile" href="start.html"><span class="tile__k">./start</span><span class="tile__v">what to study next</span></a>
   <button class="tile ghost-open" type="button"><span class="tile__k">./ghost</span><span class="tile__v">ask my terminal assistant</span></button>
 </section>'''
 home = f"<!-- psst. not everything on 0xDay is on the screen: {base64.b64encode(FLAGS['source'].encode()).decode()} -->\n" + home
@@ -592,12 +592,14 @@ import build_map
 _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
 _by = {t[0]: t for t in HUB}
 _goal = {g[0]: g for g in build_map.GOALS}
-def _groups(ids):
+def _groups(ids, first=True):
     out, seen = "", set()
     for gid in ids:
         _, gname, blurb, keys = _goal[gid]
         ts = [_by[k] for k in keys if k in _by]; seen.update(k for k in keys if k in _by)
-        if ts: out += f'<h2 id="{gid}">{esc(gname)}</h2><p class="muted small">{esc(blurb)}</p><div class="hub">{"".join(_tile(t) for t in ts)}</div>'
+        if ts: out += (f'<details class="fold"{" open" if first else ""} id="{gid}"><summary><h2>{esc(gname)}</h2><span class="fold__meta">{len(ts)} pages</span></summary>'
+                       f'<p class="muted small">{esc(blurb)}</p><div class="hub">{"".join(_tile(t) for t in ts)}</div></details>')
+        first = False
     return out, seen
 LAB_GOALS = ["practice", "workbench", "lab"]
 STUDY_GOALS = [g[0] for g in build_map.GOALS if g[0] not in LAB_GOALS + ["site"]]
@@ -605,13 +607,13 @@ _lab, _lab_seen = _groups(LAB_GOALS)
 _study, _study_seen = _groups(STUDY_GOALS)
 _loose = [t for t in HUB if t[0] not in _lab_seen | _study_seen]
 if _loose: raise SystemExit("hub tiles in no goal (add them to build_map.GOALS): " + ", ".join(t[0] for t in _loose))
-_split = ('<p class="callout small"><span class="muted">how the hubs split.</span> <a href="study.html">~/study</a> is for learning a topic: guides, courses, certs, careers, reading. '
-          '<a href="lab.html">~/lab</a> is for doing: drills, games, simulators, the SOC workbench and the homelab. '
-          f'<a href="map.html">~/map</a> lists every page on the site with a filter, and <kbd>Ctrl</kbd>+<kbd>P</kbd> searches them from anywhere.</p>')
-page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>The hands-on side: practice that checks your answers, the rules and tools you use on shift, and the homelab they run in. Reading comes first? Start at <a href="study.html">./study</a>.</p>{_split}{_lab}', cur="lab",
+_split = ('<details class="fold"><summary><h2>how the hubs split</h2></summary>'
+          '<p><a href="study.html">~/study</a> is for learning a topic. <a href="lab.html">~/lab</a> is for doing it. '
+          f'<a href="map.html">~/map</a> lists every page, and <kbd>Ctrl</kbd>+<kbd>P</kbd> searches them from anywhere.</p></details>')
+page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>Practice that checks your answers. Reading first? <a href="study.html">./study</a>.</p>{_lab}{_split}', cur="lab",
      desc="0xDay hands-on hub: drills, games, simulators, detection rules, tools, cheatsheets and the homelab.")
-page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Everything I use to teach myself this stuff: the roadmap, courses, Security+ prep, career prep, guides by subject and a reading list. Ready to practice? Head to <a href="lab.html">./lab</a>. Looking for the work itself? Try <a href="recruiters.html">./recruiters</a> or <a href="projects.html">./projects</a>.</p>{_split}{_study}'
-     f'<h2>everything else</h2><div class="hub"><a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, tools, detections, homelab</span><span class="tile__n">hands-on</span></a><a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div>', cur="study")
+page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Pick one thing. Five minutes is enough: <a href="start.html">./start</a> tells you what is next. Ready to practice? <a href="lab.html">./lab</a>.</p>{_study}'
+     f'<details class="fold"><summary><h2>everything else</h2></summary><div class="hub"><a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, tools, detections, homelab</span><span class="tile__n">hands-on</span></a><a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div></details>{_split}', cur="study")
 
 # ---------- for recruiters ----------
 _best = [x for x in PROJECTS if x["slug"] in ("homelab", "it-lab", "wg2", "slammer", "hitek")] or PROJECTS[:5]
