@@ -46,10 +46,13 @@ BOOT_JS = ("(function(){var d=document.documentElement,s={},b='1';"
            "if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')"
            "&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();")
 
-def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cybersecurity, computer science and tech.", root=None, head="", htmlcls="", scripts=()):
+FOOT_DEFAULT = '<a href="{p}study.html">study</a> <a href="{p}index.html">recruiter site</a> <a href="{p}map.html">map</a> <a href="{p}lab.html">lab</a> <a href="{p}skills.html">skills</a> <a href="{p}now.html">now</a> <a href="{p}tags.html">tags</a> <a href="{p}resources.html">resources</a> <a href="{p}changelog.html">changelog</a> <a href="{p}sync.html" id="sync-link">sync</a> <a href="{p}feed.xml">rss</a> <a href="{gh}">github</a> <a href="{li}">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button>'
+
+def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cybersecurity, computer science and tech.", root=None, head="", htmlcls="", scripts=(), menu=None, foot=None, logo=None):
     p = root if root is not None else "../" * depth
     nav = "".join(
-        f'<li><a href="{h if h.startswith("http") else p + h}"{" aria-current=\"page\"" if l == _menu_cur(fn, cur) else ""}>./{l}</a></li>' for l, h in NAV)
+        f'<li><a href="{h if h.startswith("http") else p + h}"{" aria-current=\"page\"" if l == _menu_cur(fn, cur) else ""}>./{l}</a></li>' for l, h in NAV) if menu is None else \
+        "".join(f'<li><a href="{h}"{" aria-current=\"page\"" if l == cur else ""}>./{l}</a></li>' for l, h in menu)
     out = f'''<!doctype html>
 <html lang="en" data-root="{p}"{f' class="{htmlcls}"' if htmlcls else ""}>
 <head>
@@ -74,7 +77,7 @@ def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cy
 <a class="skip" href="#main">skip to content</a>
 <div class="container">
 <header class="header">
-  <a href="{p}hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">{USER}@{HOST}</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <a href="{logo or p + "hub.html"}" class="logo" aria-label="0xDay home"><span class="logo__user">{USER}@{HOST}</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
   <nav class="menu" aria-label="Main"><ul>{nav}</ul></nav>
   <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
 </header>
@@ -83,7 +86,7 @@ def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cy
 </main>
 <footer class="footer">
   <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> {NAME}</span>
-  <span class="footer__links"><a href="{p}study.html">study</a> <a href="{p}index.html">recruiter site</a> <a href="{p}map.html">map</a> <a href="{p}lab.html">lab</a> <a href="{p}skills.html">skills</a> <a href="{p}now.html">now</a> <a href="{p}tags.html">tags</a> <a href="{p}resources.html">resources</a> <a href="{p}changelog.html">changelog</a> <a href="{p}sync.html" id="sync-link">sync</a> <a href="{p}feed.xml">rss</a> <a href="{GH}">github</a> <a href="{LI}">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+  <span class="footer__links">{foot if foot is not None else FOOT_DEFAULT.format(p=p, gh=GH, li=LI)}</span>
 </footer>
 </div>
 </body>
@@ -472,7 +475,7 @@ page("resume.html", "resume :: 0xDay", f'''<p class="muted">// hiring? The clean
 
 # ---------- standalone recruiter site (recruiter/) ----------
 import build_recruiter
-build_recruiter.build(RESUME, json.load(open("content/projects.json")))
+build_recruiter.build(page, RESUME, PROJECTS, POSTS)
 
 # ---------- ctf log ----------
 def wl(c):
