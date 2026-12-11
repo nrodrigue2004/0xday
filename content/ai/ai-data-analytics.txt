@@ -1,0 +1,85 @@
+tagline: AI for data and analytics: cleaning, SQL, charts and summaries, and the checks that stop a confident wrong number from reaching a decision.
+:: simple
+**Where AI helps with data**
+- Write **SQL** and spreadsheet formulas from a plain description.
+- Suggest **cleaning steps** (dates, duplicates, missing values).
+- Explain a chart or turn a table into a short summary.
+- Draft **Python (pandas)** code for repeat analysis.
+
+**Where it fails**
+- It does not see your real data unless you give it, so it guesses column meanings.
+- It can write a join that quietly duplicates rows.
+- It states conclusions with more confidence than the data supports.
+
+**The three checks, every time**
+1. **Count rows** before and after each step.
+2. **Look at 10 real rows** from the result.
+3. **Ask "what could make this misleading?"**
+
+**5-minute start:** give it a table schema (column names only) and ask for one SQL query. Then run it on a tiny sample.
+:: mid
+### A good SQL prompt
+```code
+Schema: orders(id, customer_id, total, created_at), customers(id, region)
+Question: total revenue per region for March 2026.
+Dialect: PostgreSQL. List assumptions. Do not invent columns.
+```
+Then read the query yourself. Check the join, the date range (is the end inclusive?) and `NULL` handling.
+
+### Cleaning
+Ask for steps, not magic: trim spaces, standardise case, parse dates with an explicit format, drop exact duplicates, and **log what was removed**. Keep the raw file untouched.
+
+### Charts and stories
+Ask for the simplest chart that answers the question. A table of five numbers often beats a chart. Label axes, start bars at zero, and state the date range.
+
+### Privacy
+Use synthetic or anonymised data when pasting into a cloud tool. Customer names, emails and IDs stay out. A local model keeps data on your machine.
+:: complex
+### Common silent errors
+- **Fan-out join:** one-to-many joins multiply rows, so totals double.
+- **Time zones:** "per day" shifts depending on the zone.
+- **Survivorship and selection bias:** the data only has what was recorded.
+- **Correlation presented as cause.**
+- **p-hacking by prompt:** asking until something looks significant.
+
+### Reproducible analysis
+Keep a notebook or script, the query, the data version and the result together. If AI wrote part, note it. Another person should be able to rerun it.
+
+### Evaluation
+For recurring questions, build a small set of known answers (for example last quarter's verified revenue) and test new queries against it.
+
+### Data roles
+Analysts translate questions into queries and explain results. AI speeds the typing; the judgement about what to measure and what is trustworthy is the job. See the [data analyst path](../careers/data-analyst.html).
+:: ref
+### prompts and checks
+Write SQL for X; list assumptions; do not invent columns | grounded queries
+SELECT COUNT(*) FROM t | row count before and after
+SELECT * FROM t LIMIT 10 | eyeball real rows
+GROUP BY ... HAVING COUNT(*) > 1 | find duplicates
+What could make this result misleading? | bias check
+:: lab
+host: data
+user: nate
+cwd: /home/nate/sales
+:: brief
+**Scenario (fictional, simulated):** an AI-written join turned `orders.csv` (4 orders) into `joined.csv`. A correct join should keep **one row per order id**.
+
+Count the **order ids that appear more than once** in `joined.csv` (first column, skip the header) and submit the number.
+:: answer
+2
+:: hint
+Take column 1 without the header, sort, and count repeated values.
+:: hint
+`tail -n +2 joined.csv | cut -d, -f1 | sort | uniq -d | wc -l`
+:: solution
+Orders 102 and 104 are duplicated by the join (each matches two customer rows). Totals would double-count them. Fix the join key or deduplicate the lookup table.
+:: file /home/nate/sales/joined.csv
+id,total,region
+101,20,east
+102,35,west
+102,35,west
+103,50,east
+104,15,east
+104,15,north
+:: verify
+tail -n +2 joined.csv | cut -d, -f1 | sort | uniq -d | wc -l

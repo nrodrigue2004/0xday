@@ -1,0 +1,80 @@
+tagline: AI in DevOps and cloud work: pipelines, Terraform and Kubernetes manifests, incident help and cost, with guardrails so a draft never reaches production unreviewed.
+:: simple
+**Where AI helps**
+- Draft **CI/CD pipelines**, Dockerfiles and shell scripts.
+- Explain error messages and **read logs** during an incident.
+- Write **Terraform / Kubernetes YAML** drafts and explain what each line does.
+- Summarise cloud bills and find waste.
+- Write runbooks and post-incident notes.
+
+**Where it is dangerous**
+- Infrastructure changes can delete things or open the network to the world.
+- It may invent a flag, a resource name or an IAM permission that does not exist.
+- Pasting secrets, keys or customer data into a chat leaks them.
+
+**Golden rules**
+1. **Plan before apply:** always read the plan (`terraform plan`, `kubectl diff`).
+2. **Least privilege:** never let an agent use admin credentials.
+3. **Test environment first.**
+4. **No secrets in prompts.**
+
+**5-minute start:** ask AI to explain one line of a Dockerfile you already use, then check the Docker docs.
+:: mid
+### Pipelines
+Ask for a pipeline that lints, tests, builds and scans, then deploys only from the main branch after approval. Check every third-party action: pin it to a commit, not a moving tag.
+
+### Infrastructure as code
+Generate small modules, run `terraform validate` and a policy scanner (tfsec, Checkov), then review the plan for destroys (`-/+`) and wide-open rules (`0.0.0.0/0`).
+
+### Kubernetes
+Check generated manifests for: resource limits, non-root user, read-only filesystem, no `privileged`, network policies, and secrets from a secret store (not in the YAML).
+
+### Incidents
+Feed it **redacted** logs and ask for a timeline and hypotheses, labelled as guesses. You run the checks; you decide the fix. Write the post-incident review while it is fresh.
+
+### Cost
+Ask it to group a billing export by service and tag, and list the top five line items. Verify in the cloud console before acting.
+:: complex
+### Agents with cloud access
+If an agent can run commands, give it a **sandbox account** with a narrow role, short-lived credentials, a budget alarm and logging to a bucket it cannot delete. Require approval for any action that creates, changes or deletes.
+
+### Supply chain
+Generated pipelines pull images and actions. Pin versions, verify signatures where possible, scan images, and keep an SBOM.
+
+### Policy as code
+Rules like "no public buckets", "all volumes encrypted" and "no wildcard IAM" run in CI (OPA/Conftest, Checkov). AI drafts can be checked automatically instead of trusted.
+
+### Roles and learning path
+This connects to [DevOps](../devops.html), [cloud](../cloud.html) and [secure development](../sdl.html). Learn the tool first, then let AI speed you up.
+:: ref
+### safe workflow
+terraform fmt && terraform validate | basic checks
+terraform plan -out=tfplan | review before apply
+kubectl diff -f manifest.yaml | what would change
+kubectl auth can-i --list | what a service account can do
+checkov -d . | scan IaC for misconfigurations
+trivy image NAME | scan an image
+:: lab
+host: ops
+user: nate
+cwd: /home/nate/infra
+:: brief
+**Scenario (fictional, simulated):** `plan.txt` is an AI-drafted Terraform plan summary, one resource per line as `action resource`.
+
+Count the lines with the action **destroy** and submit the number. A person must approve these.
+:: answer
+2
+:: hint
+Match the first column.
+:: hint
+`awk '$1=="destroy"' plan.txt | wc -l`
+:: solution
+Two resources would be destroyed (the database and the bucket). Stop and ask why, and confirm backups before anyone applies this.
+:: file /home/nate/infra/plan.txt
+create web-server
+update firewall-rule
+destroy database-main
+destroy bucket-logs
+create dns-record
+:: verify
+awk '$1=="destroy"' plan.txt | wc -l

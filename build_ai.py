@@ -55,6 +55,8 @@ CHAPTERS = [
     ("agent-teams", "managing agent teams", "Splitting work, contracts, worktrees, orchestrator-worker and reviewer patterns, permissions and budget, when not to delegate. Lab: find the agent that broke the contract"),
     ("agent-specs", "specs and acceptance tests", "Specs, acceptance criteria, tests before delegating, context and permissions. Lab: find the requirement with no test"),
     ("agent-qc", "quality-controlling AI work", "Diff review, running it yourself, sampling, hallucination, sycophancy, silent failure, a checklist. Lab: find the weakened test"),
+    ("ai-data-analytics", "AI for data and analytics", "SQL, cleaning, charts and summaries, and the checks that catch a quiet wrong number. Lab: find rows duplicated by a join"),
+    ("ai-devops-cloud", "AI for DevOps and cloud", "Pipelines, Terraform, Kubernetes, incidents and cost with guardrails. Lab: find the destroys in a plan"),
     ("ai-playbook-personal", "playbook: personal", "AI as tutor, research assistant, note keeper and planner for one person. Lab: find the claims with no source"),
     ("ai-playbook-jobhunt", "playbook: job hunt", "Honest resume tailoring, mock interviews, project stories, trackers and assessments. Lab: find resume claims with no proof"),
     ("ai-playbook-fields", "playbook: by field", "What to delegate and what to check in software, IT, cyber and data. Lab: pick the tasks a human must keep"),
@@ -144,6 +146,8 @@ def build(page):
 <a class="tile" href="ai/ai-blue-grc.html"><span class="tile__k">./blue-ai</span><span class="tile__v">AI for the defender: SOC, IR, GRC, code review</span><span class="tile__n">code-review lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
 <a class="tile" href="ai/ai-gamedev.html"><span class="tile__k">./gamedev</span><span class="tile__v">AI in game dev: code, NPCs, playtest bots</span><span class="tile__n">API-version lab</span></a>
+<a class="tile" href="ai/ai-data-analytics.html"><span class="tile__k">./data</span><span class="tile__v">AI for data and analytics</span><span class="tile__n">join-check lab</span></a>
+<a class="tile" href="ai/ai-devops-cloud.html"><span class="tile__k">./devops</span><span class="tile__v">AI for DevOps and cloud</span><span class="tile__n">plan-check lab</span></a>
 <a class="tile" href="ai/ai-playbook-personal.html"><span class="tile__k">./playbooks</span><span class="tile__v">AI playbooks: personal, job hunt, by field</span><span class="tile__n">3 chapters, labs</span></a>
 <a class="tile" href="ai/ai-gamedev-skills.html"><span class="tile__k">./gamedev-skills</span><span class="tile__v">Agent skills for 12 game engines</span><span class="tile__n">engine-pick lab</span></a>
 <a class="tile" href="ai/ai-3d-pipeline.html"><span class="tile__k">./3d</span><span class="tile__v">AI in the 3D pipeline, with Blender Python</span><span class="tile__n">mesh-check lab</span></a>
