@@ -114,3 +114,7 @@ Same format as ~/qa and ~/devops (`SECTIONS` in `build_sectracks.py`, courses MO
 `build_map.py` runs near the end of `build.py`, after every other page exists, and reads the finished HTML. It writes `map.html` (every page, grouped by goal, with a live filter in `map.js`) and `siteindex.js` (the full page list that Ctrl+P loads on first open). A new chapter appears in both with no edit. To place a new section, add its hub key to a goal in `GOALS` in `build_map.py`; `~/study` uses the same goals. A hub key that no goal lists lands in "everything else", so nothing is left off the map.
 
 Links inside `content/interview/*.txt` are written for pages under `interview/`, so site pages need a `../` prefix.
+
+## Recruiter site (the front door)
+
+`build_recruiter.py` builds a separate, self-contained recruiter site (home, resume with role views, projects) into `recruiter/` on every `python3 build.py`. The root `index.html` is the recruiter home (the link on the resumes), and the learning site home moved to `hub.html`. The full recruiter pages are at `/0xday/recruiter/`. To host it as its own site, copy `recruiter/` to the root of a new repo and rebuild with `RECRUITER_URL=https://<new-url>/ python3 build.py`.
