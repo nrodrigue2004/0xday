@@ -1,0 +1,75 @@
+tagline: The defender's side: reduce tracking on your own devices and spot anonymised or suspicious access in your logs without wrongly blocking real people.
+sheet: privacy
+:: simple
+**Two jobs on this page**
+1. **Protect yourself:** cut the tracking that follows you around.
+2. **Protect an organisation:** notice when traffic comes from Tor, VPNs or proxies and decide what to do.
+
+**Protect yourself (an easy start)**
+- Use a browser with tracker and fingerprint protection, and block third-party cookies.
+- Use a **password manager** and unique logins, plus MFA.
+- Add a DNS filter (Pi-hole, NextDNS) at home.
+- Turn off location and ad ID where you do not need them.
+- Review app permissions every few months.
+
+**Protect an organisation**
+- Log VPN, proxy, DNS and web-app logins.
+- Tag known Tor exits, hosting and VPN ranges.
+- Raise risk, do not auto-ban: a real customer may use a VPN.
+:: mid
+### Detection ideas
+| Signal | Why it matters | Action |
+|---|---|---|
+| Login from a Tor exit | anonymised access | step-up MFA, review account |
+| Impossible travel | two countries in minutes | confirm with user |
+| New device + new country | possible account takeover | require reset |
+| Server talking to Tor | server should never | investigate (malware or tunnel) |
+| Many accounts, one device fingerprint | fraud ring | link and review |
+
+### Privacy and fairness
+Blocking all VPN and Tor users hurts journalists, abuse survivors and people in restrictive countries. Prefer **risk scoring and step-up checks** over blocks, and publish what you collect.
+
+### Network-level
+Use egress filtering, DNS logging, and TLS inspection only where policy and law allow it. Document it in the acceptable-use policy.
+:: complex
+### Building the rule
+In a SIEM, enrich logins with an IP-reputation feed (Tor, hosting, residential proxies) and score: anonymiser +2, new device +2, new country +3, off hours +1. Alert above a threshold. Tune with a week of baseline, then measure false positives.
+
+### Honeypots and canaries
+Planted canary documents and tokens tell you when data is opened, from where, and with which user agent. Used lawfully on your own systems, they expose snooping and stolen laptops.
+
+### Privacy by design
+Collect less, keep it for less time, and encrypt it. Data you do not keep cannot be subpoenaed, leaked or misused. This is also compliance (GDPR, CCPA) and a strong interview talking point.
+
+### Link to the rest
+Pair this with the [detection library](../detections.html) and the [home SIEM](../hardware/hw-home-siem.html) chapter.
+:: ref
+### blocking and checking (own network)
+pihole -q domain | who blocked or allowed a domain
+pihole -t | live DNS query log
+grep -F -f tor-exits.txt access.log | requests from known Tor exits
+awk '{print $1}' access.log | sort | uniq -c | sort -nr | head | busiest source addresses
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/det
+:: brief
+**Scenario (fictional, simulated):** `access.log` lists `ip tag` per login. `tag` is `tor`, `hosting` or `normal`.
+
+Count the logins tagged **tor** and submit the number.
+:: answer
+2
+:: hint
+Match column 2 equal to tor.
+:: hint
+`awk '$2=="tor"' access.log | wc -l`
+:: solution
+Two Tor logins. Do not block them automatically; step up to MFA and compare to the account's usual pattern.
+:: file /home/nate/det/access.log
+192.0.2.1 normal
+192.0.2.7 tor
+192.0.2.9 hosting
+192.0.2.2 normal
+192.0.2.8 tor
+:: verify
+awk '$2=="tor"' access.log | wc -l

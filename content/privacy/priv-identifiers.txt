@@ -1,0 +1,74 @@
+tagline: The fingerprints you leave without noticing: MAC addresses, browser and device fingerprints and account links. How they are used to track and how they are blunted.
+sheet: privacy
+:: simple
+**Your device and browser leak a pattern of small details.** Together they identify you even with no name attached.
+
+**MAC address:** the hardware ID of a network card. It is only seen on the local network (Wi-Fi, switch), not across the internet. It can change in several legitimate ways:
+- **Randomisation:** phones and modern OSes use a random MAC per Wi-Fi network (or per connection) by default.
+- **Software spoofing:** changing the address in the OS (`ip link`) on your own machine.
+- **New hardware:** a different adapter has a different MAC. A driver does not change the burned-in address, but the OS may present a different one.
+
+**Browser fingerprint:** screen size, fonts, time zone, GPU, installed extensions. Combined, often unique.
+**Account links:** the same email, phone, username, avatar or writing style on two services.
+:: mid
+### Why MAC spoofing is limited
+A MAC only matters on your local link. Public Wi-Fi paywalls, network admission and device allow-lists use it, and that is exactly why people change it on **their own** devices for privacy. Sites on the internet never see it.
+
+### Defender view: spoofing is detectable
+- **DHCP and ARP logs:** one MAC suddenly claims a new hostname or fingerprint.
+- **OS fingerprinting at the switch:** a "printer" MAC that behaves like a laptop.
+- **802.1X:** certificates, not MAC addresses, prove identity. MAC allow-lists are weak control.
+- **Randomised MAC:** inventory and tracking systems need to cope (use certificates or per-user profiles).
+
+### Fingerprint reduction
+Use a browser that makes everyone look the same (Tor Browser) or blocks fingerprinting APIs; avoid adding unusual fonts and extensions; keep one browser per identity.
+
+### Account separation
+Keep identities in separate browser profiles, with separate email and no shared recovery details. Never log in to two identities from the same session.
+:: complex
+### Measuring uniqueness
+Research projects (EFF Cover Your Tracks) test how identifying your browser is. A fingerprint is high-entropy when many attributes are rare. Anti-fingerprint tools aim to reduce entropy by making attributes common.
+
+### Device and hardware identifiers
+Phones expose advertising IDs, IMEI/serial, Bluetooth and Wi-Fi probes. Users can reset or limit the advertising ID. Enterprises use MDM so the *organisation* controls these identifiers.
+
+### Probe requests and tracking
+Devices historically broadcast the names of networks they knew. Modern OSes randomise and limit this. Retail "footfall" tracking and wireless-IDS products use what is left, so sensors in a store can still count devices.
+
+### Legal and ethical
+Changing your own device's MAC is normal and legal. Using it to impersonate another device to get into a network you are not allowed on is not. Test only on your own gear or a lab you own.
+:: ref
+### your own interfaces
+ip link show | list interfaces and current MAC
+ip -br link | short MAC view
+sudo ip link set dev wlan0 down | take the interface down
+sudo ip link set dev wlan0 address AA:BB:CC:DD:EE:FF | set a test MAC on your own device
+sudo ip link set dev wlan0 up | bring it back
+nmcli connection modify NAME wifi.cloned-mac-address random | per-network random MAC
+### detection
+arp -a | see MAC to IP pairs
+grep DHCPACK /var/log/syslog | who got which address
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/mac
+:: brief
+**Scenario (fictional, simulated):** `dhcp.log` lists `mac hostname`. A MAC claiming **more than one hostname** may be spoofed or reused.
+
+Submit that MAC.
+:: answer
+aa:bb:cc:00:00:07
+:: hint
+Count how many distinct hostnames each MAC has.
+:: hint
+`sort -u dhcp.log | awk '{print $1}' | uniq -d`
+:: solution
+aa:bb:cc:00:00:07 appears as printer-2 and laptop-9. A printer does not turn into a laptop, so check the switch port, DHCP fingerprint and 802.1X before trusting it.
+:: file /home/nate/mac/dhcp.log
+aa:bb:cc:00:00:01 laptop-1
+aa:bb:cc:00:00:07 printer-2
+aa:bb:cc:00:00:03 phone-4
+aa:bb:cc:00:00:07 laptop-9
+aa:bb:cc:00:00:01 laptop-1
+:: verify
+sort -u dhcp.log | awk '{print $1}' | uniq -d

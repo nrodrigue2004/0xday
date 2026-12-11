@@ -1,0 +1,75 @@
+tagline: Files, photos and writing carry hidden data. Learn what leaks (EXIF, document properties, style, timing), how to strip it, and how it is used to locate and link people.
+sheet: privacy
+:: simple
+**Metadata is data about the data, and it often says more than the content.**
+
+- **Photos:** camera model, date, and often **GPS coordinates** (EXIF).
+- **Documents:** author name, company, editing time, software version, tracked changes.
+- **Messages:** who, when, how often, from where.
+- **Writing:** word choice and habits can link two accounts (stylometry).
+- **Timing:** when you are online shows your time zone and routine.
+
+**Defence in one line:** *strip it before you share it, and turn off location tagging.*
+
+Most social platforms remove EXIF on upload, but not every site, email or file-sharing tool does. Check, do not assume.
+:: mid
+### Look at it yourself
+`exiftool photo.jpg` prints every tag. Try it on your own files and see what you would have published.
+
+### Strip it
+- `exiftool -all= photo.jpg` removes tags.
+- Print or screenshot a document to PDF, then check the PDF properties.
+- Use your OS "remove properties" feature, or a redaction tool for real redaction (black boxes over text are not removal).
+
+### Beyond EXIF
+- **Background details:** a street sign, window view, shadow direction.
+- **Audio:** background sound and even the electrical hum can place a recording. (An example of how researchers geolocate footage from sound is in the OSINT guide.)
+- **Writing style:** a stable fingerprint across accounts. Defence is to write differently, or not link.
+
+### Defender view
+Publishing teams run a **metadata scrub step** before release. Security teams scan outbound files for author names and internal paths. Government and legal documents have leaked through unredacted PDF text and tracked changes.
+:: complex
+### Stylometry
+Statistical analysis of word length, function words and punctuation can match authors with useful accuracy on enough text. Mitigations (paraphrase tools, deliberate style change) help but are imperfect.
+
+### Social graph and timing
+Who you talk to is metadata. Timing correlation can match an anonymous account's activity to a real person's online hours. Posting on a schedule and varying times reduces it, at a cost to convenience.
+
+### Redaction done right
+Remove the underlying text and image data, flatten the file, then verify by trying to select and search for the removed text. Several well-known court and agency leaks came from skipping this.
+
+### Safe sharing workflow
+Copy to a clean folder, strip, re-inspect, then share. Keep originals offline.
+:: ref
+### inspect and strip
+exiftool file | show all metadata
+exiftool -gps:all file | show only location tags
+exiftool -all= file | remove metadata
+mat2 file | strip metadata from many file types
+pdfinfo file.pdf | PDF author and producer
+strings -n 8 file | find leftover paths and names
+:: lab
+host: priv
+user: nate
+cwd: /home/nate/meta
+:: brief
+**Scenario (fictional, simulated):** `photo.meta` is the output of an EXIF dump from a photo someone wants to post.
+
+Count the lines that mention **GPS** and submit the number.
+:: answer
+3
+:: hint
+Search the file for the text GPS.
+:: hint
+`grep -c GPS photo.meta`
+:: solution
+Three GPS lines (latitude, longitude, altitude) would give away the exact spot. Strip with `exiftool -all=` and re-check before posting.
+:: file /home/nate/meta/photo.meta
+Make: ExampleCam
+Model: X100
+DateTimeOriginal: 2026:03:02 08:15:00
+GPSLatitude: 40 deg 0 min 0 sec N
+GPSLongitude: 75 deg 0 min 0 sec W
+GPSAltitude: 120 m
+:: verify
+grep -c GPS photo.meta
