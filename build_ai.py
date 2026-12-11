@@ -55,6 +55,9 @@ CHAPTERS = [
     ("agent-teams", "managing agent teams", "Splitting work, contracts, worktrees, orchestrator-worker and reviewer patterns, permissions and budget, when not to delegate. Lab: find the agent that broke the contract"),
     ("agent-specs", "specs and acceptance tests", "Specs, acceptance criteria, tests before delegating, context and permissions. Lab: find the requirement with no test"),
     ("agent-qc", "quality-controlling AI work", "Diff review, running it yourself, sampling, hallucination, sycophancy, silent failure, a checklist. Lab: find the weakened test"),
+    ("ai-playbook-personal", "playbook: personal", "AI as tutor, research assistant, note keeper and planner for one person. Lab: find the claims with no source"),
+    ("ai-playbook-jobhunt", "playbook: job hunt", "Honest resume tailoring, mock interviews, project stories, trackers and assessments. Lab: find resume claims with no proof"),
+    ("ai-playbook-fields", "playbook: by field", "What to delegate and what to check in software, IT, cyber and data. Lab: pick the tasks a human must keep"),
     ("ai-use-it-well", "using it well", "As a learner and on the job: prompts, verification, data handling"),
 ]
 
@@ -141,6 +144,7 @@ def build(page):
 <a class="tile" href="ai/ai-blue-grc.html"><span class="tile__k">./blue-ai</span><span class="tile__v">AI for the defender: SOC, IR, GRC, code review</span><span class="tile__n">code-review lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
 <a class="tile" href="ai/ai-gamedev.html"><span class="tile__k">./gamedev</span><span class="tile__v">AI in game dev: code, NPCs, playtest bots</span><span class="tile__n">API-version lab</span></a>
+<a class="tile" href="ai/ai-playbook-personal.html"><span class="tile__k">./playbooks</span><span class="tile__v">AI playbooks: personal, job hunt, by field</span><span class="tile__n">3 chapters, labs</span></a>
 <a class="tile" href="ai/ai-gamedev-skills.html"><span class="tile__k">./gamedev-skills</span><span class="tile__v">Agent skills for 12 game engines</span><span class="tile__n">engine-pick lab</span></a>
 <a class="tile" href="ai/ai-3d-pipeline.html"><span class="tile__k">./3d</span><span class="tile__v">AI in the 3D pipeline, with Blender Python</span><span class="tile__n">mesh-check lab</span></a>
 <a class="tile" href="ai/ai-power-user.html"><span class="tile__k">./power-user</span><span class="tile__v">use AI to the fullest, and manage agent teams</span><span class="tile__n">4 chapters, 4 labs</span></a>
