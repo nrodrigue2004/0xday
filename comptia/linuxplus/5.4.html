@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 5.4 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 5.4: Troubleshoot security issues: SELinux, permissions, certificates and access">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 5.4 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 5.0 · Troubleshooting</span><span>5.4</span></div>
+<h1><span class="ok">5.4</span> Troubleshoot security issues: SELinux, permissions, certificates and access</h1>
+<div class="obj" data-obj="linuxplus-5.4">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Ask three questions in order: <strong>Is it Unix permissions? Is it SELinux/AppArmor? Is it the firewall?</strong> Each leaves different evidence.</p>
+<h4>Permissions</h4>
+<ul><li>"Permission denied": check <code>ls -ld</code> for <strong>every directory in the path</strong> (<code>namei -l /path/to/file</code> shows them all), owner/group, the user's groups (<code>id</code>; group changes need a <strong>new login</strong>), ACLs (<code>getfacl</code>), immutable bit (<code>lsattr</code>), mount options (<code>noexec</code>, <code>ro</code>), and the running process's user (<code>ps -o user</code>). Scripts without <code>x</code> or with a bad shebang (<code>bad interpreter</code>, CRLF line endings).</li><li><code>sudo</code> issues: not in sudoers (<code>sudo -l</code>), syntax error in sudoers (use <code>visudo</code>), <code>requiretty</code>, PATH differences (<code>secure_path</code>).</li><li>SSH login failures: wrong key permissions (700 <code>~/.ssh</code>, 600 keys, no group-writable home), <code>sshd -T</code>, <code>journalctl -u sshd</code>, <code>AllowUsers</code>, SELinux label on <code>authorized_keys</code> (<code>restorecon -R ~/.ssh</code>), <code>PasswordAuthentication</code>, host key changed, account locked (<code>faillock</code>, <code>passwd -S</code>), expired account (<code>chage -l</code>).</li></ul>
+<h4>SELinux / AppArmor</h4>
+<ul><li>Symptom: works as root or with <code>setenforce 0</code> but not enforcing. Prove it: <code>ausearch -m avc -ts recent</code>, <code>sealert -a /var/log/audit/audit.log</code>, <code>audit2why</code>. Typical fixes in order: <strong>restorecon</strong> (wrong label), <strong>boolean</strong> (<code>setsebool -P</code>), <strong>port label</strong> (<code>semanage port</code>), <strong>fcontext rule</strong>, last resort a <strong>custom module</strong> (<code>audit2allow -M mymod</code>, <code>semodule -i</code>). Never leave it permanently off. AppArmor: <code>aa-status</code>, <code>journalctl | grep apparmor</code>, <code>aa-complain</code>/<code>aa-logprof</code>.</li></ul>
+<h4>Certificates and crypto</h4>
+<ul><li>Expired or mismatched: <code>openssl x509 -in c.crt -noout -dates -subject -ext subjectAltName</code>, <code>openssl verify -CAfile chain.pem c.crt</code>. Missing <strong>intermediate</strong> (serve the full chain), key/cert mismatch (compare <code>openssl x509 -modulus</code> and <code>openssl rsa -modulus</code> hashes), wrong time. Insecure protocols found by scans (telnet, FTP, TLS 1.0): disable and migrate.</li></ul>
+<h4>Signs of compromise</h4>
+<p>Unknown listeners (<code>ss -tulpn</code>), new UID 0 accounts, odd cron/systemd timers, new SSH keys, SUID changes, modified binaries (<code>rpm -Va</code>), strange outbound connections, <code>last</code>/<code>lastb</code> anomalies, log gaps. <strong>Preserve evidence</strong>, isolate the host, don't reboot or wipe first, escalate per incident procedure.</p></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-5.4"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> A web app returns 403 for files you just moved into /var/www from your home directory. Unix permissions look right. Likely?</p><ul class="chk__o"><li><span class="ok">a)</span> SELinux type kept from the home directory; run restorecon</li><li><span class="ok">b)</span> DNS</li><li><span class="ok">c)</span> NTP</li><li><span class="ok">d)</span> swap</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> mv preserves the label; restorecon assigns the web content type.</p></details></div><div class="chk"><p><strong>2.</strong> An SSH key login fails and the logs say "Authentication refused: bad ownership or modes". Fix?</p><ul class="chk__o"><li><span class="ok">a)</span> chmod/chown ~/.ssh and authorized_keys correctly</li><li><span class="ok">b)</span> Reboot</li><li><span class="ok">c)</span> Install nginx</li><li><span class="ok">d)</span> Disable DNS</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> sshd refuses keys in insecure locations.</p></details></div>
+<h2>short lab: Find the deny</h2><div class="prose lab"><p>In a VM with SELinux or AppArmor: move a file into the web root so Apache can't read it, prove it's the MAC layer (not permissions), apply the right fix, and verify. Write the three commands you used as your evidence.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>namei -l</code>, <code>ls -Z</code>, <code>ausearch -m avc -ts recent</code>, <code>restorecon -Rv /var/www/html</code>, <code>curl localhost/file</code>. Note that <code>chmod 777</code> would not have fixed it, which is the lesson.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/system-hardening-windows-linux.html">system hardening windows linux</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/log-analysis.html">log analysis</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 5.4" placeholder="# 5.4 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="5.3.html">&lt; 5.3</a><a href="5.5.html">5.5 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-5.4-0", "q": "Fastest way to see permissions on every directory in a path?", "a": "namei -l /full/path"}, {"id": "linuxplus-5.4-1", "q": "User was added to a group but still gets Permission denied. Why?", "a": "Existing sessions keep old group membership; log out and in (or newgrp)."}, {"id": "linuxplus-5.4-2", "q": "SSH key login refused; what permissions are required?", "a": "~/.ssh 700, authorized_keys 600, home not group/world writable."}, {"id": "linuxplus-5.4-3", "q": "SELinux symptom clue?", "a": "Works with setenforce 0 and AVC denials appear in the audit log."}, {"id": "linuxplus-5.4-4", "q": "Command listing recent SELinux denials?", "a": "ausearch -m avc -ts recent (or sealert / audit2why)."}, {"id": "linuxplus-5.4-5", "q": "Order of SELinux remedies?", "a": "Fix labels (restorecon), then booleans, port labels, fcontext rules, then a custom module as a last resort."}, {"id": "linuxplus-5.4-6", "q": "Why not just disable SELinux?", "a": "It removes a major containment layer; read the denial and apply a narrow fix."}, {"id": "linuxplus-5.4-7", "q": "View certificate dates and subject?", "a": "openssl x509 -in cert.pem -noout -dates -subject"}, {"id": "linuxplus-5.4-8", "q": "Cause of browsers complaining while the leaf cert is valid?", "a": "Missing intermediate certificate in the served chain, or wrong hostname/SAN."}, {"id": "linuxplus-5.4-9", "q": "How to check that key and certificate match?", "a": "Compare the modulus (or public key) hash from both with openssl."}, {"id": "linuxplus-5.4-10", "q": "sudo says \"user is not in the sudoers file\". Fix?", "a": "Add via visudo or the wheel/sudo group (as root)."}, {"id": "linuxplus-5.4-11", "q": "bad interpreter ^M error in a script?", "a": "Windows CRLF line endings; convert with dos2unix."}, {"id": "linuxplus-5.4-12", "q": "AppArmor status command?", "a": "aa-status."}, {"id": "linuxplus-5.4-13", "q": "First actions if a host looks compromised?", "a": "Isolate it, preserve evidence (memory, logs, disk image), don't wipe or reboot, follow incident response."}, {"id": "linuxplus-5.4-14", "q": "Immutable file can't be deleted by root. What to check?", "a": "lsattr; remove with chattr -i."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

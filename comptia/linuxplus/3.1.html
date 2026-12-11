@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 3.1 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 3.1: Authentication and identity: PAM, LDAP, Kerberos, SSSD and logging">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 3.1 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 3.0 · Security</span><span>3.1</span></div>
+<h1><span class="ok">3.1</span> Authentication and identity: PAM, LDAP, Kerberos, SSSD and logging</h1>
+<div class="obj" data-obj="linuxplus-3.1">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>ls /etc/pam.d</code> and <code>getent passwd | wc -l</code>. PAM decides how logins work; <code>getent</code> shows local plus directory users merged.</p>
+<h4>PAM (Pluggable Authentication Modules)</h4>
+<ul><li>Per-service config in <code>/etc/pam.d/</code> (sshd, login, sudo, passwd). Each line: <code>type  control  module  args</code>.</li><li><strong>Types</strong>: <code>auth</code> (prove who you are), <code>account</code> (is the account allowed now: expired, time limits), <code>password</code> (changing credentials), <code>session</code> (setup/teardown: limits, mounts).</li><li><strong>Controls</strong>: <code>required</code> (must pass, keep evaluating), <code>requisite</code> (fail immediately), <code>sufficient</code> (success ends stack if no earlier required failed), <code>optional</code>, <code>include</code>/<code>substack</code>. Order of lines matters.</li><li><strong>Useful modules</strong>: <code>pam_unix</code> (local passwords), <code>pam_pwquality</code> (complexity), <code>pam_faillock</code> (lockout after failures), <code>pam_limits</code> (<code>/etc/security/limits.conf</code>), <code>pam_access</code>, <code>pam_time</code>, <code>pam_sss</code> (SSSD), <code>pam_google_authenticator</code> (TOTP), <code>pam_wheel</code>. Editing PAM wrongly can lock everyone out: keep a root shell open.</li><li><code>/etc/nsswitch.conf</code> tells the system where to look up users, groups, hosts (<code>passwd: files sss</code>).</li></ul>
+<h4>Directory services</h4>
+<ul><li><strong>LDAP</strong>: tree-structured directory (DN like <code>uid=alice,ou=people,dc=corp,dc=com</code>). 389/tcp, <strong>636/tcp LDAPS</strong> or StartTLS. Tools: <code>ldapsearch -x -H ldaps://host -b &quot;dc=corp,dc=com&quot; &quot;(uid=alice)&quot;</code>. Servers: OpenLDAP, 389-DS, FreeIPA; Active Directory speaks LDAP.</li><li><strong>Kerberos</strong>: ticket-based SSO. The <strong>KDC</strong> issues a TGT (<code>kinit user</code>, <code>klist</code>, <code>kdestroy</code>); services accept service tickets. Needs working <strong>DNS and time sync (within ~5 min)</strong>. Config <code>/etc/krb5.conf</code>, keytabs for services. Port 88.</li><li><strong>SSSD</strong> caches and brokers identities and auth from LDAP/AD/IPA so logins work offline: <code>/etc/sssd/sssd.conf</code> (<strong>mode 600</strong>), <code>sssctl domain-status</code>, <code>sss_cache -E</code>, <code>id user@domain</code>. Join AD with **<code>realm join</code>** (realmd) and <code>realm list</code>.</li><li><strong>Winbind/Samba</strong> is the alternative AD integration for SMB-heavy setups.</li><li><strong>Single sign-on, SAML/OIDC</strong> are used by web apps, not by PAM directly.</li></ul>
+<h4>Logging and auditing of auth</h4>
+<p><code>/var/log/auth.log</code> (Debian) or <code>/var/log/secure</code> (Red Hat), <code>journalctl _COMM=sshd</code>, <code>last</code>, <code>lastb</code>, <code>faillock --user alice --reset</code>. <code>auditd</code> records syscalls and file access (see 3.6). Centralize logs with rsyslog or a forwarder so an intruder can't erase local evidence.</p></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-3.1"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> Users authenticate against AD through SSSD but cannot log in when the AD server is down, even after logging in yesterday. What's most likely misconfigured?</p><ul class="chk__o"><li><span class="ok">a)</span> cache_credentials is off in sssd.conf</li><li><span class="ok">b)</span> PAM is installed</li><li><span class="ok">c)</span> The ESP is full</li><li><span class="ok">d)</span> umask is 022</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> SSSD can cache credentials for offline logins when enabled.</p></details></div><div class="chk"><p><strong>2.</strong> Kerberos login fails with "clock skew too great". Fix?</p><ul class="chk__o"><li><span class="ok">a)</span> Open port 389</li><li><span class="ok">b)</span> Sync time with chrony/NTP</li><li><span class="ok">c)</span> Replace the keytab</li><li><span class="ok">d)</span> Change shell</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Tickets are time-stamped and tolerate only a few minutes of drift.</p></details></div>
+<h2>short lab: Read a PAM stack</h2><div class="prose lab"><p>Open <code>/etc/pam.d/sshd</code> (or <code>sudo</code>) and annotate each line: type, control, module, and what it does. Then add a lockout rule on a test VM only, by reading the distro's faillock guidance, and trigger it with wrong passwords.</p></div><details><summary>walkthrough</summary><div class="prose"><p>Typical: <code>auth required pam_faillock.so preauth</code>, <code>auth sufficient pam_unix.so</code>, <code>auth [default=die] pam_faillock.so authfail</code>, <code>account required pam_faillock.so</code>. Verify with <code>faillock</code>, reset with <code>faillock --user test --reset</code>. Test only with a second root session open so you cannot lock yourself out. Document what each control flag means in your own notes.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/active-directory.html">active directory</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/log-analysis.html">log analysis</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 3.1" placeholder="# 3.1 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="2.7.html">&lt; 2.7</a><a href="3.2.html">3.2 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-3.1-0", "q": "What are the four PAM management types?", "a": "auth, account, password, session."}, {"id": "linuxplus-3.1-1", "q": "required vs requisite vs sufficient?", "a": "required must pass but evaluation continues; requisite fails immediately on failure; sufficient ends the stack with success if it passes (and no earlier required failed)."}, {"id": "linuxplus-3.1-2", "q": "Where is PAM configured?", "a": "/etc/pam.d/ (one file per service)."}, {"id": "linuxplus-3.1-3", "q": "PAM module for lockout after failed logins?", "a": "pam_faillock (older: pam_tally2)."}, {"id": "linuxplus-3.1-4", "q": "PAM module for password complexity?", "a": "pam_pwquality."}, {"id": "linuxplus-3.1-5", "q": "Which file sets where users/groups/hosts are looked up?", "a": "/etc/nsswitch.conf."}, {"id": "linuxplus-3.1-6", "q": "LDAP ports?", "a": "389 (plain/StartTLS) and 636 (LDAPS)."}, {"id": "linuxplus-3.1-7", "q": "Format of an LDAP distinguished name?", "a": "Comma-separated attributes from leaf to root, e.g. uid=alice,ou=people,dc=corp,dc=com."}, {"id": "linuxplus-3.1-8", "q": "Kerberos port and the two requirements?", "a": "UDP/TCP 88; working DNS and synchronized clocks."}, {"id": "linuxplus-3.1-9", "q": "Commands to get and view a Kerberos ticket?", "a": "kinit user, then klist."}, {"id": "linuxplus-3.1-10", "q": "What does SSSD do?", "a": "Brokers and caches identity and authentication from LDAP, AD or IPA, enabling offline logins."}, {"id": "linuxplus-3.1-11", "q": "Required permissions on sssd.conf?", "a": "0600, owned by root, or sssd refuses to start."}, {"id": "linuxplus-3.1-12", "q": "Command to join a Linux host to Active Directory?", "a": "realm join domain.example (realmd)."}, {"id": "linuxplus-3.1-13", "q": "Where are SSH login failures logged on Debian vs Red Hat?", "a": "/var/log/auth.log vs /var/log/secure (also journalctl -u ssh/sshd)."}, {"id": "linuxplus-3.1-14", "q": "How do you unlock a user locked by faillock?", "a": "faillock --user name --reset."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

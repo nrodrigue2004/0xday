@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 2.5 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 2.5: Configure common services and daemons">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 2.5 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 2.0 · Services and User Management</span><span>2.5</span></div>
+<h1><span class="ok">2.5</span> Configure common services and daemons</h1>
+<div class="obj" data-obj="linuxplus-2.5">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>sudo ss -tlpn</code> shows what is listening. Every line is a service you are responsible for configuring or removing.</p>
+<h4>Core pattern for every service</h4>
+<ol><li>Install the package. 2. Edit the config in <code>/etc</code>. 3. <strong>Validate</strong> the config. 4. <code>systemctl enable --now</code> and <code>reload</code>/<code>restart</code>. 5. Open the firewall port. 6. Check logs. 7. Test from a client.</li></ol>
+<h4>Services and what to remember</h4>
+<div class="tbl"><table><thead><tr><th>service</th><th>package/daemon</th><th>config</th><th>key points</th></tr></thead><tbody><tr><td><strong>OpenSSH</strong></td><td><code>sshd</code></td><td><code>/etc/ssh/sshd_config</code></td><td>22/tcp. <code>PermitRootLogin no</code>, <code>PasswordAuthentication no</code>, <code>AllowUsers</code>. Validate <code>sshd -t</code>. Keys in <code>~/.ssh/authorized_keys</code> (700 dir, 600 file). <code>ssh-keygen -t ed25519</code>, <code>ssh-copy-id</code>, <code>~/.ssh/config</code>, <code>-L/-R/-D</code> tunnels</td></tr><tr><td><strong>Web</strong></td><td>Apache <code>httpd</code>/<code>apache2</code>, <strong>nginx</strong></td><td><code>/etc/httpd/</code>, <code>/etc/apache2/</code>, <code>/etc/nginx/</code></td><td>80/443. vhosts (server blocks), docroot <code>/var/www</code>, test with <code>apachectl configtest</code>, <code>nginx -t</code>. Reverse proxy and TLS termination</td></tr><tr><td><strong>DNS</strong></td><td>BIND <code>named</code>, <code>unbound</code>, <code>dnsmasq</code></td><td><code>/etc/named.conf</code>, zone files</td><td>53 UDP/TCP. Records A, AAAA, CNAME, MX, NS, TXT, PTR, SOA. <code>named-checkconf</code>, <code>named-checkzone</code>. Zone serial must increase</td></tr><tr><td><strong>DHCP</strong></td><td><code>dhcpd</code>, <code>kea</code>, <code>dnsmasq</code></td><td><code>/etc/dhcp/dhcpd.conf</code></td><td>scopes, leases, reservations by MAC</td></tr><tr><td><strong>Mail</strong></td><td>Postfix, Dovecot</td><td><code>/etc/postfix/main.cf</code></td><td>SMTP 25/587, IMAP 143/993, POP3 110/995. <code>postqueue -p</code>, <code>mailq</code></td></tr><tr><td><strong>File sharing</strong></td><td>NFS, Samba</td><td><code>/etc/exports</code>, <code>smb.conf</code></td><td>see 1.3. <code>testparm</code> validates Samba</td></tr><tr><td><strong>Time</strong></td><td><code>chronyd</code>, <code>systemd-timesyncd</code></td><td><code>/etc/chrony.conf</code></td><td>NTP 123/udp. <code>chronyc sources</code>, <code>timedatectl</code>. Kerberos needs clocks within 5 minutes</td></tr><tr><td><strong>Logging</strong></td><td><code>rsyslog</code>, <code>journald</code></td><td><code>/etc/rsyslog.conf</code></td><td>facility.priority rules, remote log forwarding (514 or 6514 TLS)</td></tr><tr><td><strong>Database</strong></td><td>MariaDB/MySQL, PostgreSQL</td><td><code>/etc/my.cnf</code>, <code>postgresql.conf</code>, <code>pg_hba.conf</code></td><td>3306, 5432; bind address matters</td></tr><tr><td><strong>Printing</strong></td><td>CUPS</td><td><code>/etc/cups/</code></td><td>631, web UI</td></tr><tr><td><strong>Proxy/LB</strong></td><td>Squid, HAProxy</td><td></td><td>3128 / frontends and backends</td></tr><tr><td><strong>Remote desktop / VNC / xrdp</strong></td><td></td><td></td><td>5900 / 3389</td></tr></tbody></table></div>
+<ul><li><strong>SELinux and firewalls bite first.</strong> New port or path? <code>semanage port -a -t http_port_t -p tcp 8080</code>, <code>restorecon -Rv /srv/web</code>, <code>firewall-cmd --add-service=http --permanent</code>.</li><li>Prefer <strong>reload</strong> to <strong>restart</strong> when supported (keeps connections).</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-2.5"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You changed sshd_config over an SSH session. Safest approach?</p><ul class="chk__o"><li><span class="ok">a)</span> Restart immediately</li><li><span class="ok">b)</span> Run sshd -t, keep the current session open, reload, and test a second login before closing</li><li><span class="ok">c)</span> Reboot</li><li><span class="ok">d)</span> Disable the firewall first</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> A typo or bad option can lock you out; always keep a working session.</p></details></div><div class="chk"><p><strong>2.</strong> Which DNS record maps a hostname to an IPv6 address?</p><ul class="chk__o"><li><span class="ok">a)</span> A</li><li><span class="ok">b)</span> AAAA</li><li><span class="ok">c)</span> PTR</li><li><span class="ok">d)</span> SRV</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> AAAA is IPv6; A is IPv4.</p></details></div>
+<h2>short lab: Harden and test SSH</h2><div class="prose lab"><p>In a VM: generate an ed25519 key, install it for a test user, disable password login and root login, validate, reload, and prove password auth is refused while key auth works. Keep a second terminal open the whole time.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>ssh-keygen -t ed25519</code>, <code>ssh-copy-id user@host</code>, edit <code>/etc/ssh/sshd_config.d/10-hard.conf</code> with <code>PasswordAuthentication no</code> and <code>PermitRootLogin no</code>, <code>sudo sshd -t</code>, <code>sudo systemctl reload sshd</code> (ssh on Debian). Test <code>ssh -o PubkeyAuthentication=no user@host</code> which should say "Permission denied (publickey)". Log in again with the key.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-server-admin-ubuntu.html">linux server admin ubuntu</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 2.5" placeholder="# 2.5 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="2.4.html">&lt; 2.4</a><a href="2.6.html">2.6 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-2.5-0", "q": "Command to validate sshd_config before restarting?", "a": "sshd -t."}, {"id": "linuxplus-2.5-1", "q": "Command to test nginx config?", "a": "nginx -t."}, {"id": "linuxplus-2.5-2", "q": "Apache config test command?", "a": "apachectl configtest (or httpd -t)."}, {"id": "linuxplus-2.5-3", "q": "Where do sshd authorized keys live and what permissions?", "a": "~/.ssh/authorized_keys; ~/.ssh 700, file 600."}, {"id": "linuxplus-2.5-4", "q": "Create a modern SSH key pair?", "a": "ssh-keygen -t ed25519."}, {"id": "linuxplus-2.5-5", "q": "Which sshd_config options harden remote login?", "a": "PermitRootLogin no, PasswordAuthentication no, AllowUsers/AllowGroups."}, {"id": "linuxplus-2.5-6", "q": "DNS record types: mail, alias, reverse?", "a": "MX, CNAME, PTR."}, {"id": "linuxplus-2.5-7", "q": "What must change when you edit a BIND zone file?", "a": "The SOA serial must increase, then reload named."}, {"id": "linuxplus-2.5-8", "q": "Ports: SMTP, submission, IMAPS, POP3S?", "a": "25, 587, 993, 995."}, {"id": "linuxplus-2.5-9", "q": "Default NTP port and chrony status command?", "a": "UDP 123; chronyc sources (or chronyc tracking)."}, {"id": "linuxplus-2.5-10", "q": "Why must clocks be in sync for Kerberos?", "a": "Tickets include timestamps; skew over about 5 minutes breaks authentication."}, {"id": "linuxplus-2.5-11", "q": "Web server serves files from where by default?", "a": "/var/www (varies, e.g. /var/www/html)."}, {"id": "linuxplus-2.5-12", "q": "Reload vs restart a service?", "a": "Reload re-reads config without dropping connections; restart stops and starts it."}, {"id": "linuxplus-2.5-13", "q": "Samba config validation tool?", "a": "testparm."}, {"id": "linuxplus-2.5-14", "q": "Service listening on 8080 is blocked despite the firewall being open on RHEL. First suspect?", "a": "SELinux port labeling (semanage port)."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

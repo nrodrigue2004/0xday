@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 3.6 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 3.6: Compliance and audit: auditd, scanning, file integrity and intrusion detection">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 3.6 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 3.0 · Security</span><span>3.6</span></div>
+<h1><span class="ok">3.6</span> Compliance and audit: auditd, scanning, file integrity and intrusion detection</h1>
+<div class="obj" data-obj="linuxplus-3.6">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>sudo auditctl -l</code> (or <code>systemctl status auditd</code>). If nothing is audited, nobody can reconstruct what happened later.</p>
+<h4>auditd</h4>
+<ul><li>Kernel audit framework with log at <code>/var/log/audit/audit.log</code>. Rules: <code>auditctl -w /etc/passwd -p wa -k identity</code> (watch writes/attribute changes, tag with a key), syscall rules <code>-a always,exit -F arch=b64 -S execve -k exec</code>. Persistent rules in <code>/etc/audit/rules.d/*.rules</code> (<code>augenrules --load</code>). Query: <code>ausearch -k identity -i</code>, <code>aureport --auth</code>, <code>--failed</code>, <code>-x</code>.</li><li>Pair with remote log shipping and log rotation, and alert on tampering.</li></ul>
+<h4>File integrity and rootkit checks</h4>
+<ul><li><strong>AIDE</strong>: <code>aide --init</code>, copy new db into place, <code>aide --check</code>. <strong>Tripwire</strong>, <strong>OSSEC/Wazuh</strong> (host IDS and agent), <code>rkhunter</code>, <code>chkrootkit</code>, package verification (<code>rpm -Va</code>, <code>debsums</code>). Store the baseline <strong>off the host</strong>.</li><li><strong>Network IDS</strong> (Snort, Suricata) and <strong>HIDS</strong> differ by location; <strong>IPS</strong> blocks inline.</li></ul>
+<h4>Vulnerability and compliance scanning</h4>
+<ul><li><strong>Nmap</strong> (ports and versions), <strong>OpenVAS/Greenbone</strong>, <strong>Nessus</strong>, <strong>Lynis</strong> (<code>lynis audit system</code>: hardening score and suggestions), <strong>Trivy/Grype</strong> (containers), <code>dnf updateinfo</code>/<code>apt list --upgradable</code> to see patches. <strong>CVE/CVSS</strong> priorities; patch management cycle: detect, assess, test, deploy, verify.</li><li><strong>OpenSCAP</strong>: <code>oscap xccdf eval --profile ... --report r.html ssg-*.xml</code> with SCAP Security Guide content (CIS, STIG, PCI-DSS profiles) can also <strong>remediate</strong>. <strong>STIG</strong> (DoD) and <strong>CIS Benchmarks</strong> are the common baselines. Know the difference between <strong>compliance</strong> (meeting a stated standard) and <strong>security</strong> (actually resisting attack).</li></ul>
+<h4>Other controls</h4>
+<ul><li><strong>Banners and legal notices</strong>: <code>/etc/issue</code>, <code>/etc/issue.net</code>, sshd <code>Banner</code>. <strong>Secure Boot</strong> and <strong>TPM</strong>, <strong>IMA/EVM</strong> for runtime integrity. <strong>Mandatory minimum retention</strong> of logs per policy; <strong>chain of custody</strong> when handling evidence. <strong>Security updates</strong> automatically (<code>unattended-upgrades</code>, <code>dnf-automatic</code>).</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-3.6"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You need to know who modified /etc/sudoers last night. Which tool is built for this?</p><ul class="chk__o"><li><span class="ok">a)</span> AIDE alone</li><li><span class="ok">b)</span> auditd with a watch rule on the file</li><li><span class="ok">c)</span> lsof</li><li><span class="ok">d)</span> tcpdump</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> auditd records who and which process touched a watched path, as long as the rule existed beforehand.</p></details></div><div class="chk"><p><strong>2.</strong> Which statement about file integrity baselines is correct?</p><ul class="chk__o"><li><span class="ok">a)</span> Keep them on the monitored host</li><li><span class="ok">b)</span> Rebuild them after every change without review</li><li><span class="ok">c)</span> Keep a copy off-host or read-only</li><li><span class="ok">d)</span> They replace backups</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> A trusted baseline must be tamper resistant.</p></details></div>
+<h2>short lab: Catch a change</h2><div class="prose lab"><p>Initialize an audit watch on a test file <code>/etc/lab.conf</code> with a key, change it as a different user, then pull the event with ausearch and identify the user, the command and the time. Also run a file-integrity check on a small directory before and after a change.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>sudo auditctl -w /etc/lab.conf -p wa -k labconf</code>, edit the file as another user via sudo, <code>sudo ausearch -k labconf -i</code> shows <code>auid</code> (original login user), <code>exe</code>, <code>comm</code>, and timestamp. For integrity: <code>find ~/dir -type f -exec sha256sum {} + &gt; base.txt</code> and later <code>sha256sum -c base.txt</code> (or AIDE if installed). Remove the rule with <code>sudo auditctl -W /etc/lab.conf -p wa -k labconf</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/log-analysis.html">log analysis</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/ids-snort.html">ids snort</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/vulnerable-lab-targets-dvwa-webgoat.html">vulnerable lab targets dvwa webgoat</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 3.6" placeholder="# 3.6 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="3.5.html">&lt; 3.5</a><a href="4.1.html">4.1 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-3.6-0", "q": "Where does auditd write its log?", "a": "/var/log/audit/audit.log."}, {"id": "linuxplus-3.6-1", "q": "How do you watch /etc/passwd for changes with auditd?", "a": "auditctl -w /etc/passwd -p wa -k identity."}, {"id": "linuxplus-3.6-2", "q": "Search audit events by key?", "a": "ausearch -k keyname -i (summaries with aureport)."}, {"id": "linuxplus-3.6-3", "q": "Where do persistent audit rules live?", "a": "/etc/audit/rules.d/*.rules, loaded with augenrules --load."}, {"id": "linuxplus-3.6-4", "q": "What does AIDE do?", "a": "File integrity monitoring: builds a hash database of files and reports changes."}, {"id": "linuxplus-3.6-5", "q": "Why store the AIDE baseline off-host?", "a": "An intruder who alters files could alter the baseline too."}, {"id": "linuxplus-3.6-6", "q": "Tool that scores Linux hardening and suggests fixes?", "a": "Lynis (lynis audit system)."}, {"id": "linuxplus-3.6-7", "q": "OpenSCAP purpose?", "a": "Evaluate (and remediate) a system against SCAP content such as CIS or STIG profiles."}, {"id": "linuxplus-3.6-8", "q": "CIS Benchmark vs STIG?", "a": "Both are hardening baselines; CIS is community/vendor-neutral, STIG is Department of Defense guidance."}, {"id": "linuxplus-3.6-9", "q": "Network IDS vs host IDS?", "a": "NIDS inspects traffic on the network (Snort, Suricata); HIDS watches a host's files, logs and processes (Wazuh, OSSEC, AIDE)."}, {"id": "linuxplus-3.6-10", "q": "IDS vs IPS?", "a": "An IDS detects and alerts; an IPS sits inline and blocks."}, {"id": "linuxplus-3.6-11", "q": "Container image vulnerability scanner?", "a": "Trivy (or Grype)."}, {"id": "linuxplus-3.6-12", "q": "What do rpm -Va and debsums detect?", "a": "Installed files changed from their packaged state."}, {"id": "linuxplus-3.6-13", "q": "Why use legal login banners?", "a": "To state authorized-use notice and remove claims of ignorance, supporting enforcement."}, {"id": "linuxplus-3.6-14", "q": "Automatic security patches on Debian and Red Hat?", "a": "unattended-upgrades and dnf-automatic."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

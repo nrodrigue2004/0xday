@@ -46,7 +46,7 @@
   document.addEventListener("keydown", e => { if (/input|textarea/i.test(document.activeElement.tagName) && e.key.length === 1) clack(); });
 
   /* ---------------- tmux status bar ---------------- */
-  const WINDOWS = [["home", "index.html"], ["recruiters", "recruiters.html"], ["projects", "projects.html"], ["resume", "resume.html"], ["homelab", "homelab.html"], ["certs", "certs.html"], ["study", "study.html"], ["blog", "posts.html"], ["about", "about.html"], ["start", "start.html"], ["skills", "skills.html"], ["learn", "learn.html"], ["ai", "ai.html"], ["lab", "lab.html"], ["now", "now.html"]];
+  const WINDOWS = [["home", "hub.html"], ["recruiters", "recruiters.html"], ["projects", "projects.html"], ["resume", "resume.html"], ["homelab", "homelab.html"], ["certs", "certs.html"], ["study", "study.html"], ["blog", "posts.html"], ["about", "about.html"], ["start", "start.html"], ["skills", "skills.html"], ["learn", "learn.html"], ["ai", "ai.html"], ["lab", "lab.html"], ["now", "now.html"]];
   const here = (location.pathname.split("/").pop() || "index.html");
   const inPosts = /\/posts\//.test(location.pathname);
   const inLearn = /\/(learn|secplus)\/[^/]*$|secplus\.html$/.test(location.pathname);
@@ -140,7 +140,7 @@
   function exCommand(v) {
     v = v.trim(); if (!v) return;
     const [c, ...a] = v.split(/\s+/);
-    if (/^q(a|uit)?!?$/.test(c)) return goto(ROOT + "index.html");
+    if (/^q(a|uit)?!?$/.test(c)) return goto(ROOT + "hub.html");
     if (/^wq?!?$|^x$/.test(c)) return flash("E45: 'readonly' option is set (add ! to override)");
     if (c === "e" || c === "edit" || c === "o") { const p = PAGEALIAS[(a[0] || "").replace(/\.html$/, "")]; return p ? goto(ROOT + p) : flash(`E484: Can't open file ${a[0] || ""}`); }
     if (c === "set") {

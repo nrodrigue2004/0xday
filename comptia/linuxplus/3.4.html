@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 3.4 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 3.4: Harden accounts: password policy, MFA, restricted shells and secure access">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 3.4 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 3.0 · Security</span><span>3.4</span></div>
+<h1><span class="ok">3.4</span> Harden accounts: password policy, MFA, restricted shells and secure access</h1>
+<div class="obj" data-obj="linuxplus-3.4">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>sudo chage -l $USER</code> and <code>grep -v &#x27;^#&#x27; /etc/security/pwquality.conf</code>. Your account's aging and the complexity rules.</p>
+<h4>Password policy</h4>
+<ul><li><strong>Aging</strong>: <code>/etc/login.defs</code> (<code>PASS_MAX_DAYS</code>, <code>PASS_MIN_DAYS</code>, <code>PASS_WARN_AGE</code>) for new accounts; <code>chage</code> for existing.</li><li><strong>Complexity</strong>: <code>pam_pwquality</code> (<code>/etc/security/pwquality.conf</code>: <code>minlen</code>, <code>minclass</code>, <code>dcredit</code>, <code>retry</code>). <strong>History</strong>: <code>pam_pwhistory</code>/<code>remember=</code>. <strong>Lockout</strong>: <code>pam_faillock</code> (<code>deny=5 unlock_time=900</code>).</li><li>Modern guidance favors <strong>length and screening against breached lists</strong>, not frequent forced changes. Hash algorithms: <strong>yescrypt</strong>, SHA-512 (<code>$6$</code>), bcrypt; never MD5 or unsalted.</li><li><strong>Unlock or disable</strong>: <code>passwd -l</code>, <code>usermod -L</code>, <code>chage -E 0</code>. Audit: accounts with empty passwords <code>awk -F: &#x27;$2==&quot;&quot;&#x27; /etc/shadow</code>, UID 0 other than root <code>awk -F: &#x27;$3==0&#x27; /etc/passwd</code>.</li></ul>
+<h4>MFA and keys</h4>
+<ul><li><strong>SSH keys</strong> (ed25519, passphrase protected, <code>ssh-agent</code>), disable passwords, <code>AuthenticationMethods publickey,keyboard-interactive</code> to require key <strong>and</strong> a TOTP code from <code>pam_google_authenticator</code>. <strong>Hardware tokens</strong>: FIDO2 keys (<code>ssh-keygen -t ed25519-sk</code>), smart cards (PIV), YubiKey.</li><li><strong>Certificates for SSH</strong>: a CA signs user keys with expiry; <code>TrustedUserCAKeys</code>.</li><li>Protect the private key (600), rotate it, and revoke by removing from <code>authorized_keys</code>.</li></ul>
+<h4>Restrict what accounts can do</h4>
+<ul><li><strong>Restricted shells</strong>: <code>rbash</code>, or <code>/usr/sbin/nologin</code>, <code>/bin/false</code> for services. <strong>chroot jails</strong> and sshd <code>ChrootDirectory</code>/<code>Match User</code> blocks (SFTP-only users, <code>ForceCommand internal-sftp</code>). <strong>limits</strong> via <code>/etc/security/limits.conf</code> (<code>maxlogins</code>, <code>nproc</code>). <strong>Time/location</strong> restrictions with <code>pam_time</code>, <code>pam_access</code>. Idle logout with <code>TMOUT</code> and <code>ClientAliveInterval</code>.</li><li>Separate admin accounts; no shared accounts; log and review sudo use; remove stale accounts (<code>lastlog</code>); <strong>service accounts</strong> have no login shell and scoped credentials.</li><li><strong>Secrets</strong>: not in scripts, env files in repos or command lines (visible in <code>ps</code>). Use a vault, <code>systemd-creds</code>, or file permissions.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-3.4"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> Policy requires that a login needs both something you have and something you know over SSH. Best fit?</p><ul class="chk__o"><li><span class="ok">a)</span> Password only</li><li><span class="ok">b)</span> Key with passphrase plus TOTP via PAM</li><li><span class="ok">c)</span> Disable PAM</li><li><span class="ok">d)</span> TCP wrappers</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Key (possession) plus passphrase/TOTP covers multiple factors.</p></details></div><div class="chk"><p><strong>2.</strong> A contractor should only transfer files, never get a shell. Which?</p><ul class="chk__o"><li><span class="ok">a)</span> /bin/bash with umask 077</li><li><span class="ok">b)</span> SFTP-only Match block with ChrootDirectory and ForceCommand internal-sftp</li><li><span class="ok">c)</span> sudo -l</li><li><span class="ok">d)</span> chattr +i home</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> That confines them to file transfer within a jail.</p></details></div>
+<h2>short lab: Audit accounts</h2><div class="prose lab"><p>Write a short script or commands that report: users with UID 0 besides root, accounts with empty password fields, accounts with a login shell that haven't logged in for 90 days, and users in the sudo/wheel group.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>awk -F: &#x27;$3==0{print $1}&#x27; /etc/passwd</code>, <code>sudo awk -F: &#x27;$2==&quot;&quot;{print $1}&#x27; /etc/shadow</code>, <code>lastlog -b 90</code> (older than 90 days; filter by shell via <code>getent passwd</code>), <code>getent group sudo wheel</code>. Put each in a function and print a heading so the report is readable.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/system-hardening-windows-linux.html">system hardening windows linux</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/password-cracking-john.html">password cracking john</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 3.4" placeholder="# 3.4 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="3.3.html">&lt; 3.3</a><a href="3.5.html">3.5 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-3.4-0", "q": "Where are default password aging values for new users?", "a": "/etc/login.defs (PASS_MAX_DAYS and friends)."}, {"id": "linuxplus-3.4-1", "q": "Which PAM module enforces password complexity?", "a": "pam_pwquality (config /etc/security/pwquality.conf)."}, {"id": "linuxplus-3.4-2", "q": "How to stop reuse of old passwords?", "a": "pam_pwhistory with remember=N."}, {"id": "linuxplus-3.4-3", "q": "Lock an account after 5 failures for 15 minutes?", "a": "pam_faillock with deny=5 unlock_time=900."}, {"id": "linuxplus-3.4-4", "q": "Modern password advice versus forced rotation?", "a": "Prefer length and breach-list screening; rotate on suspected compromise rather than on a calendar."}, {"id": "linuxplus-3.4-5", "q": "How to require key plus TOTP for SSH?", "a": "AuthenticationMethods publickey,keyboard-interactive with pam_google_authenticator."}, {"id": "linuxplus-3.4-6", "q": "Command for a FIDO2-backed SSH key?", "a": "ssh-keygen -t ed25519-sk."}, {"id": "linuxplus-3.4-7", "q": "How do you find accounts with empty passwords?", "a": "awk -F: '$2==\"\"' /etc/shadow"}, {"id": "linuxplus-3.4-8", "q": "How do you find extra UID 0 accounts?", "a": "awk -F: '$3==0' /etc/passwd (only root should appear)."}, {"id": "linuxplus-3.4-9", "q": "What restricts a user to SFTP only?", "a": "sshd Match User block with ForceCommand internal-sftp and ChrootDirectory."}, {"id": "linuxplus-3.4-10", "q": "Why avoid passing secrets on the command line?", "a": "Other users can read them from ps and the shell history."}, {"id": "linuxplus-3.4-11", "q": "Restricted shell options?", "a": "rbash, nologin, false."}, {"id": "linuxplus-3.4-12", "q": "Which sshd setting ends idle sessions?", "a": "ClientAliveInterval with ClientAliveCountMax (and TMOUT in the shell)."}, {"id": "linuxplus-3.4-13", "q": "What is an SSH CA?", "a": "A key that signs user or host keys with expiry, so servers trust the CA instead of individual keys."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

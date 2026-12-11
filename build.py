@@ -10,7 +10,7 @@ NAME = "Nathan"; FULL_NAME = "Nathan Rodrigue"  # last name only on the resume
 USER = "nathan"; HOST = "0xday"
 GH = "https://github.com/nrodrigue2004"
 LI = "https://www.linkedin.com/in/nathan-rodrigue-669795249/"
-NAV = [("projects", "projects.html"), ("resume", "resume.html"), ("homelab", "homelab.html"), ("certs", "certs.html"), ("recruiters", "recruiters.html"), ("study", "study.html"), ("lab", "lab.html"), ("map", "map.html"), ("blog", "posts.html"), ("about", "about.html")]
+NAV = [("recruiter site", "https://nrodrigue2004.github.io/0xday/"), ("projects", "projects.html"), ("homelab", "homelab.html"), ("study", "study.html"), ("lab", "lab.html"), ("map", "map.html"), ("blog", "posts.html"), ("about", "about.html")]
 STUDY_PAGES = {"start", "learn", "ai", "lab", "skills", "now"}  # these live under ./study in the menu
 # pages whose top-level file or folder is hands-on work: they light up ./lab in the menu instead of ./study
 LAB_TOP = {"lab", "dojo", "arcade", "drills", "ossim", "dbsim", "ctf", "weekly", "detections", "tools", "man",
@@ -33,7 +33,7 @@ FLAGS = {"source": "0xDAY{v13w_s0urc3_4lw4ys}", "console": "0xDAY{c0ns0l3_c0wb0y
 for p in POSTS:
     p["body"] = open(f"content/posts/{p['slug']}.html").read()
 esc = html.escape
-V = hashlib.sha1("".join(open(f).read() for f in ("style.css", "site.js", "fx.js", "tty.js", "htop.js", "desktop.js", "sandbox.js", "learn.js", "study.js", "train.js", "train.css", "resume.js", "glossary.js", "chat.js", "chatcore.js", "sync.js", "map.js")).encode()).hexdigest()[:8]  # cache-buster
+V = hashlib.sha1("".join(open(f).read() for f in ("style.css", "site.js", "fx.js", "tty.js", "htop.js", "desktop.js", "sandbox.js", "learn.js", "study.js", "train.js", "train.css", "resume.js", "glossary.js", "chat.js", "chatcore.js", "sync.js", "map.js", "read.js")).encode()).hexdigest()[:8]  # cache-buster
 
 def short(d):
     import datetime
@@ -49,7 +49,7 @@ BOOT_JS = ("(function(){var d=document.documentElement,s={},b='1';"
 def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cybersecurity, computer science and tech.", root=None, head="", htmlcls="", scripts=()):
     p = root if root is not None else "../" * depth
     nav = "".join(
-        f'<li><a href="{p}{h}"{" aria-current=\"page\"" if l == _menu_cur(fn, cur) else ""}>./{l}</a></li>' for l, h in NAV)
+        f'<li><a href="{h if h.startswith("http") else p + h}"{" aria-current=\"page\"" if l == _menu_cur(fn, cur) else ""}>./{l}</a></li>' for l, h in NAV)
     out = f'''<!doctype html>
 <html lang="en" data-root="{p}"{f' class="{htmlcls}"' if htmlcls else ""}>
 <head>
@@ -67,14 +67,14 @@ def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cy
 <script src="{p}sync.js?v={V}" defer></script>
 <script src="{p}data.js?v={V}" defer></script>
 <script src="{p}site.js?v={V}" defer></script>
-<script src="{p}fx.js?v={V}" defer></script>{"".join(f'\n<script src="{p}{x}?v={V}" defer></script>' for x in scripts)}
+<script src="{p}fx.js?v={V}" defer></script>\n<script src="{p}read.js?v={V}" defer></script>{"".join(f'\n<script src="{p}{x}?v={V}" defer></script>' for x in scripts)}
 <script>{BOOT_JS}</script>
 </head>
 <body>
 <a class="skip" href="#main">skip to content</a>
 <div class="container">
 <header class="header">
-  <a href="{p}index.html" class="logo" aria-label="0xDay home"><span class="logo__user">{USER}@{HOST}</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <a href="{p}hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">{USER}@{HOST}</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
   <nav class="menu" aria-label="Main"><ul>{nav}</ul></nav>
   <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
 </header>
@@ -83,7 +83,7 @@ def page(fn, title, body, depth=0, cur=None, desc=f"0xDay by {NAME}: notes on cy
 </main>
 <footer class="footer">
   <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> {NAME}</span>
-  <span class="footer__links"><a href="{p}study.html">study</a> <a href="{p}map.html">map</a> <a href="{p}lab.html">lab</a> <a href="{p}skills.html">skills</a> <a href="{p}now.html">now</a> <a href="{p}tags.html">tags</a> <a href="{p}resources.html">resources</a> <a href="{p}changelog.html">changelog</a> <a href="{p}sync.html" id="sync-link">sync</a> <a href="{p}feed.xml">rss</a> <a href="{GH}">github</a> <a href="{LI}">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+  <span class="footer__links"><a href="{p}study.html">study</a> <a href="{p}index.html">recruiter site</a> <a href="{p}map.html">map</a> <a href="{p}lab.html">lab</a> <a href="{p}skills.html">skills</a> <a href="{p}now.html">now</a> <a href="{p}tags.html">tags</a> <a href="{p}resources.html">resources</a> <a href="{p}changelog.html">changelog</a> <a href="{p}sync.html" id="sync-link">sync</a> <a href="{p}feed.xml">rss</a> <a href="{GH}">github</a> <a href="{LI}">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
 </footer>
 </div>
 </body>
@@ -112,24 +112,24 @@ home = f'''<section class="term" aria-label="Intro">
     <p class="cmd">cat summary.txt</p>
     <p>I'm a computer science grad with a cybersecurity concentration. I'm going for IT support, SOC analyst and software jobs. I've got a seven-VM homelab and malware and forensics writeups, and I'm studying for Security+.</p>
     <p class="cmd">ls ~/hire</p>
-    <ul class="ls"><li><a class="ls-row" href="recruiters.html"><span class="ls-perm">-rwxr-xr-x</span><span class="ls-title">recruiters</span><span class="ls-tags">the 60-second version</span></a></li><li><a class="ls-row" href="resume.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">resume</span><span class="ls-tags">IT / cyber / software views</span></a></li><li><a class="ls-row" href="projects.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">projects</span><span class="ls-tags">{NBUILT} builds</span></a></li><li><a class="ls-row" href="homelab.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">homelab</span><span class="ls-tags">interactive map</span></a></li><li><a class="ls-row" href="certs.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">certs</span><span class="ls-tags">Security+ in progress</span></a></li></ul>
+    <ul class="ls"><li><a class="ls-row" href="index.html"><span class="ls-perm">-rwxr-xr-x</span><span class="ls-title">recruiter site</span><span class="ls-tags">the 60-second version</span></a></li><li><a class="ls-row" href="resume.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">resume</span><span class="ls-tags">IT / cyber / software views</span></a></li><li><a class="ls-row" href="projects.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">projects</span><span class="ls-tags">{NBUILT} builds</span></a></li><li><a class="ls-row" href="homelab.html"><span class="ls-perm">drwxr-xr-x</span><span class="ls-title">homelab</span><span class="ls-tags">interactive map</span></a></li><li><a class="ls-row" href="certs.html"><span class="ls-perm">-rw-r--r--</span><span class="ls-title">certs</span><span class="ls-tags">Security+ in progress</span></a></li></ul>
     <p class="cmd">ls -lt ~/posts | head -4</p>
     <ul class="ls">{"".join(row(p) for p in POSTS[:4])}</ul>
     <p class="cmd typing"><span class="muted">type <kbd>help</kbd> to ghost, or press <kbd>`</kbd></span></p>
   </div>
 </section>
 <section class="quick">
-  <a class="tile" href="recruiters.html"><span class="tile__k">./recruiters</span><span class="tile__v">best projects + resume</span></a>
+  <a class="tile tile--go" href="start.html"><span class="tile__k">&gt; ./start</span><span class="tile__v">one 5-minute step. no decisions.</span></a>
+  <a class="tile" href="index.html"><span class="tile__k">./recruiter site</span><span class="tile__v">resume + best projects (hiring?)</span></a>
   <a class="tile" href="projects.html"><span class="tile__k">./projects</span><span class="tile__v">{NBUILT} builds, labs &amp; challenges</span></a>
   <a class="tile" href="study.html"><span class="tile__k">./study</span><span class="tile__v">guides, courses, Security+, careers</span></a>
   <a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, detections, tools, homelab</span></a>
   <a class="tile" href="posts.html"><span class="tile__k">./blog</span><span class="tile__v">{len(POSTS)} writeups</span></a>
   <a class="tile" href="map.html"><span class="tile__k">./map</span><span class="tile__v">every page, grouped by goal</span></a>
-  <a class="tile" href="start.html"><span class="tile__k">./start</span><span class="tile__v">what to study next</span></a>
   <button class="tile ghost-open" type="button"><span class="tile__k">./ghost</span><span class="tile__v">ask my terminal assistant</span></button>
 </section>'''
 home = f"<!-- psst. not everything on 0xDay is on the screen: {base64.b64encode(FLAGS['source'].encode()).decode()} -->\n" + home
-page("index.html", "0xDay", home)
+page("hub.html", "0xDay", home)
 
 # ---------- posts index ----------
 groups = {}
@@ -255,7 +255,7 @@ page("certs.html", "certs :: 0xDay", f"""<p class="cmd">apt list --installed | g
 <ul class="pkgs">{cert_rows}</ul>
 <h2>security+ tracker</h2>
 <p class="cmd">./progress --exam SY0-701</p>
-<p>I'm studying with my own setup: <a href="secplus.html">~/secplus</a> (objectives, notes, flashcards, labs). Later, and optional: <a href="comptia.html">~/comptia</a> (CySA+, Network+, A+).</p>
+<p>I'm studying with my own setup: <a href="secplus.html">~/secplus</a> (objectives, notes, flashcards, labs). Later, and optional: <a href="comptia.html">~/comptia</a> (CySA+, Network+, A+, Linux+).</p>
 <p>Overall, weighted by exam domain: <strong class="ok">{overall}%</strong></p>
 <ul class="doms">{dom_rows}</ul>
 <h3>practice exams</h3>{chart}
@@ -370,7 +370,7 @@ page("404.html", "kernel panic :: 0xDay", """<div class="panic">
 [    0.000007]  &lt;/TASK&gt;
 [    0.000008] ---[ end Kernel panic - not syncing: 404 Not Found ]---</pre>
 <p>The page you were looking for doesn't exist (or never did).</p>
-<p><a href="/0xday/index.html">reboot</a> &nbsp; <button class="link ghost-open" type="button">ask ghost</button></p>
+<p><a href="/0xday/hub.html">reboot</a> &nbsp; <button class="link ghost-open" type="button">ask ghost</button></p>
 </div>""", root="/0xday/", head='\n<meta name="robots" content="noindex">')
 
 # ---------- flag 3: robots.txt points at a "hidden" page ----------
@@ -452,7 +452,7 @@ def rs_view(role):
 roles = r["roles"]
 rbtns = "".join(f'<a class="rs-role" href="#{x["key"]}" data-role="{x["key"]}" data-hint="{esc(x["hint"])}"'
                 f'{" aria-current=\"true\"" if x["key"] == "all" else ""}>[ {esc(x["label"])} ]</a>' for x in roles)
-page("resume.html", "resume :: 0xDay", f'''<p class="cmd no-print">cat ~/resume.txt --role <span class="rs-cur">all</span></p>
+page("resume.html", "resume :: 0xDay", f'''<p class="muted">// hiring? The clean resume and project list is on the <a href="index.html">recruiter site</a>. This site is my study notes and labs.</p><p class="cmd no-print">cat ~/resume.txt --role <span class="rs-cur">all</span></p>
 <div class="rs-roles no-print" role="group" aria-label="Pick a role to tailor this resume">
 <span class="muted">// recruiters: pick the role you're hiring for</span>
 <div class="rs-role-btns">{rbtns}</div>
@@ -463,6 +463,10 @@ page("resume.html", "resume :: 0xDay", f'''<p class="cmd no-print">cat ~/resume.
 <p class="rs-links"><a href="{GH}">github.com/nrodrigue2004</a> · <a href="{LI}">linkedin</a> · <a href="{SITE}">{SITE.replace("https://", "")}</a></p>
 {"".join(rs_view(x) for x in roles)}
 </div>''', desc=f"Resume of {FULL_NAME}: IT, cybersecurity and software / data versions.", scripts=("resume.js",))
+
+# ---------- standalone recruiter site (recruiter/) ----------
+import build_recruiter
+build_recruiter.build(RESUME, json.load(open("content/projects.json")))
 
 # ---------- ctf log ----------
 def wl(c):
@@ -559,7 +563,7 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("interview", "interview.html", "pitches + questions for each resume project", f'{INTERVIEW["questions"]} questions'),
        ("log", "log.html", "weekly study log + streak", "saved in browser"),
        ("secplus", "secplus.html", "Security+ study system", f'{len(SP["objectives"])} objectives'),
-       ("comptia", "comptia.html", "CySA+, Network+, A+ (after Security+)", f'{len(COMPTIA)} certs'),
+       ("comptia", "comptia.html", "CySA+, Network+, A+, Linux+ (after Security+)", f'{len(COMPTIA)} certs'),
        ("certs", "certs.html", "cert roadmap", f'{len(CERTS["certs"])} tracked'),
        ("skills", "skills.html", "skills matrix", f'{sum(len(g["skills"]) for g in SKILLS["groups"])} skills')]
 HUB = [x for x in HUB if x[3] != "coming soon"]
@@ -591,12 +595,14 @@ import build_map
 _tile = lambda t: f'<a class="tile" href="{t[1]}"><span class="tile__k">./{t[0]}</span><span class="tile__v">{esc(t[2])}</span><span class="tile__n">{esc(t[3])}</span></a>'
 _by = {t[0]: t for t in HUB}
 _goal = {g[0]: g for g in build_map.GOALS}
-def _groups(ids):
+def _groups(ids, first=True):
     out, seen = "", set()
     for gid in ids:
         _, gname, blurb, keys = _goal[gid]
         ts = [_by[k] for k in keys if k in _by]; seen.update(k for k in keys if k in _by)
-        if ts: out += f'<h2 id="{gid}">{esc(gname)}</h2><p class="muted small">{esc(blurb)}</p><div class="hub">{"".join(_tile(t) for t in ts)}</div>'
+        if ts: out += (f'<details class="fold"{" open" if first else ""} id="{gid}"><summary><h2>{esc(gname)}</h2><span class="fold__meta">{len(ts)} pages</span></summary>'
+                       f'<p class="muted small">{esc(blurb)}</p><div class="hub">{"".join(_tile(t) for t in ts)}</div></details>')
+        first = False
     return out, seen
 LAB_GOALS = ["practice", "workbench", "lab"]
 STUDY_GOALS = [g[0] for g in build_map.GOALS if g[0] not in LAB_GOALS + ["site"]]
@@ -604,17 +610,17 @@ _lab, _lab_seen = _groups(LAB_GOALS)
 _study, _study_seen = _groups(STUDY_GOALS)
 _loose = [t for t in HUB if t[0] not in _lab_seen | _study_seen]
 if _loose: raise SystemExit("hub tiles in no goal (add them to build_map.GOALS): " + ", ".join(t[0] for t in _loose))
-_split = ('<p class="callout small"><span class="muted">how the hubs split.</span> <a href="study.html">~/study</a> is for learning a topic: guides, courses, certs, careers, reading. '
-          '<a href="lab.html">~/lab</a> is for doing: drills, games, simulators, the SOC workbench and the homelab. '
-          f'<a href="map.html">~/map</a> lists every page on the site with a filter, and <kbd>Ctrl</kbd>+<kbd>P</kbd> searches them from anywhere.</p>')
-page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>The hands-on side: practice that checks your answers, the rules and tools you use on shift, and the homelab they run in. Reading comes first? Start at <a href="study.html">./study</a>.</p>{_split}{_lab}', cur="lab",
+_split = ('<details class="fold"><summary><h2>how the hubs split</h2></summary>'
+          '<p><a href="study.html">~/study</a> is for learning a topic. <a href="lab.html">~/lab</a> is for doing it. '
+          f'<a href="map.html">~/map</a> lists every page, and <kbd>Ctrl</kbd>+<kbd>P</kbd> searches them from anywhere.</p></details>')
+page("lab.html", "lab :: 0xDay", f'<p class="cmd">ls ~/lab</p><h1>~/lab</h1><p>Practice that checks your answers. Reading first? <a href="study.html">./study</a>.</p>{_lab}{_split}', cur="lab",
      desc="0xDay hands-on hub: drills, games, simulators, detection rules, tools, cheatsheets and the homelab.")
-page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Everything I use to teach myself this stuff: the roadmap, courses, Security+ prep, career prep, guides by subject and a reading list. Ready to practice? Head to <a href="lab.html">./lab</a>. Looking for the work itself? Try <a href="recruiters.html">./recruiters</a> or <a href="projects.html">./projects</a>.</p>{_split}{_study}'
-     f'<h2>everything else</h2><div class="hub"><a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, tools, detections, homelab</span><span class="tile__n">hands-on</span></a><a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div>', cur="study")
+page("study.html", "study :: 0xDay", f'<p class="cmd">ls ~/study</p><h1>~/study</h1><p>Pick one thing. Five minutes is enough: <a href="start.html">./start</a> tells you what is next. Ready to practice? <a href="lab.html">./lab</a>.</p>{_study}'
+     f'<details class="fold"><summary><h2>everything else</h2></summary><div class="hub"><a class="tile" href="lab.html"><span class="tile__k">./lab</span><span class="tile__v">drills, tools, detections, homelab</span><span class="tile__n">hands-on</span></a><a class="tile" href="now.html"><span class="tile__k">./now</span><span class="tile__v">what I am on this month</span></a><a class="tile" href="roadmap.html"><span class="tile__k">./roadmap</span><span class="tile__v">future project ideas</span></a></div></details>{_split}', cur="study")
 
 # ---------- for recruiters ----------
 _best = [x for x in PROJECTS if x["slug"] in ("homelab", "it-lab", "wg2", "slammer", "hitek")] or PROJECTS[:5]
-page("recruiters.html", "recruiters :: 0xDay", f'''<p class="cmd">cat ~/recruiters.txt</p><h1>~/recruiters</h1>
+page("recruiters.html", "recruiters :: 0xDay", f'''<p class="cmd">cat ~/recruiters.txt</p><h1>~/recruiters</h1><p class="muted">// hiring? The clean resume and project list is on the <a href="index.html">recruiter site</a>. This site is my study notes and labs.</p>
 <p>Short version: I'm {NAME}. I'm a computer science grad with a cybersecurity concentration, and I'm looking for IT support, SOC analyst or software roles. I'm aiming to take Security+ in Q1 2027.</p>
 <h2>resume</h2>
 <p>It's one resume with three views: IT support, cyber / SOC, and software / data. You can print any of them to PDF from your browser. If you want a file with contact details, message me on <a href="{LI}">LinkedIn</a>.</p>

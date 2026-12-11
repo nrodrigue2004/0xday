@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 4.8 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 4.8: Monitoring and observability: metrics, logs, alerts and SLOs">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 4.8 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 4.0 · Automation, Orchestration and Scripting</span><span>4.8</span></div>
+<h1><span class="ok">4.8</span> Monitoring and observability: metrics, logs, alerts and SLOs</h1>
+<div class="obj" data-obj="linuxplus-4.8">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>uptime</code>, <code>free -h</code>, <code>df -h</code>, <code>ss -s</code>. If you can read those, you can say whether a host is healthy.</p>
+<h4>Concepts</h4>
+<ul><li><strong>Metrics</strong> (numbers over time), <strong>logs</strong> (events), <strong>traces</strong> (a request across services). Together: observability. <strong>Four golden signals</strong>: latency, traffic, errors, saturation. USE (utilization, saturation, errors) for resources.</li><li><strong>SLI</strong> (a measurement, e.g. 99.2 percent of requests under 300 ms), <strong>SLO</strong> (the target, e.g. 99.9 percent), <strong>SLA</strong> (a contract with consequences). <strong>Error budget</strong> = allowed failure before you stop shipping features.</li><li><strong>Alerting</strong>: alert on symptoms users feel, set thresholds and durations to avoid flapping, route by severity, page only for actionable issues, write runbooks. Avoid alert fatigue.</li></ul>
+<h4>Tools and protocols</h4>
+<ul><li><strong>SNMP</strong> (161/udp polling, 162 traps; v3 adds auth and encryption; avoid v1/v2c community strings) for network gear; <code>snmpwalk</code>. <strong>Nagios</strong>/<strong>Icinga</strong> (checks, plugins, active), <strong>Zabbix</strong>, <strong>Prometheus</strong> (pull metrics from <code>/metrics</code>, PromQL, <code>node_exporter</code>, Alertmanager) with <strong>Grafana</strong> dashboards. <strong>ELK/OpenSearch</strong>, <strong>Loki</strong>, <strong>rsyslog/journald</strong> for logs. <strong>OpenTelemetry</strong> standardizes metrics, logs and traces.</li><li><strong>Health checks</strong>: HTTP 200 endpoints, TCP port checks, <code>systemd</code> watchdog, container liveness/readiness, synthetic transactions.</li><li><strong>Quick host tools</strong>: <code>top</code>, <code>htop</code>, <code>vmstat 1</code>, <code>iostat -x 1</code>, <code>sar</code> (historical, sysstat), <code>free</code>, <code>df</code>, <code>iotop</code>, <code>nload</code>, <code>ss</code>, <code>dstat</code>. <strong>Log rotation</strong>: <code>logrotate</code> (<code>/etc/logrotate.d/</code>: rotate, compress, size, postrotate) prevents full disks.</li><li><strong>Capacity planning</strong>: trend CPU, memory, disk and growth to buy before you run out.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-4.8"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> Your team promises 99.9 percent availability to customers with refunds if missed. That promise is the:</p><ul class="chk__o"><li><span class="ok">a)</span> SLI</li><li><span class="ok">b)</span> SLO</li><li><span class="ok">c)</span> SLA</li><li><span class="ok">d)</span> MTTR</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> A contractual commitment is an SLA.</p></details></div><div class="chk"><p><strong>2.</strong> A host's load is high but CPU is mostly idle. Which stat should you check next?</p><ul class="chk__o"><li><span class="ok">a)</span> iostat -x for I/O wait</li><li><span class="ok">b)</span> ping</li><li><span class="ok">c)</span> hostname</li><li><span class="ok">d)</span> umask</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Load includes tasks blocked on I/O; check disk and wait.</p></details></div>
+<h2>short lab: Mini monitoring</h2><div class="prose lab"><p>Write a script that checks disk, memory and a TCP port every minute from cron, appends JSON lines to a log, and a second command that alerts (prints a warning) when disk exceeds 85 percent. Configure logrotate for the log file.</p></div><details><summary>walkthrough</summary><div class="prose"><p>Use <code>df</code>, <code>free</code>, and <code>nc -z</code>. Cron line <code>* * * * * /usr/local/bin/check.sh</code>. Logrotate: <code>/var/log/check.log { weekly rotate 4 compress missingok notifempty }</code>. Test with <code>logrotate -d file</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/log-analysis.html">log analysis</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/siem-security-onion.html">siem security onion</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 4.8" placeholder="# 4.8 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="4.7.html">&lt; 4.7</a><a href="5.1.html">5.1 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-4.8-0", "q": "Metrics vs logs vs traces?", "a": "Metrics are numeric time series; logs are discrete event records; traces follow a request across services."}, {"id": "linuxplus-4.8-1", "q": "Four golden signals?", "a": "Latency, traffic, errors, saturation."}, {"id": "linuxplus-4.8-2", "q": "SLI vs SLO vs SLA?", "a": "SLI is the measurement, SLO the internal target, SLA the contractual promise with penalties."}, {"id": "linuxplus-4.8-3", "q": "What is an error budget?", "a": "The allowed unreliability implied by the SLO; spend it on change, stop when exhausted."}, {"id": "linuxplus-4.8-4", "q": "SNMP ports?", "a": "UDP 161 (polling) and 162 (traps)."}, {"id": "linuxplus-4.8-5", "q": "Which SNMP version should you use?", "a": "v3 (authentication and encryption); v1/v2c send community strings in the clear."}, {"id": "linuxplus-4.8-6", "q": "Prometheus model?", "a": "Pulls metrics from HTTP endpoints (/metrics), stores time series, queries with PromQL, alerts via Alertmanager."}, {"id": "linuxplus-4.8-7", "q": "Grafana's role?", "a": "Dashboards and visualization over data sources like Prometheus."}, {"id": "linuxplus-4.8-8", "q": "Tool for historical CPU, memory and I/O data on a host?", "a": "sar from the sysstat package."}, {"id": "linuxplus-4.8-9", "q": "Command to watch I/O per device?", "a": "iostat -x 1."}, {"id": "linuxplus-4.8-10", "q": "What does logrotate do?", "a": "Rotates, compresses and prunes logs on schedule or size so they don't fill the disk."}, {"id": "linuxplus-4.8-11", "q": "Why avoid alerting on every spike?", "a": "Alert fatigue; alert on sustained, user-impacting conditions with actionable steps."}, {"id": "linuxplus-4.8-12", "q": "Active vs passive checks?", "a": "Active: the monitor polls the target. Passive: the target sends results or traps to the monitor."}, {"id": "linuxplus-4.8-13", "q": "Why watch the trend of disk usage?", "a": "Predict exhaustion and act before an outage (capacity planning)."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

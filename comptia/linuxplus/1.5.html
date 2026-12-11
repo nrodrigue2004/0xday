@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 1.5 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 1.5: Shell operations: environment, redirection, text tools and editors">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 1.5 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 1.0 · System Management</span><span>1.5</span></div>
+<h1><span class="ok">1.5</span> Shell operations: environment, redirection, text tools and editors</h1>
+<div class="obj" data-obj="linuxplus-1.5">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Run <code>echo $PATH</code>, then <code>ls /etc | grep -i ssh | wc -l</code>. A variable and a pipeline. You just used two of the biggest ideas.</p>
+<h4>Environment</h4>
+<ul><li><strong>Shell variable</strong> (<code>NAME=x</code>) vs <strong>environment variable</strong> (<code>export NAME=x</code>, inherited by child processes). <code>env</code>, <code>printenv</code>, <code>set</code>, <code>unset</code>.</li><li><strong>PATH</strong> is searched left to right for commands; <code>which</code>/<code>type</code>/<code>command -v</code> show what will run. Never put <code>.</code> in root's PATH.</li><li>Startup files: <strong>login shell</strong> reads <code>/etc/profile</code> then <code>~/.bash_profile</code> (or <code>~/.profile</code>); <strong>non-login interactive</strong> reads <code>~/.bashrc</code>. <code>/etc/environment</code> (simple key=value), <code>/etc/profile.d/*.sh</code> for system-wide. <code>source file</code> or <code>. file</code> reloads in the current shell.</li><li><code>alias ll=&#x27;ls -l&#x27;</code> (put in <code>~/.bashrc</code>), <code>history</code>, <code>!!</code>, <code>Ctrl+R</code> reverse search. <code>man</code>, <code>--help</code>, <code>info</code>, <code>apropos</code>, <code>tldr</code>.</li></ul>
+<h4>Redirection and pipes</h4>
+<div class="tbl"><table><thead><tr><th>syntax</th><th>meaning</th></tr></thead><tbody><tr><td><code>&gt;</code> / <code>&gt;&gt;</code></td><td>overwrite / append stdout</td></tr><tr><td><code>2&gt;</code></td><td>redirect stderr (fd 2)</td></tr><tr><td><code>&amp;&gt;</code> or <code>&gt; f 2&gt;&amp;1</code></td><td>stdout and stderr together</td></tr><tr><td><code>&lt;</code></td><td>file as stdin</td></tr><tr><td><code>&lt;&lt;EOF</code></td><td>here-document</td></tr><tr><td>vertical bar (pipe)</td><td>send stdout to the next command's stdin</td></tr><tr><td><code>tee file</code></td><td>write to file and pass on (<code>sudo tee</code> for root-owned targets)</td></tr><tr><td><code>/dev/null</code></td><td>discard</td></tr></tbody></table></div>
+<p>Order matters: <code>cmd &gt; f 2&gt;&amp;1</code> works; <code>cmd 2&gt;&amp;1 &gt; f</code> does not do what it looks like.</p>
+<h4>Text toolbox</h4>
+<div class="tbl"><table><thead><tr><th>tool</th><th>use</th></tr></thead><tbody><tr><td><code>grep -rin pat dir</code></td><td>search (<code>-v</code> invert, <code>-E</code> regex, <code>-c</code> count)</td></tr><tr><td><code>sed &#x27;s/a/b/g&#x27;</code></td><td>substitute (<code>-i</code> edits in place)</td></tr><tr><td><code>awk &#x27;{print $1}&#x27;</code></td><td>column/field processing</td></tr><tr><td><code>cut -d: -f1</code></td><td>pick fields</td></tr><tr><td><code>sort</code>, <code>uniq -c</code>, <code>sort -rn</code></td><td>order and count</td></tr><tr><td><code>head</code>, <code>tail -f</code></td><td>start, follow end</td></tr><tr><td><code>wc -l</code>, <code>tr</code>, <code>xargs</code>, <code>find</code>, <code>diff</code></td><td>counting, translate, build commands, locate, compare</td></tr><tr><td><code>less</code>, <code>cat</code>, <code>column -t</code></td><td>view</td></tr></tbody></table></div>
+<ul><li>Find files: <code>find /var -name &quot;*.log&quot; -mtime -1 -size +10M</code>, <code>find / -perm -4000 2&gt;/dev/null</code> (SUID files). <code>locate</code> uses a database (<code>updatedb</code>).</li><li>Quoting: single quotes literal, double quotes allow <code>$var</code>, backticks or <code>$(cmd)</code> substitute.</li></ul>
+<h4>Editors</h4>
+<ul><li><strong>vi/vim</strong>: modes (normal, insert <code>i</code>, command <code>:</code>), <code>:wq</code>, <code>:q!</code>, <code>dd</code>, <code>yy</code>, <code>p</code>, <code>/search</code>, <code>:%s/a/b/g</code>. Know it because it is on every box. <strong>nano</strong> is the friendly one (<code>Ctrl+O</code> save, <code>Ctrl+X</code> exit).</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-1.5"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You run sudo echo "x" &gt; /etc/foo and get Permission denied. Why, and what fixes it?</p><ul class="chk__o"><li><span class="ok">a)</span> sudo is not installed; install it</li><li><span class="ok">b)</span> The redirect is done by your unprivileged shell; use echo x | sudo tee /etc/foo</li><li><span class="ok">c)</span> /etc is read-only; remount</li><li><span class="ok">d)</span> echo cannot write files</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> The shell opens the file before sudo runs. tee runs as root.</p></details></div><div class="chk"><p><strong>2.</strong> Which pipeline prints the five IPs with the most failed SSH logins from an auth log?</p><ul class="chk__o"><li><span class="ok">a)</span> grep Failed auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head -5</li><li><span class="ok">b)</span> cat auth.log | head -5</li><li><span class="ok">c)</span> sort auth.log | grep -c Failed</li><li><span class="ok">d)</span> uniq auth.log | tail -5</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Filter, extract the IP field, count uniques, sort by count, take the top five.</p></details></div>
+<h2>short lab: Log one-liners</h2><div class="prose lab"><p>Create a file with 20 lines of fake "Failed password for root from 10.0.0.X" entries using a loop. Then answer with one pipeline each: how many lines, which IPs, how many from each, and save only the top 3 to a file while still printing them.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>for i in $(seq 1 20); do echo &quot;Failed password for root from 10.0.0.$((i%4+1)) port 22&quot;; done &gt; auth.txt</code>. <code>wc -l auth.txt</code>; <code>awk &#x27;{print $(NF-2)}&#x27; auth.txt | sort -u</code>; <code>awk &#x27;{print $(NF-2)}&#x27; auth.txt | sort | uniq -c | sort -rn</code>; <code>... | head -3 | tee top3.txt</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/bash-scripting.html">bash scripting</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 1.5" placeholder="# 1.5 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="1.4.html">&lt; 1.4</a><a href="1.6.html">1.6 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-1.5-0", "q": "Shell variable vs environment variable?", "a": "Environment variables are exported and inherited by child processes; plain shell variables are not."}, {"id": "linuxplus-1.5-1", "q": "Which file runs for login shells, which for interactive non-login?", "a": "Login: /etc/profile and ~/.bash_profile or ~/.profile. Non-login interactive: ~/.bashrc."}, {"id": "linuxplus-1.5-2", "q": "How do you reload ~/.bashrc without logging out?", "a": "source ~/.bashrc"}, {"id": "linuxplus-1.5-3", "q": "Redirect both stdout and stderr to a file?", "a": "cmd > file 2>&1 (or cmd &> file)."}, {"id": "linuxplus-1.5-4", "q": "> vs >>?", "a": "> overwrites, >> appends."}, {"id": "linuxplus-1.5-5", "q": "How do you write to a root-owned file from a pipeline?", "a": "... | sudo tee /path (sudo cmd > file fails because the redirect runs as you)."}, {"id": "linuxplus-1.5-6", "q": "What does tee do?", "a": "Copies stdin to a file and to stdout."}, {"id": "linuxplus-1.5-7", "q": "Count occurrences of each unique line?", "a": "sort | uniq -c (add sort -rn for most common first)."}, {"id": "linuxplus-1.5-8", "q": "Command to follow a log live?", "a": "tail -f /var/log/file (or journalctl -f)."}, {"id": "linuxplus-1.5-9", "q": "Find all SUID files?", "a": "find / -perm -4000 2>/dev/null"}, {"id": "linuxplus-1.5-10", "q": "Replace text in place across a file?", "a": "sed -i 's/old/new/g' file"}, {"id": "linuxplus-1.5-11", "q": "What does awk '{print $3}' do?", "a": "Prints the third whitespace-separated field of each line."}, {"id": "linuxplus-1.5-12", "q": "Quit vim without saving?", "a": "Esc, then :q!"}, {"id": "linuxplus-1.5-13", "q": "Which quotes expand variables?", "a": "Double quotes; single quotes are literal."}, {"id": "linuxplus-1.5-14", "q": "How do you see what a command name actually runs?", "a": "type name, which name, or command -v name."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

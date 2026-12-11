@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 4.2 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 4.2: Unattended installs and CI/CD: Kickstart, cloud-init, pipelines">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 4.2 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 4.0 · Automation, Orchestration and Scripting</span><span>4.2</span></div>
+<h1><span class="ok">4.2</span> Unattended installs and CI/CD: Kickstart, cloud-init, pipelines</h1>
+<div class="obj" data-obj="linuxplus-4.2">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Find <code>/root/anaconda-ks.cfg</code> (Red Hat) or <code>/var/lib/cloud</code> (cloud images). Those are the recipes that built this machine.</p>
+<h4>Automated installation</h4>
+<ul><li><strong>Kickstart</strong> (Red Hat family): answer file served by HTTP/NFS or on media; boot with <code>inst.ks=http://host/ks.cfg</code>. Sections: <code>%packages</code>, <code>%pre</code>, <code>%post</code>, partitioning (<code>clearpart</code>, <code>part</code>, <code>volgroup</code>), <code>rootpw</code>, <code>network</code>, <code>timezone</code>. Validate with <code>ksvalidator</code>.</li><li><strong>Preseed</strong> (Debian) and <strong>autoinstall</strong> (Ubuntu, YAML) are the equivalents; <strong>AutoYaST</strong> for SUSE.</li><li><strong>PXE boot</strong>: DHCP points to a TFTP server (<code>next-server</code>, boot file) for kernel and initrd. <strong>Golden image/template</strong> + <strong>cloud-init</strong> replaces most of this in clouds.</li><li><strong>cloud-init</strong>: runs at first boot on cloud images, reading <strong>user-data</strong> (<code>#cloud-config</code> YAML: users, <code>ssh_authorized_keys</code>, <code>packages</code>, <code>write_files</code>, <code>runcmd</code>) and <strong>meta-data</strong>. Logs <code>/var/log/cloud-init.log</code>, <code>cloud-init status --long</code>, <code>cloud-init clean</code> to re-run. Data source is the cloud metadata service (169.254.169.254).</li></ul>
+<h4>CI/CD concepts</h4>
+<ul><li><strong>CI</strong> (continuous integration): every commit is built and tested automatically. <strong>CD</strong> can mean continuous <strong>delivery</strong> (always deployable, manual release) or <strong>deployment</strong> (automatic release).</li><li>Pipeline stages: checkout, build, <strong>test</strong>, scan (SAST, dependencies, container), package/artifact, deploy to staging, deploy to production. Tools: Jenkins, GitLab CI, GitHub Actions, Argo CD (GitOps).</li><li><strong>Deployment strategies</strong>: rolling, <strong>blue/green</strong> (switch between two environments), <strong>canary</strong> (small percent first), rollback plan. <strong>Secrets</strong> in the CI secret store, never in the repo. <strong>GitOps</strong>: Git is the source of truth and a controller reconciles the cluster to it.</li><li><strong>Immutable infrastructure</strong>: replace servers with new images instead of patching in place.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-4.2"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You need 50 identical cloud VMs configured with an SSH key and a package at first boot. Best tool?</p><ul class="chk__o"><li><span class="ok">a)</span> Manual SSH</li><li><span class="ok">b)</span> cloud-init user-data</li><li><span class="ok">c)</span> crontab</li><li><span class="ok">d)</span> rsyslog</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> cloud-init applies user-data when each instance boots.</p></details></div><div class="chk"><p><strong>2.</strong> Which strategy sends 5% of users to a new release first?</p><ul class="chk__o"><li><span class="ok">a)</span> Blue/green</li><li><span class="ok">b)</span> Canary</li><li><span class="ok">c)</span> Big bang</li><li><span class="ok">d)</span> Rolling restart of everything</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Canary limits blast radius.</p></details></div>
+<h2>short lab: Write cloud-config</h2><div class="prose lab"><p>Write a <code>#cloud-config</code> that creates user <code>ops</code> with your public key, installs <code>htop</code>, writes a file <code>/etc/motd</code>, and runs a command on first boot. Validate its syntax.</p></div><details><summary>walkthrough</summary><div class="prose"><p>Use <code>users:</code>, <code>packages:</code>, <code>write_files:</code>, <code>runcmd:</code>. Validate with <code>cloud-init schema --config-file user-data.yaml</code>. Test on a local VM with a NoCloud seed ISO or in any cloud, then read <code>cloud-init status --long</code> and the logs.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/git-github.html">git github</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/virtualization-proxmox.html">virtualization proxmox</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 4.2" placeholder="# 4.2 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="4.1.html">&lt; 4.1</a><a href="4.3.html">4.3 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-4.2-0", "q": "What is Kickstart?", "a": "Red Hat's answer-file mechanism for unattended installs (inst.ks=)."}, {"id": "linuxplus-4.2-1", "q": "Kickstart script sections?", "a": "%pre, %packages, %post (plus commands such as part, network, rootpw)."}, {"id": "linuxplus-4.2-2", "q": "Debian and Ubuntu equivalents?", "a": "Preseed (Debian) and autoinstall (Ubuntu)."}, {"id": "linuxplus-4.2-3", "q": "What does PXE do?", "a": "Network boots a machine via DHCP and TFTP so it can load an installer."}, {"id": "linuxplus-4.2-4", "q": "What is cloud-init?", "a": "First-boot configuration for cloud images, driven by user-data and meta-data."}, {"id": "linuxplus-4.2-5", "q": "First line of cloud-init user-data YAML?", "a": "#cloud-config"}, {"id": "linuxplus-4.2-6", "q": "Where are cloud-init logs?", "a": "/var/log/cloud-init.log and /var/log/cloud-init-output.log."}, {"id": "linuxplus-4.2-7", "q": "Where do cloud instances get metadata?", "a": "The link-local metadata service at 169.254.169.254."}, {"id": "linuxplus-4.2-8", "q": "Continuous delivery vs deployment?", "a": "Delivery keeps every change releasable with a manual release step; deployment releases automatically."}, {"id": "linuxplus-4.2-9", "q": "Blue/green vs canary?", "a": "Blue/green swaps traffic between two full environments; canary sends a small percentage to the new version first."}, {"id": "linuxplus-4.2-10", "q": "What is GitOps?", "a": "Git holds the desired state and an automated controller applies it."}, {"id": "linuxplus-4.2-11", "q": "Why not store secrets in a pipeline file?", "a": "Repos are widely readable and persistent; use a secret store."}, {"id": "linuxplus-4.2-12", "q": "Immutable infrastructure?", "a": "Replace servers with freshly built images rather than modifying running ones."}, {"id": "linuxplus-4.2-13", "q": "A CI pipeline stage that blocks vulnerable dependencies?", "a": "A dependency/SCA or image scan stage before deploy."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

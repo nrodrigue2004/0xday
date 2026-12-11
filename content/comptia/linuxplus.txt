@@ -1,0 +1,2603 @@
+# Linux+ XK0-006 study notes. Written in my own words from the published exam domains; objective numbering here is my own grouping under CompTIA's five domains. Parsed by build_comptia.py.
+
+## 1.1 Linux fundamentals: boot, filesystem layout, architectures, distros, licensing
+labs: linux-command-line, operating-systems
+@notes
+### 5-minute start
+Read the boot chain and the directory table below. If you can say "firmware, bootloader, kernel, init, targets" and name five top-level directories, you have the core of this objective.
+
+### The boot chain
+1. **Firmware** (UEFI, or legacy BIOS) runs POST, finds a boot device. UEFI reads the **ESP** (EFI System Partition, FAT32, mounted at `/boot/efi`). **Secure Boot** checks that the bootloader is signed.
+2. **Bootloader** (GRUB2 almost everywhere) shows a menu, loads the **kernel** and the **initramfs** into memory. Config lives in `/etc/default/grub` plus `/etc/grub.d/`; you never edit the generated `grub.cfg` by hand, you regenerate it.
+3. **Kernel** starts, mounts the initramfs as a temporary root, loads the drivers needed to reach the real root (storage, LVM, RAID, LUKS), then mounts the real root filesystem.
+4. **init** (PID 1) is **systemd** on every mainstream distro. It reaches a **target** (like `multi-user.target` or `graphical.target`) by starting units.
+5. **Login**: getty or a display manager, then a shell.
+
+- Kernel command line options (`quiet`, `ro`, `root=`, `rd.break`, `systemd.unit=rescue.target`) are edited in GRUB at boot (press `e`) for one-off fixes.
+- `dmesg` and `journalctl -b` show the boot messages.
+
+### Filesystem Hierarchy Standard (FHS)
+| path | holds |
+|---|---|
+| `/` | root of everything |
+| `/etc` | system config (text files) |
+| `/home`, `/root` | user homes, root's home |
+| `/var` | variable data: logs (`/var/log`), spool, caches, databases |
+| `/tmp`, `/var/tmp` | temp files (`/tmp` cleared at boot, `/var/tmp` survives) |
+| `/usr` | installed programs, libraries, docs (`/usr/bin`, `/usr/sbin`, `/usr/lib`, `/usr/share`) |
+| `/bin`, `/sbin`, `/lib` | on modern distros these are symlinks into `/usr` |
+| `/boot` | kernel, initramfs, GRUB files |
+| `/dev` | device files |
+| `/proc`, `/sys` | virtual views of kernel and hardware state |
+| `/run` | runtime state (PID files, sockets), in RAM |
+| `/opt` | self-contained third-party software |
+| `/mnt`, `/media` | manual mount points, auto-mounted removable media |
+| `/srv` | data served by this machine (web, FTP) |
+
+### Architectures and distros
+- **CPU architectures**: x86_64 (AMD64), ARM64 (aarch64, servers, Raspberry Pi, Apple silicon VMs), RISC-V (open ISA, growing), plus older i686/32-bit. Package and container images are built per architecture; check with `uname -m`.
+- **Distro families** (what matters is the package format and tooling):
+  - **Debian family**: Debian, Ubuntu, Mint, Kali. `.deb`, `apt`/`dpkg`, Netplan on Ubuntu servers, AppArmor.
+  - **Red Hat family**: RHEL, Rocky, AlmaLinux, CentOS Stream, Fedora. `.rpm`, `dnf`/`rpm`, NetworkManager, SELinux, firewalld.
+  - **SUSE family**: SLES, openSUSE. `.rpm`, `zypper`, YaST.
+  - **Arch**: rolling release, `pacman`.
+- **Release models**: fixed/LTS (stable for years, security backports) vs **rolling** (always latest).
+- **GUI stack**: display server (**X11** or **Wayland**) + desktop environment (GNOME, KDE Plasma, Xfce) + display manager (GDM, SDDM, LightDM). Servers are usually headless.
+
+### Licensing
+- **Open source** (GPL, Apache, MIT, BSD). **Copyleft** (GPL) requires derived works distributed under the same terms; **permissive** (MIT, BSD, Apache) lets you do almost anything with attribution.
+- Kernel is GPLv2. Enterprise distros charge for **support and certification**, not for the code.
+@cards
+Q: Name the Linux boot stages in order.
+A: Firmware (UEFI/BIOS), bootloader (GRUB2), kernel plus initramfs, init (systemd), target, login.
+Q: What is the ESP and where is it mounted?
+A: EFI System Partition, FAT32, holds UEFI boot files; mounted at /boot/efi.
+Q: What does the initramfs do?
+A: A temporary root filesystem holding the drivers needed to find and mount the real root (storage, LVM, RAID, LUKS).
+Q: Which directory holds system configuration?
+A: /etc.
+Q: Where do logs, spool and databases live?
+A: /var (logs in /var/log).
+Q: Difference between /tmp and /var/tmp?
+A: /tmp is cleared at boot; /var/tmp survives reboots.
+Q: What are /proc and /sys?
+A: Virtual filesystems exposing kernel, process and hardware state. Not on disk.
+Q: Which command shows the CPU architecture?
+A: uname -m (also lscpu).
+Q: Package tool and format for Debian-family distros?
+A: apt/dpkg and .deb.
+Q: Package tool and format for Red Hat-family distros?
+A: dnf/rpm and .rpm.
+Q: LTS vs rolling release?
+A: LTS is stable with long support and backported fixes; rolling constantly ships the newest versions.
+Q: X11 vs Wayland?
+A: Two display server protocols; Wayland is the newer default on most desktops.
+Q: Copyleft vs permissive license?
+A: Copyleft (GPL) forces derivatives to stay open under the same terms; permissive (MIT, BSD, Apache) does not.
+Q: How do you change GRUB settings properly?
+A: Edit /etc/default/grub or /etc/grub.d, then regenerate grub.cfg (update-grub or grub2-mkconfig).
+@check
+? A server boots but drops to an emergency shell because it cannot find the root filesystem on LVM. Which boot component most likely lacks something?
+a) The ESP
+b) The initramfs
+c) The display manager
+d) /etc/motd
+= b | The initramfs carries the drivers and tools needed to assemble LVM/RAID and mount the real root.
+? Which directory would you look in first for a web application's log files?
+a) /etc
+b) /opt
+c) /var/log
+d) /srv/log
+= c | Variable runtime data and logs live under /var.
+@lab
+Map a running system
+On any Linux box or VM: identify the architecture, kernel version, distro family, firmware mode (UEFI or BIOS), whether it uses Wayland or X11 (if desktop), and how long it has been up. Then find your bootloader config and the active init target.
+@answer
+`uname -mr`, `cat /etc/os-release` (ID_LIKE shows the family), `ls /sys/firmware/efi` (exists means UEFI), `echo $XDG_SESSION_TYPE`, `uptime -p`, `ls /boot/grub*` and `/etc/default/grub`, and `systemctl get-default`. Write the findings in a single line each so you can answer "describe this server" in under a minute.
+
+## 1.2 Manage kernel modules and inspect hardware
+labs: linux-command-line
+@notes
+### 5-minute start
+Run `lsmod | head` and `lspci` on a Linux box. Notice that drivers are modules and devices show up as text. That's the whole idea.
+
+### Kernel modules
+Modules are drivers loaded into the running kernel on demand, stored in `/lib/modules/$(uname -r)/`.
+| command | does |
+|---|---|
+| `lsmod` | list loaded modules |
+| `modinfo name` | module description, parameters, dependencies |
+| `modprobe name` | load a module **and its dependencies** |
+| `modprobe -r name` | unload (fails if in use) |
+| `insmod file.ko` / `rmmod name` | low-level load/unload, **no dependency handling** |
+| `depmod` | rebuild the module dependency map |
+
+- **Persistent settings**: `/etc/modprobe.d/*.conf` (`options name param=value`, `blacklist name`, `install name /bin/false` to block loading). `/etc/modules-load.d/*.conf` lists modules to load at boot.
+- **Runtime kernel parameters**: `sysctl -a`, `sysctl -w net.ipv4.ip_forward=1` (temporary), `/etc/sysctl.d/*.conf` (persistent, apply with `sysctl --system`).
+- **initramfs** rebuild after changing drivers or storage config: `dracut -f` (Red Hat) or `update-initramfs -u` (Debian). Inspect with `lsinitrd` / `lsinitramfs`.
+
+### Hardware inspection
+| command | shows |
+|---|---|
+| `lscpu` | CPU model, cores, flags (look for `vmx`/`svm` = virtualization) |
+| `lspci -k` | PCI devices and the **driver in use** |
+| `lsusb` | USB devices |
+| `lsblk` | block devices and mount points |
+| `lshw -short`, `dmidecode` | full hardware inventory, BIOS/RAM slots (root) |
+| `free -h`, `/proc/meminfo` | memory |
+| `dmesg` | kernel ring buffer, hotplug and driver messages |
+| `lsmod`, `lsscsi`, `sensors` | modules, SCSI/SATA, temperatures |
+
+### Devices and udev
+- **udev** creates `/dev` entries as hardware appears; custom rules go in `/etc/udev/rules.d/`. Reload with `udevadm control --reload` then `udevadm trigger`. `udevadm info /dev/sda` shows attributes.
+- Stable names live in `/dev/disk/by-uuid`, `by-id`, `by-label`, so config files shouldn't depend on `/dev/sdX` ordering.
+@cards
+Q: modprobe vs insmod?
+A: modprobe resolves and loads dependencies and looks in /lib/modules; insmod loads one exact .ko file with no dependency handling.
+Q: How do you list loaded kernel modules?
+A: lsmod.
+Q: How do you see a module's parameters and description?
+A: modinfo <module>.
+Q: How do you stop a module from loading at all?
+A: blacklist it (or install name /bin/false) in a file under /etc/modprobe.d/.
+Q: Where do you list modules to load at boot?
+A: /etc/modules-load.d/*.conf.
+Q: Make a sysctl change persistent?
+A: Put it in /etc/sysctl.d/*.conf and run sysctl --system.
+Q: Command showing PCI devices with the driver in use?
+A: lspci -k.
+Q: Which CPU flags indicate hardware virtualization?
+A: vmx (Intel) and svm (AMD), visible in lscpu or /proc/cpuinfo.
+Q: What does udev do?
+A: Creates and names device files in /dev as hardware appears, applying rules from /etc/udev/rules.d.
+Q: Why use /dev/disk/by-uuid in fstab instead of /dev/sdb1?
+A: Device letters can change between boots; UUIDs are stable.
+Q: How do you rebuild the initramfs on Debian and on Red Hat?
+A: update-initramfs -u (Debian); dracut -f (Red Hat).
+Q: Which command reads BIOS/DMI data like RAM slots and serial numbers?
+A: dmidecode (root).
+@check
+? You need to load a driver and be sure its dependencies come with it. Which command?
+a) insmod
+b) modprobe
+c) depmod -r
+d) lsmod -l
+= b | modprobe resolves dependencies via the map built by depmod; insmod does not.
+? Which file prevents the nouveau module from loading at boot?
+a) /etc/modules-load.d/nouveau.conf with "nouveau"
+b) /etc/modprobe.d/blacklist.conf with "blacklist nouveau"
+c) /etc/sysctl.conf with nouveau=0
+d) /boot/grub/modules
+= b | A blacklist line in modprobe.d stops automatic loading (rebuild initramfs if it loads early).
+@lab
+Load, tune, block
+Using a VM: list loaded modules, load `dummy` (a harmless network module) with `numdummies` unchanged, confirm it exists, remove it, then write a modprobe.d line that would block it from ever loading.
+@answer
+`sudo modprobe dummy`, `lsmod | grep dummy`, `ip link show dummy0`, `sudo modprobe -r dummy`. Block with `echo 'blacklist dummy' | sudo tee /etc/modprobe.d/no-dummy.conf` (add `install dummy /bin/false` to stop even manual dependency loads). Undo by deleting the file.
+
+## 1.3 Storage: partitions, filesystems, LVM, RAID, mounts and network shares
+labs: linux-server-admin-ubuntu, linux-command-line
+@notes
+### 5-minute start
+Run `lsblk -f` and `df -hT`. You are looking at disks, partitions, filesystems and where they attach. Everything below builds on that picture.
+
+### Layers (top to bottom)
+mount point, filesystem, (optionally LVM or RAID or LUKS), partition, disk. Know which layer a command touches.
+
+### Partitioning
+- **MBR**: 2 TB limit, 4 primary partitions. **GPT**: huge disks, 128 partitions, required for UEFI boot. Tools: `fdisk` (MBR/GPT), `gdisk`, `parted` (scriptable), `lsblk`, `blkid`. After editing, `partprobe` asks the kernel to re-read.
+- Typical server layout: ESP (UEFI), `/boot`, then LVM physical volume for `/`, `/var`, `/home`, swap.
+- **Swap**: partition or file. `mkswap`, `swapon`, `swapoff`, `swapon --show`. File swap: `fallocate -l 2G /swapfile; chmod 600; mkswap; swapon`.
+
+### Filesystems
+| fs | notes |
+|---|---|
+| **ext4** | default workhorse, journaled, can grow and shrink offline (`resize2fs`) |
+| **XFS** | RHEL default, great for large files, **grow only**, `xfs_growfs` (takes the mount point) |
+| **Btrfs** | snapshots, subvolumes, checksums, built-in RAID |
+| **FAT32/exFAT/NTFS** | ESP and removable/Windows media |
+| **tmpfs** | RAM-backed, `/run` and `/dev/shm` |
+Create with `mkfs.ext4 /dev/x`, `mkfs.xfs`, `mkfs.btrfs`. Check with `fsck`/`e2fsck` (ext, **unmounted**) or `xfs_repair` (XFS, unmounted).
+
+### Mounting
+- `mount /dev/sdb1 /mnt`, `umount /mnt` (fails if busy; find the culprit with `lsof +f -- /mnt` or `fuser -vm /mnt`).
+- **/etc/fstab** has six fields: `device  mountpoint  type  options  dump  fsck-order`. Use `UUID=...`. Test with `mount -a` **before** rebooting. Options: `noexec,nosuid,nodev` (hardening), `ro`, `defaults`, `nofail`, `_netdev` for network mounts.
+- Alternative: systemd `.mount` and `.automount` units.
+
+### LVM (Logical Volume Manager)
+PV (physical volume) is grouped into a VG (volume group); LVs (logical volumes) are carved from the VG.
+```
+$ pvcreate /dev/sdb /dev/sdc
+$ vgcreate data_vg /dev/sdb /dev/sdc
+$ lvcreate -L 20G -n web_lv data_vg
+$ mkfs.xfs /dev/data_vg/web_lv
+$ lvextend -r -L +5G /dev/data_vg/web_lv
+```
+- `-r` resizes the filesystem along with the LV. Show with `pvs`, `vgs`, `lvs` (or `pvdisplay` etc.).
+- Add a disk to a VG: `vgextend`. Move data off a disk: `pvmove`. **Snapshots**: `lvcreate -s -L 2G -n snap /dev/vg/lv`.
+- Shrinking: ext4 only, unmounted, filesystem first then LV (`lvreduce -r` handles the order).
+
+### RAID
+| level | min disks | gives | survives |
+|---|---|---|---|
+| 0 | 2 | striping, speed, no redundancy | nothing |
+| 1 | 2 | mirror | n-1 disks |
+| 5 | 3 | striping + single parity | 1 disk |
+| 6 | 4 | double parity | 2 disks |
+| 10 | 4 | mirrored stripes | 1 per mirror pair |
+Software RAID is `mdadm`: `mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc`, check with `cat /proc/mdstat` and `mdadm --detail /dev/md0`, replace a disk with `--fail`, `--remove`, `--add`. Save config to `/etc/mdadm.conf`. **RAID is availability, not backup.**
+
+### Network storage
+- **NFS** (Unix to Unix): server exports in `/etc/exports`, `exportfs -ra`; client `mount -t nfs server:/share /mnt`. Ports 2049. Squash options (`root_squash`) protect root.
+- **SMB/CIFS** (Windows-compatible): `mount -t cifs //server/share /mnt -o username=...,credentials=/root/.smbcreds`; Samba server config in `/etc/samba/smb.conf`.
+- **iSCSI** (block storage over IP): initiator uses `iscsiadm` to discover and log in; appears as a local disk.
+- Automount on demand with `autofs`.
+@cards
+Q: MBR vs GPT limits?
+A: MBR: 2 TB disks and 4 primary partitions. GPT: effectively unlimited size, 128 partitions by default, needed for UEFI booting.
+Q: Tool to list block devices with filesystems and UUIDs?
+A: lsblk -f (or blkid).
+Q: Which filesystem can only grow, not shrink?
+A: XFS (xfs_growfs, takes the mount point).
+Q: Command to grow ext4?
+A: resize2fs (can grow online, shrink only offline).
+Q: What are the six fstab fields?
+A: device, mount point, type, options, dump, fsck pass order.
+Q: Safe way to test fstab changes?
+A: mount -a before rebooting.
+Q: LVM hierarchy?
+A: Physical volume (PV) -> volume group (VG) -> logical volume (LV).
+Q: One command to extend an LV and its filesystem?
+A: lvextend -r -L +5G /dev/vg/lv
+Q: RAID 5 minimum disks and fault tolerance?
+A: 3 disks, survives 1 failure (distributed parity).
+Q: RAID 1 vs RAID 0?
+A: 1 mirrors (redundant); 0 stripes (fast, no redundancy).
+Q: Where do you see software RAID status?
+A: cat /proc/mdstat or mdadm --detail /dev/mdX.
+Q: Why is RAID not a backup?
+A: It protects against disk failure only; deletion, corruption, ransomware replicate instantly.
+Q: NFS port and export file?
+A: TCP/UDP 2049; /etc/exports (apply with exportfs -ra).
+Q: What mount option helps hardening on /tmp?
+A: noexec,nosuid,nodev.
+Q: Why _netdev in fstab?
+A: Marks a network filesystem so it mounts after networking is up.
+Q: How do you find what is keeping a mount busy?
+A: lsof +f -- /mnt or fuser -vm /mnt.
+@check
+? You added 10 GB to an LVM logical volume formatted XFS. What finishes the job?
+a) resize2fs
+b) xfs_growfs on the mount point
+c) fsck -f
+d) mkfs.xfs again
+= b | XFS grows with xfs_growfs against the mounted path. lvextend -r would also do it in one step.
+? Which RAID level gives striping with single parity and needs at least three disks?
+a) RAID 0
+b) RAID 1
+c) RAID 5
+d) RAID 10
+= c | RAID 5 stripes data with distributed parity.
+? After editing /etc/fstab you want to confirm it is valid without rebooting. What do you run?
+a) mount -a
+b) fsck /etc/fstab
+c) systemctl restart fstab
+d) blkid -a
+= a | mount -a attempts every entry and surfaces typos.
+@lab
+Build LVM on loop files
+No spare disk needed. Create two 200 MB files, attach them as loop devices, build a VG across them, make a 300 MB LV, format it ext4, mount it, then grow it by 50 MB online.
+@answer
+`dd if=/dev/zero of=d1.img bs=1M count=200` (twice), `sudo losetup -f --show d1.img` (note /dev/loopN for each), `sudo pvcreate /dev/loopA /dev/loopB`, `sudo vgcreate labvg ...`, `sudo lvcreate -L 300M -n lv1 labvg`, `sudo mkfs.ext4 /dev/labvg/lv1`, `sudo mount /dev/labvg/lv1 /mnt`, `sudo lvextend -r -L +50M /dev/labvg/lv1`, confirm with `df -h /mnt`. Clean up: umount, `lvremove`, `vgremove`, `pvremove`, `losetup -d`.
+
+## 1.4 Configure networking and use diagnostic tools
+labs: networking-tcp-ip-dhcp-nat-subnets, linux-server-admin-ubuntu
+@notes
+### 5-minute start
+Run `ip -br a`, `ip r`, `ss -tulpn`. Addresses, routes, listening ports. Most network triage starts with those three.
+
+### Core commands (iproute2)
+| task | command |
+|---|---|
+| addresses | `ip addr` (`ip -br a` for short) |
+| routes | `ip route`, add: `ip route add 10.9.0.0/24 via 192.168.1.1` |
+| link up/down | `ip link set eth0 up` |
+| neighbors (ARP) | `ip neigh` |
+| sockets | `ss -tulpn` (TCP, UDP, listening, program, numeric) |
+| DNS lookup | `dig example.com`, `dig +short -x 8.8.8.8`, `host`, `nslookup`, `resolvectl status` |
+| path | `traceroute`, `tracepath`, `mtr` |
+| reach | `ping -c 4`, `curl -I`, `nc -zv host 443` |
+| capture | `tcpdump -i eth0 -nn port 53`, `tshark` |
+| scan (your own hosts) | `nmap -sV host` |
+Legacy `ifconfig`, `netstat`, `route`, `arp` are the old net-tools equivalents; know them but expect `ip` and `ss`.
+
+### Persistent configuration
+- `ip` changes are **temporary** until reboot. Persistent config depends on the stack:
+  - **NetworkManager** (RHEL family, desktops): `nmcli con show`, `nmcli con mod eth0 ipv4.addresses 10.0.0.5/24 ipv4.gateway 10.0.0.1 ipv4.dns 1.1.1.1 ipv4.method manual`, `nmcli con up eth0`; `nmtui` for a menu.
+  - **Netplan** (Ubuntu server): YAML in `/etc/netplan/*.yaml`, test with `netplan try`, apply with `netplan apply`. YAML indentation matters (spaces, never tabs).
+  - **systemd-networkd**: `.network` files in `/etc/systemd/network/`.
+- **Hostname**: `hostnamectl set-hostname`, `/etc/hosts` for static name overrides, `/etc/hostname`.
+- **DNS resolution** order is `/etc/nsswitch.conf` (files, then dns); resolver config in `/etc/resolv.conf` (often managed by `systemd-resolved`).
+- **Bonding/teaming** (two NICs as one, failover or LACP), **bridges** (for VMs), **VLAN** interfaces (`eth0.100`), and **WireGuard** are all done with nmcli or ip.
+
+### Key ideas
+- **DHCP** gives address, mask, gateway, DNS; static for servers. **IPv6**: `/64` subnets, link-local `fe80::`, SLAAC.
+- **Wi-Fi** from the CLI: `nmcli dev wifi list`, `nmcli dev wifi connect SSID password ...`.
+- Ports to know: 22 SSH, 53 DNS, 80/443 HTTP(S), 123 NTP, 25/587 SMTP, 389/636 LDAP, 2049 NFS, 445 SMB, 3306 MySQL, 5432 PostgreSQL.
+@cards
+Q: Modern replacement for ifconfig, route and arp?
+A: The ip command (ip addr, ip route, ip neigh).
+Q: Modern replacement for netstat?
+A: ss (ss -tulpn lists listening TCP/UDP sockets with programs).
+Q: What does ss -tulpn mean?
+A: TCP, UDP, Listening, Process, Numeric.
+Q: Are ip commands persistent?
+A: No. They are lost at reboot; use NetworkManager, Netplan or networkd to persist.
+Q: Which tool sets static IPs on RHEL-family systems?
+A: NetworkManager (nmcli or nmtui).
+Q: Where is Netplan configured and how do you test safely?
+A: /etc/netplan/*.yaml; netplan try (auto-rollback), then netplan apply.
+Q: Command to query DNS for the MX records of a domain?
+A: dig example.com MX
+Q: Reverse DNS lookup command?
+A: dig -x <ip> (or host <ip>).
+Q: File that sets name lookup order?
+A: /etc/nsswitch.conf.
+Q: Static name-to-IP mappings?
+A: /etc/hosts.
+Q: Set the hostname persistently?
+A: hostnamectl set-hostname name.
+Q: Which tool combines ping and traceroute?
+A: mtr.
+Q: Test whether a TCP port is open without a full client?
+A: nc -zv host port.
+Q: What does a bridge interface do for VMs?
+A: Connects VM virtual NICs to the physical network at layer 2.
+Q: Bonding purpose?
+A: Combine NICs for redundancy or throughput (e.g., active-backup, LACP 802.3ad).
+@check
+? You ran ip addr add 10.0.0.9/24 dev eth0 and it worked, but after reboot the address is gone. Why?
+a) The command needs sudo
+b) ip changes are runtime only; persist with NetworkManager/Netplan/networkd
+c) eth0 was renamed
+d) DNS overwrote it
+= b | iproute2 edits the live kernel state only.
+? Which command lists services listening on TCP and UDP with process names?
+a) ip route
+b) ss -tulpn
+c) arp -a
+d) dig +short
+= b | ss with -t -u -l -p -n.
+@lab
+Static address and a DNS check
+In a VM, add a second address to the interface temporarily, verify it, then remove it. Then look up the A and MX records of a domain you own or example.com, and find which process listens on port 22.
+@answer
+`sudo ip addr add 192.0.2.50/24 dev eth0`, `ip -br a`, `sudo ip addr del 192.0.2.50/24 dev eth0`. `dig example.com A +short`, `dig example.com MX +short`. `sudo ss -tlpn | grep ':22'` shows sshd. (192.0.2.0/24 is a documentation range, so it can't collide with real traffic.)
+
+## 1.5 Shell operations: environment, redirection, text tools and editors
+labs: linux-command-line, bash-scripting
+@notes
+### 5-minute start
+Run `echo $PATH`, then `ls /etc | grep -i ssh | wc -l`. A variable and a pipeline. You just used two of the biggest ideas.
+
+### Environment
+- **Shell variable** (`NAME=x`) vs **environment variable** (`export NAME=x`, inherited by child processes). `env`, `printenv`, `set`, `unset`.
+- **PATH** is searched left to right for commands; `which`/`type`/`command -v` show what will run. Never put `.` in root's PATH.
+- Startup files: **login shell** reads `/etc/profile` then `~/.bash_profile` (or `~/.profile`); **non-login interactive** reads `~/.bashrc`. `/etc/environment` (simple key=value), `/etc/profile.d/*.sh` for system-wide. `source file` or `. file` reloads in the current shell.
+- `alias ll='ls -l'` (put in `~/.bashrc`), `history`, `!!`, `Ctrl+R` reverse search. `man`, `--help`, `info`, `apropos`, `tldr`.
+
+### Redirection and pipes
+| syntax | meaning |
+|---|---|
+| `>` / `>>` | overwrite / append stdout |
+| `2>` | redirect stderr (fd 2) |
+| `&>` or `> f 2>&1` | stdout and stderr together |
+| `<` | file as stdin |
+| `<<EOF` | here-document |
+| vertical bar (pipe) | send stdout to the next command's stdin |
+| `tee file` | write to file and pass on (`sudo tee` for root-owned targets) |
+| `/dev/null` | discard |
+Order matters: `cmd > f 2>&1` works; `cmd 2>&1 > f` does not do what it looks like.
+
+### Text toolbox
+| tool | use |
+|---|---|
+| `grep -rin pat dir` | search (`-v` invert, `-E` regex, `-c` count) |
+| `sed 's/a/b/g'` | substitute (`-i` edits in place) |
+| `awk '{print $1}'` | column/field processing |
+| `cut -d: -f1` | pick fields |
+| `sort`, `uniq -c`, `sort -rn` | order and count |
+| `head`, `tail -f` | start, follow end |
+| `wc -l`, `tr`, `xargs`, `find`, `diff` | counting, translate, build commands, locate, compare |
+| `less`, `cat`, `column -t` | view |
+- Find files: `find /var -name "*.log" -mtime -1 -size +10M`, `find / -perm -4000 2>/dev/null` (SUID files). `locate` uses a database (`updatedb`).
+- Quoting: single quotes literal, double quotes allow `$var`, backticks or `$(cmd)` substitute.
+
+### Editors
+- **vi/vim**: modes (normal, insert `i`, command `:`), `:wq`, `:q!`, `dd`, `yy`, `p`, `/search`, `:%s/a/b/g`. Know it because it is on every box. **nano** is the friendly one (`Ctrl+O` save, `Ctrl+X` exit).
+@cards
+Q: Shell variable vs environment variable?
+A: Environment variables are exported and inherited by child processes; plain shell variables are not.
+Q: Which file runs for login shells, which for interactive non-login?
+A: Login: /etc/profile and ~/.bash_profile or ~/.profile. Non-login interactive: ~/.bashrc.
+Q: How do you reload ~/.bashrc without logging out?
+A: source ~/.bashrc
+Q: Redirect both stdout and stderr to a file?
+A: cmd > file 2>&1 (or cmd &> file).
+Q: > vs >>?
+A: > overwrites, >> appends.
+Q: How do you write to a root-owned file from a pipeline?
+A: ... | sudo tee /path (sudo cmd > file fails because the redirect runs as you).
+Q: What does tee do?
+A: Copies stdin to a file and to stdout.
+Q: Count occurrences of each unique line?
+A: sort | uniq -c (add sort -rn for most common first).
+Q: Command to follow a log live?
+A: tail -f /var/log/file (or journalctl -f).
+Q: Find all SUID files?
+A: find / -perm -4000 2>/dev/null
+Q: Replace text in place across a file?
+A: sed -i 's/old/new/g' file
+Q: What does awk '{print $3}' do?
+A: Prints the third whitespace-separated field of each line.
+Q: Quit vim without saving?
+A: Esc, then :q!
+Q: Which quotes expand variables?
+A: Double quotes; single quotes are literal.
+Q: How do you see what a command name actually runs?
+A: type name, which name, or command -v name.
+@check
+? You run sudo echo "x" > /etc/foo and get Permission denied. Why, and what fixes it?
+a) sudo is not installed; install it
+b) The redirect is done by your unprivileged shell; use echo x | sudo tee /etc/foo
+c) /etc is read-only; remount
+d) echo cannot write files
+= b | The shell opens the file before sudo runs. tee runs as root.
+? Which pipeline prints the five IPs with the most failed SSH logins from an auth log?
+a) grep Failed auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head -5
+b) cat auth.log | head -5
+c) sort auth.log | grep -c Failed
+d) uniq auth.log | tail -5
+= a | Filter, extract the IP field, count uniques, sort by count, take the top five.
+@lab
+Log one-liners
+Create a file with 20 lines of fake "Failed password for root from 10.0.0.X" entries using a loop. Then answer with one pipeline each: how many lines, which IPs, how many from each, and save only the top 3 to a file while still printing them.
+@answer
+`for i in $(seq 1 20); do echo "Failed password for root from 10.0.0.$((i%4+1)) port 22"; done > auth.txt`. `wc -l auth.txt`; `awk '{print $(NF-2)}' auth.txt | sort -u`; `awk '{print $(NF-2)}' auth.txt | sort | uniq -c | sort -rn`; `... | head -3 | tee top3.txt`.
+
+## 1.6 Back up, archive and compress data
+labs: secure-data-sanitization, linux-command-line
+@notes
+### 5-minute start
+`tar -czf test.tgz /etc/hostname` then `tar -tzf test.tgz`. Create, then list. Remember `c` create, `x` extract, `t` list.
+
+### tar and compression
+- `tar -czvf out.tar.gz dir/` create gzip; `-xzvf` extract; `-tzf` list; `-C /dest` extract elsewhere; `-J` xz, `-j` bzip2, `--zstd`.
+- Compressors: `gzip` (fast, common), `bzip2` (smaller, slower), `xz` (smallest, slowest), `zstd` (fast and small, modern). Single-file tools replace the file with `.gz` etc.; `zcat`, `zgrep` read without unpacking. `zip`/`unzip` for cross-platform.
+- Preserve permissions and ownership: tar does as root by default; `--xattrs --acls --selinux` keep extended data.
+
+### Copy and sync
+| tool | use |
+|---|---|
+| `rsync -avz --delete src/ user@host:/dst/` | incremental sync over SSH; trailing slash on source matters; `-n` dry run |
+| `scp` / `sftp` | simple secure copy |
+| `dd if=/dev/sda of=disk.img bs=4M status=progress` | bit-for-bit disk/partition copy; **never swap if/of** |
+| `cp -a` | copy preserving attributes |
+| `ddrescue` | copy failing disks, retries bad sectors |
+| `cpio` | archive format used by initramfs |
+| `dump`/`restore`, `xfsdump` | filesystem-level backups |
+
+### Strategy
+- **3-2-1**: three copies, two media, one off-site. Types: **full**, **incremental** (changed since last backup of any type), **differential** (changed since last full). Restore time: full is fastest, incremental needs the whole chain.
+- Backups must be **tested by restoring**. Encrypt off-site copies. Snapshots (LVM, Btrfs, hypervisor) are quick recovery points, not off-site backups.
+- Databases need a consistent dump (`mysqldump`, `pg_dump`) or a snapshot with the app quiesced.
+- Schedule with **cron** or systemd timers; tools like `restic`, `borg` and `rsnapshot` add dedupe and rotation.
+- Verify integrity with checksums: `sha256sum file`, `sha256sum -c list`.
+@cards
+Q: tar flags to create, extract, list?
+A: c create, x extract, t list (plus z gzip, j bzip2, J xz, f file).
+Q: Which compressor is smallest but slowest: gzip, bzip2, xz?
+A: xz.
+Q: rsync trailing slash on source: what changes?
+A: src/ copies the contents; src copies the directory itself into the destination.
+Q: Preview what rsync would do?
+A: Add -n (--dry-run).
+Q: What does rsync --delete do?
+A: Removes files from the destination that no longer exist in the source (mirror).
+Q: Which tool makes a bit-for-bit copy of a disk?
+A: dd (ddrescue for failing disks).
+Q: Incremental vs differential?
+A: Incremental: changes since the last backup of any kind. Differential: changes since the last full.
+Q: Fastest restore: full, incremental or differential?
+A: Full (differential needs full+latest diff; incremental needs the full chain).
+Q: What is 3-2-1?
+A: 3 copies, on 2 types of media, 1 off-site.
+Q: Why is RAID or a snapshot not a backup?
+A: Same system and failure domain; deletions and corruption propagate or the host's loss takes them too.
+Q: How do you verify a backup file is unchanged?
+A: Compare checksums with sha256sum / sha256sum -c.
+Q: Safe way to back up a live database?
+A: Use its dump tool (mysqldump, pg_dump) or a consistent snapshot.
+@check
+? Sunday full backup, then nightly backups of changes since the previous night. Wednesday the disk dies. What do you restore?
+a) Sunday only
+b) Sunday, Monday, Tuesday nightlies
+c) Tuesday only
+d) Sunday and Tuesday only
+= b | That is an incremental scheme; every step in the chain is needed.
+? Which command copies /srv/data to a remote host, sending only changes, over SSH?
+a) scp -r
+b) rsync -az -e ssh
+c) dd of=
+d) cp -a
+= b | rsync transfers deltas and supports --delete and dry runs.
+@lab
+Backup and prove the restore
+Back up a test directory with tar, store a checksum, delete the original, restore it into a different path, and prove the result is identical. Then do the same with rsync to a second local directory using a dry run first.
+@answer
+`tar -czf /tmp/t.tgz -C ~ testdir`, `sha256sum /tmp/t.tgz > /tmp/t.sum`, `rm -rf ~/testdir`, `mkdir /tmp/r && tar -xzf /tmp/t.tgz -C /tmp/r`, `sha256sum -c /tmp/t.sum`. For rsync: `rsync -avn ~/testdir/ /tmp/mirror/` (preview), then without -n, then `diff -r`. Note that "restored successfully" means you compared it, not that tar printed no errors.
+
+## 1.7 Virtualization on Linux
+labs: virtualization-proxmox
+@notes
+### 5-minute start
+`lscpu | grep -i virtualization` and `lsmod | grep kvm`. If both say yes, this machine can host VMs.
+
+### Concepts
+- **Type 1 (bare metal) hypervisor** runs on hardware: ESXi, Proxmox VE (KVM), Xen, Hyper-V. **Type 2** runs on a host OS: VirtualBox, VMware Workstation. **KVM** is a kernel module that makes Linux itself a type 1 hypervisor; **QEMU** emulates devices and uses KVM for speed; **libvirt** is the management API.
+- Needs CPU extensions (VT-x/AMD-V) enabled in firmware. **Nested virtualization** lets a VM host VMs.
+- **Paravirtual drivers** (virtio) are much faster than emulated hardware: `virtio-blk`, `virtio-net`.
+- Containers share the host kernel; VMs have their own. VMs isolate better, containers start faster.
+
+### Tools
+| tool | use |
+|---|---|
+| `virsh list --all`, `start`, `shutdown`, `destroy`, `define`, `autostart` | manage libvirt guests |
+| `virt-install` | create a VM from CLI (ISO, kickstart, cloud image) |
+| `virt-manager`, `cockpit` | GUI management |
+| `qemu-img create -f qcow2 disk.qcow2 20G` | disk images; `convert`, `info`, `snapshot` |
+| `virt-clone`, `virt-sysprep` | clone and generalize a template |
+- **Disk formats**: `raw` (fast, no features), `qcow2` (thin provisioning, snapshots, compression), `vmdk`, `vdi`. Convert with `qemu-img convert -O`.
+- **Provisioning**: **thin** (allocate on demand, can overcommit) vs **thick**. Use **templates** and cloud-init to build fleets.
+- **Virtual networking**: **NAT** (default `virbr0`, guests reach out, are not reachable), **bridged** (guest on the physical LAN), **host-only/isolated**, **macvtap**. Bridges are created with nmcli or ip.
+- **Snapshots** are fast rollback points, not backups; chains hurt performance. **Live migration** moves a running VM between hosts with shared storage.
+- **Resource tuning**: vCPU count, RAM ballooning, CPU pinning, hugepages. Overcommit works until everyone wakes at once.
+- **Guest tools** (qemu-guest-agent, open-vm-tools) provide clean shutdown, time sync, and IP reporting.
+@cards
+Q: Type 1 vs Type 2 hypervisor?
+A: Type 1 runs directly on hardware (KVM, ESXi, Xen); Type 2 runs as an app on a host OS (VirtualBox, VMware Workstation).
+Q: What are KVM, QEMU and libvirt?
+A: KVM is the kernel hypervisor module; QEMU emulates the hardware; libvirt is the management layer (virsh, virt-manager).
+Q: CPU flags needed for hardware virtualization?
+A: Intel vmx (VT-x) or AMD svm (AMD-V), enabled in firmware.
+Q: Why use virtio drivers?
+A: Paravirtualized devices are far faster than emulated ones.
+Q: Disk format with snapshots and thin provisioning?
+A: qcow2.
+Q: Tool to create or convert VM disk images?
+A: qemu-img.
+Q: Command to list all libvirt VMs including stopped?
+A: virsh list --all
+Q: virsh shutdown vs destroy?
+A: shutdown asks the guest to power off cleanly; destroy is the equivalent of pulling the plug.
+Q: Default libvirt network mode?
+A: NAT through virbr0.
+Q: Bridged vs NAT networking?
+A: Bridged puts the guest on the physical LAN as its own host; NAT hides it behind the host and blocks inbound by default.
+Q: Containers vs VMs?
+A: Containers share the host kernel and start fast; VMs have their own kernel and stronger isolation.
+Q: What is thin provisioning?
+A: Allocating storage as it is used so total promised space can exceed real space.
+Q: Why are snapshots not backups?
+A: They live on the same storage and depend on the base image.
+Q: What do guest agents provide?
+A: Clean shutdown, freeze for consistent snapshots, time sync and IP reporting.
+@check
+? You need a VM to appear on the office LAN with its own IP, reachable by other hosts. Which network type?
+a) NAT
+b) Host-only
+c) Bridged
+d) Isolated
+= c | Bridged attaches the VM NIC to the physical network.
+? Which is a Linux kernel-based type 1 hypervisor?
+a) VirtualBox
+b) KVM
+c) Wine
+d) Docker
+= b | KVM turns the kernel itself into a hypervisor.
+@lab
+Check readiness and make a disk
+Verify the CPU supports virtualization, KVM modules are loaded, create a 5 GB thin qcow2 image, inspect its real size on disk, and take a look at the default libvirt network if libvirt is installed.
+@answer
+`egrep -c '(vmx|svm)' /proc/cpuinfo` (nonzero), `lsmod | grep kvm`, `qemu-img create -f qcow2 t.qcow2 5G`, `qemu-img info t.qcow2` (virtual size 5G vs disk size a few hundred KB), `ls -lh t.qcow2`, `virsh net-list --all` and `virsh net-dumpxml default`.
+
+## 2.1 Manage files, directories, links and special file types
+labs: linux-command-line
+@notes
+### 5-minute start
+`ls -lai` in your home directory. The first column is the inode number, then type and permissions. Knowing what each part means is the objective.
+
+### Everyday commands
+| task | command |
+|---|---|
+| list | `ls -lahR`, `ls -ld dir` (the dir itself), `tree` |
+| navigate | `cd -`, `pwd`, `pushd`/`popd` |
+| copy/move/delete | `cp -a`, `mv`, `rm -r`, `rmdir`, `mkdir -p` |
+| inspect | `file`, `stat`, `du -sh *`, `df -h`, `lsattr` |
+| create | `touch`, `truncate -s`, `install -m 0640 -o u -g g src dst` |
+| find | `find`, `locate`, `which`, `whereis` |
+| wildcards | `*` any, `?` one char, `[a-c]`, `{a,b}` brace expansion |
+- **Absolute** paths start with `/`; **relative** don't. `.` current, `..` parent, `~` home.
+- `rm` has no trash. Use `rm -i`, double-check globs, and never `rm -rf $VAR/` with an unset variable.
+
+### File types (first character of `ls -l`)
+| char | type |
+|---|---|
+| `-` | regular file |
+| `d` | directory |
+| `l` | symbolic link |
+| `b` | block device (disk) |
+| `c` | character device (tty, `/dev/null`) |
+| `p` | named pipe (FIFO) |
+| `s` | socket |
+
+### Links
+- **Inode**: the record holding metadata and data location. A filename is just a directory entry pointing to an inode.
+- **Hard link** (`ln file link`): another name for the **same inode**. Same filesystem only, no directories, file survives until the last link is removed.
+- **Symbolic link** (`ln -s target link`): a small file holding a path. Crosses filesystems, can point to directories, **breaks (dangles)** if the target moves. `readlink -f` resolves it.
+- **Link count** is the second column of `ls -l`.
+
+### Special devices
+`/dev/null` discards, `/dev/zero` supplies zeros, `/dev/random` and `/dev/urandom` supply random bytes, `/dev/tty` your terminal, `/dev/sda` disks, `/dev/loop0` loop devices, `/dev/mapper/*` LVM and LUKS. **Inodes can run out** while space remains: `df -i`.
+@cards
+Q: What does the first character of ls -l tell you?
+A: File type: - file, d directory, l symlink, b block device, c character device, p pipe, s socket.
+Q: Hard link vs symbolic link?
+A: Hard link is another name for the same inode (same filesystem only); symlink is a file containing a path and can cross filesystems.
+Q: What happens to a symlink if its target is deleted?
+A: It dangles (points to nothing).
+Q: What is deleted when you rm one hard link of two?
+A: Only that name; the data stays until the link count reaches 0.
+Q: Command to see inode number and link count?
+A: ls -li or stat.
+Q: How to check inode usage?
+A: df -i.
+Q: What is /dev/null?
+A: A character device that discards everything written to it.
+Q: Difference between /dev/random and /dev/urandom?
+A: Both give cryptographic random bytes; on modern kernels both are suitable and neither blocks after boot seeding.
+Q: Create nested directories in one go?
+A: mkdir -p a/b/c
+Q: Copy preserving permissions, ownership and timestamps?
+A: cp -a (or rsync -a).
+Q: Find files over 100 MB modified in the last 7 days?
+A: find / -type f -size +100M -mtime -7
+Q: Command showing human-readable size per directory?
+A: du -sh * (or du -h --max-depth=1).
+Q: What type is a /dev/sda entry?
+A: Block device (b).
+Q: What does ln -s target name do?
+A: Creates symbolic link "name" pointing to target.
+@check
+? df -h shows 40% free on /var but you cannot create new files. What do you check?
+a) df -i for inode exhaustion
+b) mount -a
+c) lsmod
+d) swapon --show
+= a | Millions of tiny files can use up all inodes while blocks remain.
+? You need a link to a directory on another filesystem. Which type?
+a) hard link
+b) symbolic link
+c) either one
+d) neither
+= b | Hard links cannot span filesystems or point at directories.
+@lab
+Links in action
+Create a file, a hard link and a symlink to it. Show that the hard link shares the inode, then delete the original and see which link still works. Finally create 5 files with brace expansion in one command.
+@answer
+`echo hi > a; ln a b; ln -s a c; ls -li a b c` (a and b share the inode, link count 2). `rm a; cat b` works, `cat c` fails (dangling). `touch f{1..5}.txt`.
+
+## 2.2 Manage users, groups and account files
+labs: linux-command-line, system-hardening-windows-linux
+@notes
+### 5-minute start
+`id` and `getent passwd $USER`. Your UID, groups and the exact line in the account database.
+
+### Account files
+| file | holds |
+|---|---|
+| `/etc/passwd` | `name:x:UID:GID:comment:home:shell` (world-readable) |
+| `/etc/shadow` | password hashes and aging (root only) |
+| `/etc/group` | `name:x:GID:members` |
+| `/etc/gshadow` | group passwords and admins |
+| `/etc/login.defs` | defaults: UID ranges, password aging, umask |
+| `/etc/skel` | template copied into new home directories |
+| `/etc/default/useradd` | defaults for `useradd` |
+- **UID ranges**: 0 is root; system accounts typically 1-999; regular users 1000+ (see `login.defs`). The `x` in passwd means the hash is in shadow. A hash starting `$6$` is SHA-512, `$y$` yescrypt; `!` or `*` means locked or no password.
+- **Shells**: `/bin/bash` interactive; `/usr/sbin/nologin` or `/bin/false` for service accounts. Valid shells list in `/etc/shells`.
+
+### Commands
+| task | command |
+|---|---|
+| add user | `useradd -m -s /bin/bash -G wheel alice` (Debian friendly wrapper: `adduser`) |
+| password | `passwd alice`, `chage -l alice`, `chage -M 90 -W 7 alice`, `chage -d 0 alice` (force change) |
+| modify | `usermod -aG docker alice` (**-a is essential**; without it you replace groups), `usermod -L/-U` lock/unlock, `-s` shell, `-e` expire |
+| delete | `userdel -r alice` (also removes home) |
+| groups | `groupadd`, `groupmod`, `groupdel`, `gpasswd -a user group`, `newgrp` |
+| info | `id`, `groups`, `whoami`, `who`, `w`, `last`, `lastlog`, `getent` |
+- **Primary group** (in passwd) owns new files; **supplementary groups** add access.
+- **umask** (`umask 027`) removes bits from default 666 for files and 777 for directories. 022 gives 644/755.
+- **Login messages**: `/etc/issue`, `/etc/motd`. **Disable an account without deleting**: `usermod -L` plus `-s /sbin/nologin`, expire it with `chage -E 0`.
+- Directory-backed identity (LDAP/SSSD, see 3.1) uses `getent` to show merged results.
+@cards
+Q: What are the fields of /etc/passwd?
+A: name:x:UID:GID:comment:home:shell.
+Q: Where are password hashes stored?
+A: /etc/shadow (root only).
+Q: What does usermod -aG do and why is -a vital?
+A: Appends a supplementary group; without -a the user's groups are replaced.
+Q: Typical UID range for regular users?
+A: 1000 and up (system accounts below, root is 0); defined in /etc/login.defs.
+Q: What does a ! or * in the shadow hash field mean?
+A: The account has no usable password (locked).
+Q: Command to force a password change at next login?
+A: chage -d 0 user (or passwd -e user).
+Q: How do you set a password to expire after 90 days?
+A: chage -M 90 user.
+Q: Delete a user and the home directory?
+A: userdel -r user
+Q: What is /etc/skel for?
+A: Template files copied into every new home directory.
+Q: What shell do service accounts usually get?
+A: /usr/sbin/nologin (or /bin/false).
+Q: Default permissions with umask 022?
+A: Files 644, directories 755.
+Q: Which command shows recent logins and failures?
+A: last (logins), lastb (bad logins), lastlog.
+Q: Lock an account's password without deleting it?
+A: usermod -L user (or passwd -l).
+Q: What does the primary group do?
+A: It becomes the group owner of files the user creates (unless setgid dir).
+@check
+? You ran usermod -G developers alice and alice lost sudo access. Why?
+a) Without -a the supplementary groups were replaced
+b) developers overrides sudo
+c) The shadow file expired
+d) You must restart sshd
+= a | -G alone sets the complete list; -aG appends.
+? A new user's files should be readable only by owner and group (no world access). Which umask?
+a) 000
+b) 022
+c) 027
+d) 077
+= c | 027 gives files 640 and directories 750.
+@lab
+Create a restricted service user
+Make a system user `svcbackup` with no login shell and no home directory login, add to a group `backupops`, set the password to expire never, and prove it cannot log in interactively. Then create a normal user with a 60 day max password age.
+@answer
+`sudo groupadd backupops`, `sudo useradd -r -s /usr/sbin/nologin -G backupops svcbackup`, `sudo su - svcbackup` fails with "This account is currently not available". `getent passwd svcbackup`. Normal user: `sudo useradd -m alice; sudo chage -M 60 alice; sudo chage -l alice`.
+
+## 2.3 Manage processes, jobs, priorities and scheduling
+labs: linux-command-line, operating-systems
+@notes
+### 5-minute start
+`ps aux --sort=-%mem | head -5` then `top`. The processes eating memory and CPU, and the load average.
+
+### Viewing processes
+- `ps aux` (all, BSD style), `ps -ef` (full format with PPID), `ps -eo pid,ppid,stat,cmd`, `pstree -p`, `top`/`htop` (`k` kill, `r` renice), `pgrep -a name`, `lsof -p PID`, `/proc/PID/`.
+- **Load average** (1, 5, 15 minutes): runnable plus uninterruptible tasks; compare to the number of cores.
+- **States** (STAT): `R` running, `S` sleeping, `D` uninterruptible I/O wait (can't kill; usually storage trouble), `T` stopped, `Z` **zombie** (finished, parent hasn't reaped it; kill the parent). `PID 1` is init; **orphans** are adopted by it.
+
+### Signals
+| signal | number | meaning |
+|---|---|---|
+| SIGHUP | 1 | hang up; many daemons reload config |
+| SIGINT | 2 | Ctrl+C |
+| SIGKILL | 9 | immediate, **cannot be caught**; no cleanup |
+| SIGTERM | 15 | polite terminate (default for `kill`) |
+| SIGSTOP / SIGCONT | 19 / 18 | pause / resume |
+| SIGTSTP | 20 | Ctrl+Z |
+`kill PID`, `kill -9 PID`, `killall name`, `pkill -f pattern`. Try 15 before 9.
+
+### Priority
+- **Nice values** -20 (highest priority) to 19 (lowest), default 0. `nice -n 10 cmd`, `renice -n 5 -p PID` (only root may lower the number). `ionice -c3` for idle I/O. `chrt` sets real-time scheduling. `cgroups` and `systemd` limits (`CPUQuota`, `MemoryMax`) cap resources.
+
+### Job control
+`cmd &` background, `Ctrl+Z` suspend, `jobs`, `fg %1`, `bg %1`. `nohup cmd &` survives logout; `disown`; or use `tmux`/`screen` (better: reattach later). `wait`, `timeout 5 cmd`.
+
+### Scheduling
+- **cron**: `crontab -e` per user (`-l` list). Fields: `minute hour day-of-month month day-of-week command`. `*/5 * * * *` every 5 min; `0 2 * * 0` Sunday 02:00. System jobs in `/etc/crontab`, `/etc/cron.d/`, and `/etc/cron.daily|hourly|weekly|monthly`. Access control: `/etc/cron.allow` and `cron.deny`. Cron has a **minimal PATH**, so use absolute paths and redirect output.
+- **at**: one-time job (`at now + 2 hours`, `atq`, `atrm`).
+- **systemd timers**: `.timer` + `.service`, `OnCalendar=`, `systemctl list-timers`, supports `Persistent=true` to catch up after downtime.
+- **anacron** runs missed jobs on machines not always on.
+@cards
+Q: Which signal can a process not catch or ignore?
+A: SIGKILL (9) (and SIGSTOP).
+Q: Default signal sent by kill?
+A: SIGTERM (15).
+Q: What signal commonly makes a daemon reload its config?
+A: SIGHUP (1).
+Q: What is a zombie process and how do you remove it?
+A: A finished process whose parent has not reaped it; fix or kill the parent.
+Q: What does state D mean?
+A: Uninterruptible sleep, usually waiting on I/O (often storage or NFS). It cannot be killed.
+Q: Nice value range and meaning?
+A: -20 (highest priority) to 19 (lowest); default 0.
+Q: Who may lower a nice number (raise priority)?
+A: Only root.
+Q: Cron fields in order?
+A: minute, hour, day of month, month, day of week.
+Q: Cron expression for 02:30 every Sunday?
+A: 30 2 * * 0
+Q: Where do system-wide cron jobs live?
+A: /etc/crontab, /etc/cron.d/, and /etc/cron.hourly|daily|weekly|monthly.
+Q: Why do cron jobs fail with commands that work in your shell?
+A: Minimal environment and PATH; use absolute paths and set variables.
+Q: How do you run a command that survives logout?
+A: nohup cmd &, or use tmux/screen.
+Q: Systemd feature to catch up a missed scheduled job?
+A: Persistent=true in the .timer.
+Q: What does load average of 8.0 on a 4-core box suggest?
+A: Roughly twice as many runnable tasks as cores; the system is overloaded.
+Q: One-time scheduling tool?
+A: at (list with atq).
+@check
+? A process is stuck in state D and kill -9 does nothing. What is the most likely reason?
+a) It is a zombie
+b) It is blocked in uninterruptible I/O, e.g. hung storage
+c) It has nice value 19
+d) It is stopped with SIGTSTP
+= b | D-state processes cannot receive signals until the I/O returns.
+? Which crontab line runs /opt/bk.sh at 01:15 on weekdays?
+a) 15 1 * * 1-5 /opt/bk.sh
+b) 1 15 * * 1-5 /opt/bk.sh
+c) 15 1 1-5 * * /opt/bk.sh
+d) * 1 15 * 1-5 /opt/bk.sh
+= a | minute 15, hour 1, any day-of-month, any month, days 1-5.
+@lab
+Schedule and manage a job
+Write a user crontab line that appends the date to `~/tick.log` every minute with absolute paths, confirm it runs, then replace it with a systemd user timer or a one-off `at` job. Start a `sleep 300` in the background, change its nice value, and terminate it politely.
+@answer
+`crontab -e` then `* * * * * /usr/bin/date >> $HOME/tick.log 2>&1` (cron does not expand `$HOME` in every implementation; write the full path if it doesn't). `tail -f ~/tick.log`. `sleep 300 & renice -n 10 -p $!; kill $!`. Remove with `crontab -r`.
+
+## 2.4 Install software and manage repositories
+labs: linux-server-admin-ubuntu
+@notes
+### 5-minute start
+`apt policy bash` (Debian family) or `dnf info bash` (Red Hat). It shows installed version and where it came from.
+
+### Package managers
+| task | apt/dpkg | dnf/rpm | zypper |
+|---|---|---|---|
+| refresh metadata | `apt update` | `dnf makecache` | `zypper refresh` |
+| install | `apt install pkg` | `dnf install pkg` | `zypper install pkg` |
+| upgrade all | `apt upgrade`, `full-upgrade` | `dnf upgrade` | `zypper update` |
+| remove | `apt remove` (`purge` also removes config) | `dnf remove` | `zypper remove` |
+| search | `apt search` | `dnf search` | `zypper search` |
+| what owns file | `dpkg -S /path` | `rpm -qf /path` | `rpm -qf` |
+| list files | `dpkg -L pkg` | `rpm -ql pkg` | `rpm -ql` |
+| installed | `dpkg -l`, `apt list --installed` | `rpm -qa`, `dnf list installed` | |
+| local file | `dpkg -i x.deb` | `rpm -ivh x.rpm` / `dnf install ./x.rpm` | |
+| verify | `debsums` | `rpm -V pkg` | |
+| history | `/var/log/apt/history.log` | `dnf history` (undo/rollback) | |
+- **Dependencies** are resolved by apt/dnf/zypper (high level), not dpkg/rpm (low level). `apt autoremove` cleans orphans.
+- **Repos**: `/etc/apt/sources.list` and `sources.list.d/`; `/etc/yum.repos.d/*.repo` (`baseurl`, `gpgcheck=1`, `enabled`). **GPG keys** verify package signatures; do not set `gpgcheck=0`. `apt-mark hold` / `dnf versionlock` pins versions. Use `dnf config-manager`, `add-apt-repository`.
+- **Local mirrors and Satellite/WSUS-style servers** keep fleets consistent and offline-capable.
+
+### Other install methods
+- **Source build**: `./configure && make && sudo make install` (installs under `/usr/local`, untracked by the package manager); prefer packages.
+- **Universal formats**: **Flatpak**, **Snap** (sandboxed, bundled dependencies), **AppImage** (single runnable file).
+- **Language ecosystems** (`pip`, `npm`, `cargo`) go in virtual environments, not system Python.
+- **Kernel updates**: keep the previous kernel for rollback; reboot needed (`needs-restarting -r`, `/var/run/reboot-required`). **Live patching** (kpatch, Livepatch) avoids reboots.
+@cards
+Q: Low-level vs high-level package tool on Debian?
+A: dpkg is low level (no dependency resolution); apt resolves dependencies and fetches from repos.
+Q: Low-level vs high-level on Red Hat?
+A: rpm (low level) vs dnf (high level, dependencies and repos).
+Q: Which package owns /usr/bin/ssh?
+A: dpkg -S /usr/bin/ssh (Debian) or rpm -qf /usr/bin/ssh (Red Hat).
+Q: apt remove vs apt purge?
+A: purge also deletes configuration files.
+Q: Where are dnf repositories defined?
+A: /etc/yum.repos.d/*.repo.
+Q: What does gpgcheck=1 do?
+A: Verifies package signatures against the repo's GPG key.
+Q: How do you undo the last dnf transaction?
+A: dnf history undo last (or rollback).
+Q: Hold a package at its current version on Debian?
+A: apt-mark hold pkg.
+Q: Where does make install put software by default?
+A: Under /usr/local, outside the package manager's tracking.
+Q: Snap/Flatpak/AppImage: what do they share?
+A: Self-contained, bundled-dependency formats independent of the distro's package manager.
+Q: How do you list files installed by a package?
+A: dpkg -L pkg or rpm -ql pkg.
+Q: How do you find out whether a reboot is needed after updates?
+A: /var/run/reboot-required (Debian) or needs-restarting -r (Red Hat).
+Q: What is live patching?
+A: Applying kernel security fixes without a reboot (kpatch, Livepatch).
+Q: Why use a virtualenv for pip packages?
+A: To avoid conflicts with system Python packages the OS depends on.
+@check
+? You have a downloaded .rpm with missing dependencies. Best install method on RHEL?
+a) rpm -i --nodeps
+b) dnf install ./pkg.rpm
+c) tar -xf pkg.rpm
+d) make install
+= b | dnf resolves dependencies from the configured repos for a local file.
+? You want to know which package supplied /etc/ssh/sshd_config on Ubuntu.
+a) apt search sshd_config
+b) dpkg -S /etc/ssh/sshd_config
+c) ls -l /etc/ssh
+d) apt policy /etc/ssh
+= b | dpkg -S maps a path to its package.
+@lab
+Package forensics
+On a Debian or RPM system: find which package owns `/bin/ls`, list the files of that package, verify the installed files against the database, and show the repo and version it came from.
+@answer
+Debian: `dpkg -S /bin/ls` (coreutils), `dpkg -L coreutils | head`, `debsums coreutils` (install debsums if needed), `apt policy coreutils`. RPM: `rpm -qf /bin/ls`, `rpm -ql coreutils`, `rpm -V coreutils` (silence means unchanged), `dnf info coreutils`.
+
+## 2.5 Configure common services and daemons
+labs: linux-server-admin-ubuntu
+@notes
+### 5-minute start
+`sudo ss -tlpn` shows what is listening. Every line is a service you are responsible for configuring or removing.
+
+### Core pattern for every service
+1. Install the package. 2. Edit the config in `/etc`. 3. **Validate** the config. 4. `systemctl enable --now` and `reload`/`restart`. 5. Open the firewall port. 6. Check logs. 7. Test from a client.
+
+### Services and what to remember
+| service | package/daemon | config | key points |
+|---|---|---|---|
+| **OpenSSH** | `sshd` | `/etc/ssh/sshd_config` | 22/tcp. `PermitRootLogin no`, `PasswordAuthentication no`, `AllowUsers`. Validate `sshd -t`. Keys in `~/.ssh/authorized_keys` (700 dir, 600 file). `ssh-keygen -t ed25519`, `ssh-copy-id`, `~/.ssh/config`, `-L/-R/-D` tunnels |
+| **Web** | Apache `httpd`/`apache2`, **nginx** | `/etc/httpd/`, `/etc/apache2/`, `/etc/nginx/` | 80/443. vhosts (server blocks), docroot `/var/www`, test with `apachectl configtest`, `nginx -t`. Reverse proxy and TLS termination |
+| **DNS** | BIND `named`, `unbound`, `dnsmasq` | `/etc/named.conf`, zone files | 53 UDP/TCP. Records A, AAAA, CNAME, MX, NS, TXT, PTR, SOA. `named-checkconf`, `named-checkzone`. Zone serial must increase |
+| **DHCP** | `dhcpd`, `kea`, `dnsmasq` | `/etc/dhcp/dhcpd.conf` | scopes, leases, reservations by MAC |
+| **Mail** | Postfix, Dovecot | `/etc/postfix/main.cf` | SMTP 25/587, IMAP 143/993, POP3 110/995. `postqueue -p`, `mailq` |
+| **File sharing** | NFS, Samba | `/etc/exports`, `smb.conf` | see 1.3. `testparm` validates Samba |
+| **Time** | `chronyd`, `systemd-timesyncd` | `/etc/chrony.conf` | NTP 123/udp. `chronyc sources`, `timedatectl`. Kerberos needs clocks within 5 minutes |
+| **Logging** | `rsyslog`, `journald` | `/etc/rsyslog.conf` | facility.priority rules, remote log forwarding (514 or 6514 TLS) |
+| **Database** | MariaDB/MySQL, PostgreSQL | `/etc/my.cnf`, `postgresql.conf`, `pg_hba.conf` | 3306, 5432; bind address matters |
+| **Printing** | CUPS | `/etc/cups/` | 631, web UI |
+| **Proxy/LB** | Squid, HAProxy | | 3128 / frontends and backends |
+| **Remote desktop / VNC / xrdp** | | | 5900 / 3389 |
+- **SELinux and firewalls bite first.** New port or path? `semanage port -a -t http_port_t -p tcp 8080`, `restorecon -Rv /srv/web`, `firewall-cmd --add-service=http --permanent`.
+- Prefer **reload** to **restart** when supported (keeps connections).
+@cards
+Q: Command to validate sshd_config before restarting?
+A: sshd -t.
+Q: Command to test nginx config?
+A: nginx -t.
+Q: Apache config test command?
+A: apachectl configtest (or httpd -t).
+Q: Where do sshd authorized keys live and what permissions?
+A: ~/.ssh/authorized_keys; ~/.ssh 700, file 600.
+Q: Create a modern SSH key pair?
+A: ssh-keygen -t ed25519.
+Q: Which sshd_config options harden remote login?
+A: PermitRootLogin no, PasswordAuthentication no, AllowUsers/AllowGroups.
+Q: DNS record types: mail, alias, reverse?
+A: MX, CNAME, PTR.
+Q: What must change when you edit a BIND zone file?
+A: The SOA serial must increase, then reload named.
+Q: Ports: SMTP, submission, IMAPS, POP3S?
+A: 25, 587, 993, 995.
+Q: Default NTP port and chrony status command?
+A: UDP 123; chronyc sources (or chronyc tracking).
+Q: Why must clocks be in sync for Kerberos?
+A: Tickets include timestamps; skew over about 5 minutes breaks authentication.
+Q: Web server serves files from where by default?
+A: /var/www (varies, e.g. /var/www/html).
+Q: Reload vs restart a service?
+A: Reload re-reads config without dropping connections; restart stops and starts it.
+Q: Samba config validation tool?
+A: testparm.
+Q: Service listening on 8080 is blocked despite the firewall being open on RHEL. First suspect?
+A: SELinux port labeling (semanage port).
+@check
+? You changed sshd_config over an SSH session. Safest approach?
+a) Restart immediately
+b) Run sshd -t, keep the current session open, reload, and test a second login before closing
+c) Reboot
+d) Disable the firewall first
+= b | A typo or bad option can lock you out; always keep a working session.
+? Which DNS record maps a hostname to an IPv6 address?
+a) A
+b) AAAA
+c) PTR
+d) SRV
+= b | AAAA is IPv6; A is IPv4.
+@lab
+Harden and test SSH
+In a VM: generate an ed25519 key, install it for a test user, disable password login and root login, validate, reload, and prove password auth is refused while key auth works. Keep a second terminal open the whole time.
+@answer
+`ssh-keygen -t ed25519`, `ssh-copy-id user@host`, edit `/etc/ssh/sshd_config.d/10-hard.conf` with `PasswordAuthentication no` and `PermitRootLogin no`, `sudo sshd -t`, `sudo systemctl reload sshd` (ssh on Debian). Test `ssh -o PubkeyAuthentication=no user@host` which should say "Permission denied (publickey)". Log in again with the key.
+
+## 2.6 Manage systemd units, targets and logs
+labs: linux-server-admin-ubuntu
+@notes
+### 5-minute start
+`systemctl status ssh` (or `sshd`) then `journalctl -u ssh -n 20`. State, recent logs, and which unit file it came from.
+
+### Core commands
+| task | command |
+|---|---|
+| state | `systemctl status unit`, `is-active`, `is-enabled`, `is-failed` |
+| run now | `start`, `stop`, `restart`, `reload` |
+| at boot | `enable`, `disable`, `enable --now`, `mask` (cannot start at all), `unmask` |
+| list | `systemctl list-units --failed`, `list-unit-files`, `list-timers`, `list-dependencies` |
+| files | `systemctl cat unit`, `systemctl edit unit` (drop-in override), `systemctl daemon-reload` after editing units |
+| boot analysis | `systemd-analyze`, `systemd-analyze blame`, `critical-chain` |
+| power | `systemctl reboot`, `poweroff`, `rescue`, `emergency` |
+
+### Unit types
+`.service` (daemons), `.socket` (socket activation), `.timer`, `.mount`, `.automount`, `.target` (groups, like runlevels), `.path`, `.slice` (cgroup resource trees), `.device`.
+- **Locations**: `/usr/lib/systemd/system/` (vendor, don't edit), `/etc/systemd/system/` (admin, overrides vendor), `/run/systemd/system/`.
+- **Targets** replace runlevels: `poweroff.target` (0), `rescue.target` (1), `multi-user.target` (3), `graphical.target` (5), `reboot.target` (6). `systemctl get-default`, `set-default`, `isolate`.
+
+### Anatomy of a service unit
+```
+[Unit]
+Description=Demo app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=demo
+ExecStart=/usr/local/bin/demo
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+- `Requires=` hard dependency, `Wants=` soft, `After=`/`Before=` ordering only. `Type=` simple, forking, oneshot, notify. `Restart=` policies. Hardening options: `ProtectSystem=`, `PrivateTmp=`, `NoNewPrivileges=`, `MemoryMax=`.
+- **Timers**: `OnCalendar=*-*-* 02:00:00`, `OnBootSec=`, `Persistent=true`; pair with a `.service` of the same name.
+
+### Logs: journald
+`journalctl -u unit`, `-b` (this boot, `-b -1` previous), `-f` follow, `-p err` priority, `--since "1 hour ago"`, `-k` kernel, `_PID=`. Persistent storage requires `/var/log/journal/` (or `Storage=persistent`). Size limits in `/etc/systemd/journald.conf`. `rsyslog` still writes `/var/log/messages` or `syslog`.
+@cards
+Q: Which command makes a service start at boot and now?
+A: systemctl enable --now unit.
+Q: What does systemctl mask do?
+A: Links the unit to /dev/null so it cannot be started by anyone or any dependency.
+Q: After editing a unit file, what must you run?
+A: systemctl daemon-reload (then restart the service).
+Q: Where should custom or overriding unit files go?
+A: /etc/systemd/system/ (or a drop-in via systemctl edit); never edit /usr/lib/systemd/system.
+Q: Which target equals the old runlevel 3 and 5?
+A: multi-user.target (3), graphical.target (5).
+Q: Change the default boot target?
+A: systemctl set-default multi-user.target.
+Q: After= vs Requires=?
+A: After= only orders startup; Requires= creates a hard dependency. They are often used together.
+Q: What does Restart=on-failure do?
+A: Restarts the service if it exits non-zero or is killed, not on clean exit.
+Q: View logs for one unit since boot?
+A: journalctl -u unit -b.
+Q: View logs of the previous boot?
+A: journalctl -b -1 (needs persistent journal).
+Q: Which command shows what slowed boot?
+A: systemd-analyze blame (critical-chain for the path).
+Q: How do you list failed units?
+A: systemctl --failed.
+Q: Timer OnCalendar vs OnBootSec?
+A: OnCalendar uses a wall-clock schedule; OnBootSec is relative to boot.
+Q: Boot to a minimal shell once for repair?
+A: Add systemd.unit=rescue.target on the kernel line (or emergency.target).
+@check
+? You created /etc/systemd/system/demo.service but systemctl start demo says unit not found. What did you forget?
+a) systemctl daemon-reload
+b) chmod 777
+c) reboot only
+d) systemctl mask demo
+= a | systemd must re-read unit files after changes.
+? A service must start only after the network is fully up. Which line?
+a) After=network-online.target with Wants=network-online.target
+b) Before=network.target
+c) Conflicts=network.target
+d) WantedBy=network.target
+= a | Order after network-online and pull it in with Wants.
+@lab
+Write your own service and timer
+Create a oneshot service that writes the date to `/tmp/demo.log`, a timer that fires it every 2 minutes, enable the timer, and read the result with journalctl and the log file.
+@answer
+Service: `[Service] Type=oneshot ExecStart=/bin/sh -c 'date >> /tmp/demo.log'`. Timer: `[Timer] OnBootSec=1min OnUnitActiveSec=2min` and `[Install] WantedBy=timers.target`. `sudo systemctl daemon-reload; sudo systemctl enable --now demo.timer; systemctl list-timers; journalctl -u demo.service`.
+
+## 2.7 Run containers: images, volumes and networking
+labs: virtualization-proxmox
+@notes
+### 5-minute start
+`podman run --rm alpine echo hi` (or `docker run`). Pull an image, run a throwaway container, and it is gone.
+
+### Concepts
+- A container is a **process with isolated namespaces** (pid, net, mount, user, ...) and **cgroup** limits, started from an **image** (read-only layers). It shares the host kernel.
+- **Runtimes/engines**: **Docker** (daemon, root by default), **Podman** (daemonless, rootless-friendly, Docker-compatible CLI, `podman generate systemd` / **Quadlet**), containerd and CRI-O (under Kubernetes), **LXC/LXD** (system containers), **Buildah** and **Skopeo** (build and copy images).
+- **Registries**: Docker Hub, quay.io, ghcr.io, private ones. Always pin tags or digests; verify provenance.
+
+### Commands (docker and podman are the same)
+| task | command |
+|---|---|
+| images | `pull`, `images`, `rmi`, `build -t name .`, `tag`, `push`, `history` |
+| run | `run -d --name web -p 8080:80 -v data:/data -e KEY=val --restart unless-stopped nginx` |
+| inspect | `ps -a`, `logs -f`, `inspect`, `stats`, `top`, `exec -it web sh` |
+| lifecycle | `stop`, `start`, `rm`, `system prune` |
+| copy | `cp` |
+| networks | `network ls/create/inspect`, `--network` |
+| volumes | `volume create/ls/inspect/rm` |
+- **Dockerfile** keywords: `FROM`, `RUN`, `COPY`, `ENV`, `WORKDIR`, `EXPOSE`, `USER`, `ENTRYPOINT`, `CMD`. Each instruction is a cached layer; order for cache reuse; use small base images and a **non-root `USER`**.
+
+### Storage and networking
+- Container filesystem is **ephemeral**. Persist with **named volumes** (managed) or **bind mounts** (host path; SELinux needs `:Z`). `tmpfs` for RAM.
+- Network drivers: **bridge** (default, NAT, `-p host:container` publishes), **host** (shares host network), **none**, **macvlan**, **overlay** (multi-host). Containers on a user-defined bridge resolve each other by name.
+- **Compose**: `compose.yaml` defines services, networks and volumes; `docker compose up -d`, `down`, `logs`, `ps`.
+- **Security basics**: rootless where possible, drop capabilities, read-only root fs, no `--privileged`, don't mount the Docker socket into containers, scan images (Trivy), don't bake secrets into images.
+@cards
+Q: Container vs image?
+A: An image is the read-only template of layers; a container is a running instance with a writable layer.
+Q: Which Linux features isolate containers?
+A: Namespaces (isolation) and cgroups (resource limits).
+Q: Podman vs Docker key difference?
+A: Podman is daemonless and rootless-capable with a compatible CLI; Docker uses a root daemon by default.
+Q: Publish container port 80 on host port 8080?
+A: -p 8080:80
+Q: Persist container data?
+A: Use a named volume (-v name:/path) or a bind mount (-v /host:/path).
+Q: Why add :Z to a bind mount on SELinux hosts?
+A: It relabels the content so the container may access it.
+Q: Command to get a shell in a running container?
+A: docker exec -it name sh
+Q: Default Docker network mode?
+A: bridge (NAT through docker0).
+Q: Host network mode?
+A: The container shares the host's network stack; no port mapping.
+Q: Dockerfile CMD vs ENTRYPOINT?
+A: ENTRYPOINT is the fixed executable; CMD supplies default arguments that can be overridden.
+Q: Tool that defines multi-container apps in YAML?
+A: Docker/Podman Compose (compose.yaml).
+Q: Why run containers as a non-root USER?
+A: A breakout or app bug then has fewer privileges.
+Q: Remove all stopped containers and unused data?
+A: docker system prune (careful).
+Q: What is OCI?
+A: Open Container Initiative: the standard for image and runtime formats.
+Q: What is --restart unless-stopped?
+A: Restart policy that revives the container after crash or reboot unless you stopped it.
+@check
+? A container's database lost all data after being recreated. What was missing?
+a) A persistent volume for the data directory
+b) A larger image
+c) --privileged
+d) host networking
+= a | The writable layer disappears with the container; data needs a volume.
+? Which is true of containers compared with VMs?
+a) They each run their own kernel
+b) They share the host kernel
+c) They need a hypervisor
+d) They cannot be limited
+= b | Shared kernel is why they are light, and why kernel exploits matter.
+@lab
+Run, persist, inspect
+Run nginx publishing port 8080 with a named volume holding a custom index.html, curl it, destroy and recreate the container, and prove the page survived. Then show the container's IP and its limits with inspect.
+@answer
+`docker volume create web`, `docker run -d --name w -p 8080:80 -v web:/usr/share/nginx/html nginx`, `docker exec w sh -c 'echo hello > /usr/share/nginx/html/index.html'`, `curl localhost:8080`, `docker rm -f w`, rerun the same run command (with the volume), `curl` again. `docker inspect w | grep -i ipaddress`, `docker stats --no-stream`.
+
+## 3.1 Authentication and identity: PAM, LDAP, Kerberos, SSSD and logging
+labs: active-directory, log-analysis
+@notes
+### 5-minute start
+`ls /etc/pam.d` and `getent passwd | wc -l`. PAM decides how logins work; `getent` shows local plus directory users merged.
+
+### PAM (Pluggable Authentication Modules)
+- Per-service config in `/etc/pam.d/` (sshd, login, sudo, passwd). Each line: `type  control  module  args`.
+- **Types**: `auth` (prove who you are), `account` (is the account allowed now: expired, time limits), `password` (changing credentials), `session` (setup/teardown: limits, mounts).
+- **Controls**: `required` (must pass, keep evaluating), `requisite` (fail immediately), `sufficient` (success ends stack if no earlier required failed), `optional`, `include`/`substack`. Order of lines matters.
+- **Useful modules**: `pam_unix` (local passwords), `pam_pwquality` (complexity), `pam_faillock` (lockout after failures), `pam_limits` (`/etc/security/limits.conf`), `pam_access`, `pam_time`, `pam_sss` (SSSD), `pam_google_authenticator` (TOTP), `pam_wheel`. Editing PAM wrongly can lock everyone out: keep a root shell open.
+- `/etc/nsswitch.conf` tells the system where to look up users, groups, hosts (`passwd: files sss`).
+
+### Directory services
+- **LDAP**: tree-structured directory (DN like `uid=alice,ou=people,dc=corp,dc=com`). 389/tcp, **636/tcp LDAPS** or StartTLS. Tools: `ldapsearch -x -H ldaps://host -b "dc=corp,dc=com" "(uid=alice)"`. Servers: OpenLDAP, 389-DS, FreeIPA; Active Directory speaks LDAP.
+- **Kerberos**: ticket-based SSO. The **KDC** issues a TGT (`kinit user`, `klist`, `kdestroy`); services accept service tickets. Needs working **DNS and time sync (within ~5 min)**. Config `/etc/krb5.conf`, keytabs for services. Port 88.
+- **SSSD** caches and brokers identities and auth from LDAP/AD/IPA so logins work offline: `/etc/sssd/sssd.conf` (**mode 600**), `sssctl domain-status`, `sss_cache -E`, `id user@domain`. Join AD with **`realm join`** (realmd) and `realm list`.
+- **Winbind/Samba** is the alternative AD integration for SMB-heavy setups.
+- **Single sign-on, SAML/OIDC** are used by web apps, not by PAM directly.
+
+### Logging and auditing of auth
+`/var/log/auth.log` (Debian) or `/var/log/secure` (Red Hat), `journalctl _COMM=sshd`, `last`, `lastb`, `faillock --user alice --reset`. `auditd` records syscalls and file access (see 3.6). Centralize logs with rsyslog or a forwarder so an intruder can't erase local evidence.
+@cards
+Q: What are the four PAM management types?
+A: auth, account, password, session.
+Q: required vs requisite vs sufficient?
+A: required must pass but evaluation continues; requisite fails immediately on failure; sufficient ends the stack with success if it passes (and no earlier required failed).
+Q: Where is PAM configured?
+A: /etc/pam.d/ (one file per service).
+Q: PAM module for lockout after failed logins?
+A: pam_faillock (older: pam_tally2).
+Q: PAM module for password complexity?
+A: pam_pwquality.
+Q: Which file sets where users/groups/hosts are looked up?
+A: /etc/nsswitch.conf.
+Q: LDAP ports?
+A: 389 (plain/StartTLS) and 636 (LDAPS).
+Q: Format of an LDAP distinguished name?
+A: Comma-separated attributes from leaf to root, e.g. uid=alice,ou=people,dc=corp,dc=com.
+Q: Kerberos port and the two requirements?
+A: UDP/TCP 88; working DNS and synchronized clocks.
+Q: Commands to get and view a Kerberos ticket?
+A: kinit user, then klist.
+Q: What does SSSD do?
+A: Brokers and caches identity and authentication from LDAP, AD or IPA, enabling offline logins.
+Q: Required permissions on sssd.conf?
+A: 0600, owned by root, or sssd refuses to start.
+Q: Command to join a Linux host to Active Directory?
+A: realm join domain.example (realmd).
+Q: Where are SSH login failures logged on Debian vs Red Hat?
+A: /var/log/auth.log vs /var/log/secure (also journalctl -u ssh/sshd).
+Q: How do you unlock a user locked by faillock?
+A: faillock --user name --reset.
+@check
+? Users authenticate against AD through SSSD but cannot log in when the AD server is down, even after logging in yesterday. What's most likely misconfigured?
+a) cache_credentials is off in sssd.conf
+b) PAM is installed
+c) The ESP is full
+d) umask is 022
+= a | SSSD can cache credentials for offline logins when enabled.
+? Kerberos login fails with "clock skew too great". Fix?
+a) Open port 389
+b) Sync time with chrony/NTP
+c) Replace the keytab
+d) Change shell
+= b | Tickets are time-stamped and tolerate only a few minutes of drift.
+@lab
+Read a PAM stack
+Open `/etc/pam.d/sshd` (or `sudo`) and annotate each line: type, control, module, and what it does. Then add a lockout rule on a test VM only, by reading the distro's faillock guidance, and trigger it with wrong passwords.
+@answer
+Typical: `auth required pam_faillock.so preauth`, `auth sufficient pam_unix.so`, `auth [default=die] pam_faillock.so authfail`, `account required pam_faillock.so`. Verify with `faillock`, reset with `faillock --user test --reset`. Test only with a second root session open so you cannot lock yourself out. Document what each control flag means in your own notes.
+
+## 3.2 Firewalls and NAT: firewalld, nftables, iptables, UFW
+labs: firewalls-pfsense, networking-tcp-ip-dhcp-nat-subnets
+@notes
+### 5-minute start
+`sudo firewall-cmd --list-all` (Red Hat) or `sudo ufw status verbose` (Ubuntu) or `sudo nft list ruleset`. That is the current policy.
+
+### Where the pieces fit
+**netfilter** is the kernel packet filter. **nftables** is the modern front end (replaces **iptables**). **firewalld** (zones, services), **UFW** (simple) and others generate rules for it.
+
+### firewalld
+| task | command |
+|---|---|
+| state | `firewall-cmd --state`, `--get-active-zones`, `--list-all` |
+| allow service | `firewall-cmd --zone=public --add-service=https --permanent` |
+| allow port | `--add-port=8443/tcp --permanent` |
+| remove | `--remove-service=...` |
+| apply | `firewall-cmd --reload` |
+| rich rule | `--add-rich-rule='rule family=ipv4 source address=10.0.0.5 port port=22 protocol=tcp accept'` |
+| NAT/masquerade | `--add-masquerade`, port forward `--add-forward-port=port=80:proto=tcp:toport=8080` |
+| emergency | `--panic-on` drops everything |
+- **Runtime vs permanent**: without `--permanent` the rule vanishes at reload; with it, you must reload to activate. Zones (drop, block, public, external, internal, dmz, work, home, trusted) bind to interfaces/sources and set trust.
+
+### nftables and iptables
+```
+$ sudo nft add table inet filter
+$ sudo nft add chain inet filter input '{ type filter hook input priority 0; policy drop; }'
+$ sudo nft add rule inet filter input ct state established,related accept
+$ sudo nft add rule inet filter input iif lo accept
+$ sudo nft add rule inet filter input tcp dport 22 accept
+$ sudo nft list ruleset
+```
+- iptables: tables (**filter, nat, mangle, raw**), chains (**INPUT, OUTPUT, FORWARD**, PREROUTING, POSTROUTING). `iptables -A INPUT -p tcp --dport 22 -j ACCEPT`, `-L -n -v --line-numbers`, `-I` insert at position, `-D` delete. **Rule order matters, first match wins.** Persist with `iptables-save > file` / `netfilter-persistent` / `nft list ruleset > /etc/nftables.conf`.
+- **Stateful** rule: accept `ESTABLISHED,RELATED` first, then allow new connections to specific ports. **Default drop** policy with explicit allows (allow-list).
+- **UFW**: `ufw default deny incoming`, `ufw allow 22/tcp`, `ufw limit ssh`, `ufw enable`, `ufw status numbered`.
+
+### NAT and forwarding
+- **SNAT/masquerade** rewrites the source for outbound traffic (POSTROUTING); **DNAT** rewrites the destination for port forwarding (PREROUTING).
+- A Linux box routes only if **`net.ipv4.ip_forward=1`** (sysctl, make persistent).
+- **TCP wrappers** (`/etc/hosts.allow`/`deny`) are legacy. **fail2ban** bans IPs after repeated failures by adding firewall rules.
+@cards
+Q: Relationship of netfilter, nftables, iptables and firewalld?
+A: netfilter is the kernel framework; nftables and iptables configure it; firewalld/UFW are friendlier front ends.
+Q: firewalld --permanent: what must follow?
+A: firewall-cmd --reload to activate permanent rules.
+Q: Allow HTTPS in firewalld permanently?
+A: firewall-cmd --add-service=https --permanent && firewall-cmd --reload
+Q: iptables built-in chains?
+A: INPUT, OUTPUT, FORWARD (plus PREROUTING, POSTROUTING in nat).
+Q: Which iptables table does NAT?
+A: nat.
+Q: What does first-match-wins mean for rule order?
+A: The first rule matching a packet decides; put specific rules before general ones.
+Q: Why accept ESTABLISHED,RELATED early?
+A: So replies to allowed outbound traffic pass without a rule per connection (stateful inspection).
+Q: DNAT vs SNAT?
+A: DNAT changes destination (port forward, PREROUTING); SNAT/masquerade changes source (outbound, POSTROUTING).
+Q: Sysctl to let Linux route between interfaces?
+A: net.ipv4.ip_forward=1.
+Q: UFW: allow SSH and rate-limit it?
+A: ufw limit ssh (or ufw allow 22/tcp).
+Q: What does fail2ban do?
+A: Watches logs and temporarily bans IPs with repeated failures via firewall rules.
+Q: Default policy best practice?
+A: Default deny inbound, allow only what is needed.
+Q: Make iptables rules survive reboot?
+A: Save with iptables-save and restore at boot (netfilter-persistent or service).
+Q: Zone for an interface facing the internet vs trusted LAN in firewalld?
+A: external/public vs internal/trusted.
+Q: Quick lockout-safe test technique?
+A: Schedule a rollback (at/sleep then flush) or use a second session before applying remote firewall changes.
+@check
+? You added a firewalld rule with --add-port=9000/tcp (no --permanent). After a reload, port 9000 is closed. Why?
+a) Runtime rules are lost on reload
+b) Port 9000 is reserved
+c) SELinux removed it
+d) nft overrode it
+= a | Without --permanent the rule exists only in the running configuration.
+? A router box with two NICs does not forward packets. What is missing?
+a) ip_forward=1
+b) A bridge
+c) A larger MTU
+d) PAM
+= a | Forwarding is off by default.
+@lab
+Default-deny with SSH allowed
+On a VM with console access: set default deny inbound, allow SSH from one source and HTTP from anywhere, verify with `nmap` or `nc` from another host, and then test that established sessions survive. Finish by removing everything.
+@answer
+UFW: `ufw default deny incoming; ufw allow from 192.168.1.10 to any port 22 proto tcp; ufw allow 80/tcp; ufw enable`. Verify `ufw status numbered`, `nc -zv vm 22`, `nc -zv vm 80`, `nc -zv vm 25` (closed). firewalld equivalent: rich rule for 22 and `--add-service=http`. Undo with `ufw disable` or `ufw reset`.
+
+## 3.3 Harden the OS: sudo, permissions, ACLs, attributes, SELinux and AppArmor
+labs: system-hardening-windows-linux
+@notes
+### 5-minute start
+`ls -l /etc/shadow /etc/passwd`, `sudo -l`, `getenforce`. Permissions, your sudo rights, MAC status.
+
+### Permissions
+- `rwx` for **user, group, other**. Numeric: r=4 w=2 x=1 (`chmod 640 file`, symbolic `chmod g+w,o-rwx file`). `chown user:group`, `chgrp`. On directories: r list names, w create/delete entries, x enter.
+- **Special bits**: **SUID** (4000: runs as file owner, e.g. `passwd`), **SGID** (2000: runs as group; on a directory, new files inherit the group), **sticky** (1000, on dirs like `/tmp`: only owner can delete). Audit: `find / -perm -4000 -type f 2>/dev/null`.
+- **ACLs**: finer than owner/group/other. `setfacl -m u:alice:rw file`, `setfacl -m d:g:dev:rwx dir` (default ACL for new files), `getfacl`, `setfacl -b` remove all. A `+` after the permission string means an ACL exists.
+- **File attributes**: `chattr +i file` (immutable: nobody, even root, can modify or delete until removed), `+a` (append only; for logs), `lsattr`.
+
+### sudo and su
+- `su -` (switch user, need their password), `sudo cmd` (run as another user with **your** password, logged). `visudo` edits `/etc/sudoers` and `/etc/sudoers.d/*` with syntax check. Example: `alice ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart nginx`. `%wheel`/`%sudo` group. Least privilege: allow specific commands, avoid `ALL`, and beware shell escapes (editors, `less`) in allowed commands. `sudo -l` lists, `sudo -u user`, logs to auth log or `/var/log/sudo.log`. **polkit** grants fine-grained desktop/service privileges.
+
+### Mandatory access control
+- **SELinux** (Red Hat family): modes **enforcing**, **permissive** (logs only), **disabled**. `getenforce`, `setenforce 0|1` (temporary), `/etc/selinux/config` (persistent; changing from disabled needs relabel). **Labels** (context) `user:role:type:level`; the **type** matters: `ls -Z`, `ps -Z`, `id -Z`.
+  - Fix labels: `restorecon -Rv /path`, set a persistent mapping: `semanage fcontext -a -t httpd_sys_content_t "/srv/web(/.*)?"` then `restorecon`. Booleans: `getsebool -a`, `setsebool -P httpd_can_network_connect on`. Ports: `semanage port -a -t http_port_t -p tcp 8080`. Denials: `ausearch -m avc -ts recent`, `sealert`, `audit2why`. **Do not disable SELinux to fix a problem**; read the denial.
+- **AppArmor** (Debian/Ubuntu/SUSE): path-based profiles in `/etc/apparmor.d/`; `aa-status`, `aa-enforce`, `aa-complain`, `apparmor_parser -r`.
+
+### System hardening checklist
+- Remove unneeded packages and services (`systemctl disable`), close unused ports (`ss -tulpn`), keep patched, **disable root SSH and passwords**, `noexec,nosuid,nodev` on `/tmp`, `/var/tmp`, `/dev/shm`, restrict `su` to `wheel` (`pam_wheel`), set a **GRUB password**, restrict `cron`/`at`, secure kernel parameters (`kernel.randomize_va_space=2`, `net.ipv4.conf.all.rp_filter=1`, `net.ipv4.tcp_syncookies=1`, ignore redirects/source routing), set legal **banners** (`/etc/issue.net`, sshd `Banner`), enable **auditd**, and use a CIS benchmark as a target.
+@cards
+Q: What does chmod 640 mean?
+A: Owner read/write, group read, others none.
+Q: Meaning of SUID on an executable?
+A: It runs with the file owner's privileges rather than the caller's.
+Q: What does the sticky bit do on /tmp?
+A: Users may delete only their own files in that directory.
+Q: SGID on a directory?
+A: New files inherit the directory's group.
+Q: Which command sets an ACL for a user?
+A: setfacl -m u:alice:rw file (view with getfacl).
+Q: How can you tell a file has an ACL in ls -l?
+A: A + after the permission string.
+Q: What does chattr +i do?
+A: Makes the file immutable; nobody can modify, rename or delete it until -i.
+Q: chattr +a?
+A: Append-only; useful for logs.
+Q: How do you safely edit sudoers?
+A: visudo (syntax-checks; use /etc/sudoers.d for drop-ins).
+Q: sudo vs su password?
+A: sudo asks for your own password; su asks for the target user's.
+Q: SELinux modes?
+A: Enforcing (blocks and logs), permissive (logs only), disabled.
+Q: Fix wrong SELinux file labels?
+A: restorecon -Rv path (and semanage fcontext for a persistent rule).
+Q: Allow a web server to connect out to the network under SELinux?
+A: setsebool -P httpd_can_network_connect on.
+Q: Where do you find SELinux denials?
+A: ausearch -m avc, /var/log/audit/audit.log, sealert / audit2why.
+Q: AppArmor vs SELinux model?
+A: AppArmor uses path-based profiles; SELinux uses labels (types) on every object.
+Q: How can an allowed sudo command be abused?
+A: Commands with shell escapes (vi, less, find, awk) can spawn a root shell.
+@check
+? A web server cannot read files you copied into /srv/web even though Unix permissions are fine, and SELinux is enforcing. First fix?
+a) setenforce 0 permanently
+b) semanage fcontext + restorecon to give the right type
+c) chmod 777
+d) Reboot into rescue
+= b | The files carry the wrong label; relabel rather than disable.
+? You must stop everyone, including root, from changing /etc/resolv.conf accidentally. Which?
+a) chmod 000
+b) chattr +i
+c) chown nobody
+d) setfacl -b
+= b | The immutable attribute blocks writes, renames and deletion.
+@lab
+Permissions puzzle
+Create a shared directory `/srv/team` where members of group `team` can add and edit files, new files automatically belong to `team`, users can't delete each other's files, and a user `auditor` has read-only access through an ACL.
+@answer
+`groupadd team; mkdir /srv/team; chgrp team /srv/team; chmod 3770 /srv/team` (SGID 2 + sticky 1 + rwxrwx---), then `setfacl -m u:auditor:rx /srv/team; setfacl -m d:u:auditor:rx /srv/team`. Test as different users with `touch` and `rm`. `getfacl /srv/team` to confirm.
+
+## 3.4 Harden accounts: password policy, MFA, restricted shells and secure access
+labs: system-hardening-windows-linux, password-cracking-john
+@notes
+### 5-minute start
+`sudo chage -l $USER` and `grep -v '^#' /etc/security/pwquality.conf`. Your account's aging and the complexity rules.
+
+### Password policy
+- **Aging**: `/etc/login.defs` (`PASS_MAX_DAYS`, `PASS_MIN_DAYS`, `PASS_WARN_AGE`) for new accounts; `chage` for existing.
+- **Complexity**: `pam_pwquality` (`/etc/security/pwquality.conf`: `minlen`, `minclass`, `dcredit`, `retry`). **History**: `pam_pwhistory`/`remember=`. **Lockout**: `pam_faillock` (`deny=5 unlock_time=900`).
+- Modern guidance favors **length and screening against breached lists**, not frequent forced changes. Hash algorithms: **yescrypt**, SHA-512 (`$6$`), bcrypt; never MD5 or unsalted.
+- **Unlock or disable**: `passwd -l`, `usermod -L`, `chage -E 0`. Audit: accounts with empty passwords `awk -F: '$2==""' /etc/shadow`, UID 0 other than root `awk -F: '$3==0' /etc/passwd`.
+
+### MFA and keys
+- **SSH keys** (ed25519, passphrase protected, `ssh-agent`), disable passwords, `AuthenticationMethods publickey,keyboard-interactive` to require key **and** a TOTP code from `pam_google_authenticator`. **Hardware tokens**: FIDO2 keys (`ssh-keygen -t ed25519-sk`), smart cards (PIV), YubiKey.
+- **Certificates for SSH**: a CA signs user keys with expiry; `TrustedUserCAKeys`.
+- Protect the private key (600), rotate it, and revoke by removing from `authorized_keys`.
+
+### Restrict what accounts can do
+- **Restricted shells**: `rbash`, or `/usr/sbin/nologin`, `/bin/false` for services. **chroot jails** and sshd `ChrootDirectory`/`Match User` blocks (SFTP-only users, `ForceCommand internal-sftp`). **limits** via `/etc/security/limits.conf` (`maxlogins`, `nproc`). **Time/location** restrictions with `pam_time`, `pam_access`. Idle logout with `TMOUT` and `ClientAliveInterval`.
+- Separate admin accounts; no shared accounts; log and review sudo use; remove stale accounts (`lastlog`); **service accounts** have no login shell and scoped credentials.
+- **Secrets**: not in scripts, env files in repos or command lines (visible in `ps`). Use a vault, `systemd-creds`, or file permissions.
+@cards
+Q: Where are default password aging values for new users?
+A: /etc/login.defs (PASS_MAX_DAYS and friends).
+Q: Which PAM module enforces password complexity?
+A: pam_pwquality (config /etc/security/pwquality.conf).
+Q: How to stop reuse of old passwords?
+A: pam_pwhistory with remember=N.
+Q: Lock an account after 5 failures for 15 minutes?
+A: pam_faillock with deny=5 unlock_time=900.
+Q: Modern password advice versus forced rotation?
+A: Prefer length and breach-list screening; rotate on suspected compromise rather than on a calendar.
+Q: How to require key plus TOTP for SSH?
+A: AuthenticationMethods publickey,keyboard-interactive with pam_google_authenticator.
+Q: Command for a FIDO2-backed SSH key?
+A: ssh-keygen -t ed25519-sk.
+Q: How do you find accounts with empty passwords?
+A: awk -F: '$2==""' /etc/shadow
+Q: How do you find extra UID 0 accounts?
+A: awk -F: '$3==0' /etc/passwd (only root should appear).
+Q: What restricts a user to SFTP only?
+A: sshd Match User block with ForceCommand internal-sftp and ChrootDirectory.
+Q: Why avoid passing secrets on the command line?
+A: Other users can read them from ps and the shell history.
+Q: Restricted shell options?
+A: rbash, nologin, false.
+Q: Which sshd setting ends idle sessions?
+A: ClientAliveInterval with ClientAliveCountMax (and TMOUT in the shell).
+Q: What is an SSH CA?
+A: A key that signs user or host keys with expiry, so servers trust the CA instead of individual keys.
+@check
+? Policy requires that a login needs both something you have and something you know over SSH. Best fit?
+a) Password only
+b) Key with passphrase plus TOTP via PAM
+c) Disable PAM
+d) TCP wrappers
+= b | Key (possession) plus passphrase/TOTP covers multiple factors.
+? A contractor should only transfer files, never get a shell. Which?
+a) /bin/bash with umask 077
+b) SFTP-only Match block with ChrootDirectory and ForceCommand internal-sftp
+c) sudo -l
+d) chattr +i home
+= b | That confines them to file transfer within a jail.
+@lab
+Audit accounts
+Write a short script or commands that report: users with UID 0 besides root, accounts with empty password fields, accounts with a login shell that haven't logged in for 90 days, and users in the sudo/wheel group.
+@answer
+`awk -F: '$3==0{print $1}' /etc/passwd`, `sudo awk -F: '$2==""{print $1}' /etc/shadow`, `lastlog -b 90` (older than 90 days; filter by shell via `getent passwd`), `getent group sudo wheel`. Put each in a function and print a heading so the report is readable.
+
+## 3.5 Cryptography: disk and file encryption, TLS, SSH, hashing and certificates
+labs: cryptography-applied, vpn-tailscale
+@notes
+### 5-minute start
+`openssl s_client -connect example.com:443 </dev/null | openssl x509 -noout -subject -issuer -dates`. Who issued the cert, and when does it expire?
+
+### At rest
+- **LUKS/dm-crypt** (full disk or partition): `cryptsetup luksFormat /dev/sdb1`, `luksOpen /dev/sdb1 secure` (creates `/dev/mapper/secure`), `mkfs`, mount; `luksClose`. Passphrases and keyfiles occupy **key slots** (`luksAddKey`, `luksRemoveKey`, `luksDump`). **Back up the LUKS header** (`luksHeaderBackup`); a damaged header means lost data. Auto-unlock at boot via `/etc/crypttab` (`name  device  keyfile  luks`), TPM2 binding with `systemd-cryptenroll`.
+- **File level**: `gpg -c file` (symmetric), `gpg -e -r key file` (public key), `gpg --sign`, `gpg --verify`; `age`, `openssl enc`, **eCryptfs/fscrypt** for directories.
+- **Secure data destruction**: `shred -vzn 3 file` (unreliable on SSD, journaling or COW), `dd if=/dev/urandom`, `blkdiscard`/**ATA secure erase**/`nvme format`, **crypto-erase** (destroy the key), physical destruction. See the sanitization guide.
+
+### In transit
+- **TLS**: certificates bind a name to a public key signed by a **CA**; chain = leaf, intermediate, root. Check with `openssl s_client`, `curl -v`. **Let's Encrypt** with `certbot`. Files: `.key` private (600), `.crt/.pem` public, `.csr` request, `.pfx/.p12` bundle. Generate: `openssl req -new -newkey rsa:2048 -nodes -keyout k.key -out c.csr`, self-signed `openssl req -x509 -days 365 ...`. Trust stores: `/etc/pki/ca-trust` (`update-ca-trust`) and `/usr/local/share/ca-certificates` (`update-ca-certificates`).
+- **SSH**: host keys in `/etc/ssh/ssh_host_*`, client's `known_hosts` detects server changes (a changed key warning matters), tunnels with `-L`, `-R`, `-D`.
+- **VPNs**: **WireGuard** (modern, UDP 51820, `wg`, `wg-quick`, key pairs and `AllowedIPs`), **OpenVPN**, **IPsec** (strongSwan). Disable insecure protocols: telnet, FTP, rsh, SSLv3, TLS 1.0/1.1, SNMP v1/2c.
+
+### Hashing, signing, randomness
+- `sha256sum`, `md5sum` (broken for security), `sha512sum`, HMAC. **Salted slow hashes** for passwords. **Digital signatures** prove origin and integrity (GPG-signed packages and commits). **Asymmetric** (RSA, ECC, ed25519) for key exchange/signing; **symmetric** (AES-256-GCM, ChaCha20) for bulk data. **Perfect forward secrecy** from ephemeral key exchange.
+- **Entropy**: `/dev/urandom`; avoid `$RANDOM` for secrets.
+@cards
+Q: What does LUKS provide?
+A: Full-disk/partition encryption via dm-crypt, with multiple key slots for passphrases or keyfiles.
+Q: Command sequence to use a new LUKS volume?
+A: cryptsetup luksFormat dev; cryptsetup luksOpen dev name; mkfs on /dev/mapper/name; mount.
+Q: Which file auto-opens LUKS volumes at boot?
+A: /etc/crypttab.
+Q: Most important LUKS safeguard besides the passphrase?
+A: A backup of the LUKS header (cryptsetup luksHeaderBackup).
+Q: GPG symmetric vs public-key encryption flags?
+A: gpg -c (passphrase) vs gpg -e -r recipient.
+Q: Why is shred unreliable on SSDs?
+A: Wear leveling and remapping leave old copies in cells the OS cannot overwrite; use secure erase or crypto-erase.
+Q: What is crypto-erase?
+A: Destroying the encryption key so the data is unreadable.
+Q: TLS certificate chain order?
+A: Leaf (server), intermediate CA(s), root CA.
+Q: Which file is the CSR and which is the private key?
+A: .csr is the certificate signing request; the .key file is the private key and must stay secret (600).
+Q: Command to inspect a server's certificate?
+A: openssl s_client -connect host:443 (pipe to openssl x509 -noout -text).
+Q: Update the system CA trust store?
+A: update-ca-certificates (Debian) or update-ca-trust (Red Hat).
+Q: What does a "REMOTE HOST IDENTIFICATION HAS CHANGED" warning mean?
+A: The server's host key differs from known_hosts: reinstall, or possibly a man-in-the-middle; verify before removing the entry.
+Q: WireGuard default port and config concept?
+A: UDP 51820; peers defined by public keys and AllowedIPs.
+Q: Why not use md5sum for security?
+A: Collisions are practical, so it cannot prove integrity against an attacker.
+Q: Symmetric vs asymmetric use?
+A: Symmetric for fast bulk encryption; asymmetric for key exchange, signatures and identity.
+@check
+? A server holds sensitive data on a retired SSD. Fastest defensible sanitization?
+a) rm -rf
+b) shred -n 1
+c) Crypto-erase or the drive's secure erase, then verify
+d) mkfs
+= c | Overwriting a flash drive from the OS is unreliable; use device-level erase.
+? You must let an app admin renew a certificate chain. Which file must never be shared?
+a) The CSR
+b) The public certificate
+c) The private key
+d) The intermediate cert
+= c | Anyone with the private key can impersonate the server.
+@lab
+Encrypted vault on a loop file
+Create a 100 MB file, LUKS-format it, open, format ext4, mount, write a test file, close it, and show that the data is unreadable without the passphrase. Back up the header.
+@answer
+`dd if=/dev/zero of=vault.img bs=1M count=100; sudo cryptsetup luksFormat vault.img; sudo cryptsetup luksOpen vault.img vault; sudo mkfs.ext4 /dev/mapper/vault; sudo mount /dev/mapper/vault /mnt; echo secret | sudo tee /mnt/s; sudo umount /mnt; sudo cryptsetup luksClose vault; strings vault.img | grep secret` (nothing). `sudo cryptsetup luksHeaderBackup vault.img --header-backup-file hdr.bak`.
+
+## 3.6 Compliance and audit: auditd, scanning, file integrity and intrusion detection
+labs: log-analysis, ids-snort, vulnerable-lab-targets-dvwa-webgoat
+@notes
+### 5-minute start
+`sudo auditctl -l` (or `systemctl status auditd`). If nothing is audited, nobody can reconstruct what happened later.
+
+### auditd
+- Kernel audit framework with log at `/var/log/audit/audit.log`. Rules: `auditctl -w /etc/passwd -p wa -k identity` (watch writes/attribute changes, tag with a key), syscall rules `-a always,exit -F arch=b64 -S execve -k exec`. Persistent rules in `/etc/audit/rules.d/*.rules` (`augenrules --load`). Query: `ausearch -k identity -i`, `aureport --auth`, `--failed`, `-x`.
+- Pair with remote log shipping and log rotation, and alert on tampering.
+
+### File integrity and rootkit checks
+- **AIDE**: `aide --init`, copy new db into place, `aide --check`. **Tripwire**, **OSSEC/Wazuh** (host IDS and agent), `rkhunter`, `chkrootkit`, package verification (`rpm -Va`, `debsums`). Store the baseline **off the host**.
+- **Network IDS** (Snort, Suricata) and **HIDS** differ by location; **IPS** blocks inline.
+
+### Vulnerability and compliance scanning
+- **Nmap** (ports and versions), **OpenVAS/Greenbone**, **Nessus**, **Lynis** (`lynis audit system`: hardening score and suggestions), **Trivy/Grype** (containers), `dnf updateinfo`/`apt list --upgradable` to see patches. **CVE/CVSS** priorities; patch management cycle: detect, assess, test, deploy, verify.
+- **OpenSCAP**: `oscap xccdf eval --profile ... --report r.html ssg-*.xml` with SCAP Security Guide content (CIS, STIG, PCI-DSS profiles) can also **remediate**. **STIG** (DoD) and **CIS Benchmarks** are the common baselines. Know the difference between **compliance** (meeting a stated standard) and **security** (actually resisting attack).
+
+### Other controls
+- **Banners and legal notices**: `/etc/issue`, `/etc/issue.net`, sshd `Banner`. **Secure Boot** and **TPM**, **IMA/EVM** for runtime integrity. **Mandatory minimum retention** of logs per policy; **chain of custody** when handling evidence. **Security updates** automatically (`unattended-upgrades`, `dnf-automatic`).
+@cards
+Q: Where does auditd write its log?
+A: /var/log/audit/audit.log.
+Q: How do you watch /etc/passwd for changes with auditd?
+A: auditctl -w /etc/passwd -p wa -k identity.
+Q: Search audit events by key?
+A: ausearch -k keyname -i (summaries with aureport).
+Q: Where do persistent audit rules live?
+A: /etc/audit/rules.d/*.rules, loaded with augenrules --load.
+Q: What does AIDE do?
+A: File integrity monitoring: builds a hash database of files and reports changes.
+Q: Why store the AIDE baseline off-host?
+A: An intruder who alters files could alter the baseline too.
+Q: Tool that scores Linux hardening and suggests fixes?
+A: Lynis (lynis audit system).
+Q: OpenSCAP purpose?
+A: Evaluate (and remediate) a system against SCAP content such as CIS or STIG profiles.
+Q: CIS Benchmark vs STIG?
+A: Both are hardening baselines; CIS is community/vendor-neutral, STIG is Department of Defense guidance.
+Q: Network IDS vs host IDS?
+A: NIDS inspects traffic on the network (Snort, Suricata); HIDS watches a host's files, logs and processes (Wazuh, OSSEC, AIDE).
+Q: IDS vs IPS?
+A: An IDS detects and alerts; an IPS sits inline and blocks.
+Q: Container image vulnerability scanner?
+A: Trivy (or Grype).
+Q: What do rpm -Va and debsums detect?
+A: Installed files changed from their packaged state.
+Q: Why use legal login banners?
+A: To state authorized-use notice and remove claims of ignorance, supporting enforcement.
+Q: Automatic security patches on Debian and Red Hat?
+A: unattended-upgrades and dnf-automatic.
+@check
+? You need to know who modified /etc/sudoers last night. Which tool is built for this?
+a) AIDE alone
+b) auditd with a watch rule on the file
+c) lsof
+d) tcpdump
+= b | auditd records who and which process touched a watched path, as long as the rule existed beforehand.
+? Which statement about file integrity baselines is correct?
+a) Keep them on the monitored host
+b) Rebuild them after every change without review
+c) Keep a copy off-host or read-only
+d) They replace backups
+= c | A trusted baseline must be tamper resistant.
+@lab
+Catch a change
+Initialize an audit watch on a test file `/etc/lab.conf` with a key, change it as a different user, then pull the event with ausearch and identify the user, the command and the time. Also run a file-integrity check on a small directory before and after a change.
+@answer
+`sudo auditctl -w /etc/lab.conf -p wa -k labconf`, edit the file as another user via sudo, `sudo ausearch -k labconf -i` shows `auid` (original login user), `exe`, `comm`, and timestamp. For integrity: `find ~/dir -type f -exec sha256sum {} + > base.txt` and later `sha256sum -c base.txt` (or AIDE if installed). Remove the rule with `sudo auditctl -W /etc/lab.conf -p wa -k labconf`.
+
+## 4.1 Infrastructure as code: Ansible, Puppet and OpenTofu
+labs: git-github
+@notes
+### 5-minute start
+`ansible all -i localhost, -c local -m ping`. One module, one host, one reply of `pong`. That is the whole model.
+
+### Why IaC
+Describe the desired state in text files, keep them in Git, apply them repeatably. Benefits: no hand-built servers, reviewable changes, quick rebuilds. Key terms: **declarative** (say what you want), **idempotent** (running twice changes nothing the second time), **drift** (reality differs from the code).
+
+### Ansible (agentless, SSH, YAML)
+- **Inventory** (INI/YAML) lists hosts and groups; `ansible-inventory --list`. **Ad hoc**: `ansible web -m dnf -a "name=nginx state=present" -b`.
+- **Playbook** = plays -> tasks -> modules, run with `ansible-playbook site.yml`, flags `--check` (dry run), `--diff`, `-l limit`, `-t tag`, `-K` ask sudo password.
+```
+- hosts: web
+  become: true
+  tasks:
+    - name: Install nginx
+      ansible.builtin.package:
+        name: nginx
+        state: present
+    - name: Start nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+```
+- Pieces: **variables** (`vars`, `group_vars/`, `host_vars/`), **handlers** (run on `notify`, e.g. reload once), **templates** (Jinja2 `.j2` via `template`), **roles** (reusable bundles, `ansible-galaxy`), **facts**, `when` conditions, `loop`, `register`, **Vault** (`ansible-vault encrypt`) for secrets. Validate with `ansible-lint` and `--syntax-check`.
+- Common modules: `package`, `service`, `copy`, `template`, `file`, `user`, `lineinfile`, `command`/`shell` (not idempotent unless guarded with `creates`/`changed_when`).
+
+### Puppet and others
+- **Puppet**: agent-server, **manifests** in the Puppet DSL, **resources** (`package`, `file`, `service`), classes, modules, **Hiera** for data; agent pulls on an interval (~30 min), `puppet agent -t`. **Chef** and **Salt** are similar families.
+
+### OpenTofu / Terraform (provision infrastructure)
+- HCL files describing cloud resources. Workflow: `tofu init`, `tofu fmt`, `tofu validate`, **`tofu plan`**, **`tofu apply`**, `tofu destroy`. **State** file records what exists (store remotely, lock it, never commit secrets). OpenTofu is the open-source fork of Terraform. Provisioning tools create the servers; configuration tools (Ansible, Puppet) configure them.
+@cards
+Q: Declarative vs imperative?
+A: Declarative states the desired end result; imperative lists the steps.
+Q: What does idempotent mean?
+A: Applying it repeatedly yields the same result, with no extra changes after the first run.
+Q: Ansible's transport and agent requirement?
+A: SSH (WinRM for Windows); no agent on managed nodes.
+Q: Ansible dry run flag?
+A: ansible-playbook --check (with --diff to see changes).
+Q: What are Ansible handlers?
+A: Tasks that run only when notified by a changed task, e.g. restart a service once.
+Q: Ansible file format and templating language?
+A: YAML; Jinja2 for templates.
+Q: How to protect secrets in Ansible?
+A: ansible-vault.
+Q: Why prefer modules to the shell module?
+A: Modules are idempotent and report changes correctly; raw shell commands run every time.
+Q: Puppet model?
+A: Agents pull a compiled catalog from a server on an interval; manifests describe desired state.
+Q: OpenTofu workflow?
+A: init, validate, plan, apply (destroy to tear down).
+Q: What is Terraform/OpenTofu state?
+A: The record mapping the config to real resources; must be protected and shared via a locked remote backend.
+Q: What is configuration drift?
+A: When a system's actual state diverges from the declared state.
+Q: Provisioning vs configuration management?
+A: Provisioning creates infrastructure (OpenTofu); configuration management sets up what runs on it (Ansible, Puppet).
+Q: What is an Ansible role?
+A: A reusable, structured bundle of tasks, templates, handlers and defaults.
+@check
+? You rerun a playbook and every task reports "changed" even though nothing is different. Likely cause?
+a) Tasks use command/shell without idempotence guards
+b) Ansible is broken
+c) SSH is slow
+d) Inventory is empty
+= a | Shell and command always report changed unless you add creates, changed_when, etc.
+? Which tool shows what infrastructure changes will happen before they are made?
+a) tofu plan
+b) tofu init
+c) tofu fmt
+d) tofu taint
+= a | plan is the preview.
+@lab
+Playbook in 10 lines
+Write a playbook that installs `tree`, creates a user `demo`, and templates a `/etc/motd` containing the hostname. Run with --check first, then for real, then a second time to prove idempotence.
+@answer
+Use `package`, `user`, `template` with `{{ ansible_hostname }}` in motd.j2. First run changed=3, second run changed=0. Run: `ansible-playbook -i localhost, -c local -b site.yml --check --diff`.
+
+## 4.2 Unattended installs and CI/CD: Kickstart, cloud-init, pipelines
+labs: git-github, virtualization-proxmox
+@notes
+### 5-minute start
+Find `/root/anaconda-ks.cfg` (Red Hat) or `/var/lib/cloud` (cloud images). Those are the recipes that built this machine.
+
+### Automated installation
+- **Kickstart** (Red Hat family): answer file served by HTTP/NFS or on media; boot with `inst.ks=http://host/ks.cfg`. Sections: `%packages`, `%pre`, `%post`, partitioning (`clearpart`, `part`, `volgroup`), `rootpw`, `network`, `timezone`. Validate with `ksvalidator`.
+- **Preseed** (Debian) and **autoinstall** (Ubuntu, YAML) are the equivalents; **AutoYaST** for SUSE.
+- **PXE boot**: DHCP points to a TFTP server (`next-server`, boot file) for kernel and initrd. **Golden image/template** + **cloud-init** replaces most of this in clouds.
+- **cloud-init**: runs at first boot on cloud images, reading **user-data** (`#cloud-config` YAML: users, `ssh_authorized_keys`, `packages`, `write_files`, `runcmd`) and **meta-data**. Logs `/var/log/cloud-init.log`, `cloud-init status --long`, `cloud-init clean` to re-run. Data source is the cloud metadata service (169.254.169.254).
+
+### CI/CD concepts
+- **CI** (continuous integration): every commit is built and tested automatically. **CD** can mean continuous **delivery** (always deployable, manual release) or **deployment** (automatic release).
+- Pipeline stages: checkout, build, **test**, scan (SAST, dependencies, container), package/artifact, deploy to staging, deploy to production. Tools: Jenkins, GitLab CI, GitHub Actions, Argo CD (GitOps).
+- **Deployment strategies**: rolling, **blue/green** (switch between two environments), **canary** (small percent first), rollback plan. **Secrets** in the CI secret store, never in the repo. **GitOps**: Git is the source of truth and a controller reconciles the cluster to it.
+- **Immutable infrastructure**: replace servers with new images instead of patching in place.
+@cards
+Q: What is Kickstart?
+A: Red Hat's answer-file mechanism for unattended installs (inst.ks=).
+Q: Kickstart script sections?
+A: %pre, %packages, %post (plus commands such as part, network, rootpw).
+Q: Debian and Ubuntu equivalents?
+A: Preseed (Debian) and autoinstall (Ubuntu).
+Q: What does PXE do?
+A: Network boots a machine via DHCP and TFTP so it can load an installer.
+Q: What is cloud-init?
+A: First-boot configuration for cloud images, driven by user-data and meta-data.
+Q: First line of cloud-init user-data YAML?
+A: #cloud-config
+Q: Where are cloud-init logs?
+A: /var/log/cloud-init.log and /var/log/cloud-init-output.log.
+Q: Where do cloud instances get metadata?
+A: The link-local metadata service at 169.254.169.254.
+Q: Continuous delivery vs deployment?
+A: Delivery keeps every change releasable with a manual release step; deployment releases automatically.
+Q: Blue/green vs canary?
+A: Blue/green swaps traffic between two full environments; canary sends a small percentage to the new version first.
+Q: What is GitOps?
+A: Git holds the desired state and an automated controller applies it.
+Q: Why not store secrets in a pipeline file?
+A: Repos are widely readable and persistent; use a secret store.
+Q: Immutable infrastructure?
+A: Replace servers with freshly built images rather than modifying running ones.
+Q: A CI pipeline stage that blocks vulnerable dependencies?
+A: A dependency/SCA or image scan stage before deploy.
+@check
+? You need 50 identical cloud VMs configured with an SSH key and a package at first boot. Best tool?
+a) Manual SSH
+b) cloud-init user-data
+c) crontab
+d) rsyslog
+= b | cloud-init applies user-data when each instance boots.
+? Which strategy sends 5% of users to a new release first?
+a) Blue/green
+b) Canary
+c) Big bang
+d) Rolling restart of everything
+= b | Canary limits blast radius.
+@lab
+Write cloud-config
+Write a `#cloud-config` that creates user `ops` with your public key, installs `htop`, writes a file `/etc/motd`, and runs a command on first boot. Validate its syntax.
+@answer
+Use `users:`, `packages:`, `write_files:`, `runcmd:`. Validate with `cloud-init schema --config-file user-data.yaml`. Test on a local VM with a NoCloud seed ISO or in any cloud, then read `cloud-init status --long` and the logs.
+
+## 4.3 Orchestration: Kubernetes, Swarm and Compose
+labs: virtualization-proxmox
+@notes
+### 5-minute start
+Remember: Compose runs containers on one host; Swarm and Kubernetes keep many containers alive across many hosts.
+
+### Compose (single host)
+`compose.yaml` services with image, ports, volumes, env, `depends_on`, networks. `docker compose up -d`, `ps`, `logs`, `down` (add `-v` to drop volumes).
+
+### Docker Swarm
+Built-in Docker clustering: `docker swarm init`, `join`, **services** (`docker service create --replicas 3`), `docker stack deploy -c file.yml name`, overlay networks, rolling updates, secrets. Simpler and less popular than Kubernetes.
+
+### Kubernetes (K8s)
+- **Control plane**: API server, etcd (state store), scheduler, controller manager. **Nodes** run kubelet, container runtime, kube-proxy.
+- **Objects**: **Pod** (one or more containers, smallest unit), **Deployment** (desired replicas, rolling updates via ReplicaSet), **Service** (stable virtual IP/DNS: ClusterIP, NodePort, LoadBalancer), **Ingress** (HTTP routing), **ConfigMap** and **Secret**, **PersistentVolume/Claim** for storage, **Namespace**, **StatefulSet**, **DaemonSet**, **Job/CronJob**.
+- `kubectl get pods -o wide`, `describe`, `logs`, `exec -it`, `apply -f file.yaml`, `scale deployment x --replicas=5`, `rollout status|undo`, `kubectl get events`. Manifests are YAML. **Probes**: liveness (restart), readiness (traffic), startup.
+- Typical failures: `ImagePullBackOff` (bad image/credentials), `CrashLoopBackOff` (app dies; see `logs --previous`), `Pending` (no node with resources), OOMKilled (limits too low).
+- **Helm** packages manifests as charts. Lightweight distros: k3s, kind, minikube. Secrets are only base64 unless encryption at rest is enabled. Use **RBAC**, network policies, resource requests/limits.
+@cards
+Q: What is a Pod?
+A: The smallest Kubernetes unit: one or more containers sharing network and storage.
+Q: Deployment vs Pod?
+A: A Deployment manages replicas and rolling updates of Pods; a bare Pod is not rescheduled if lost.
+Q: Kubernetes Service purpose?
+A: Gives pods a stable virtual IP and DNS name and load balances across them.
+Q: Service types?
+A: ClusterIP (internal), NodePort, LoadBalancer (plus ExternalName).
+Q: What stores cluster state?
+A: etcd.
+Q: Command to apply a manifest?
+A: kubectl apply -f file.yaml
+Q: What does CrashLoopBackOff mean?
+A: The container starts and keeps exiting; check kubectl logs --previous and describe.
+Q: What does ImagePullBackOff mean?
+A: Kubernetes cannot pull the image (wrong name or tag, no credentials, registry unreachable).
+Q: Liveness vs readiness probe?
+A: Liveness restarts a broken container; readiness removes it from service endpoints until ready.
+Q: Compose vs Kubernetes?
+A: Compose runs multi-container apps on one host; Kubernetes orchestrates across a cluster with scheduling, scaling and self-healing.
+Q: Scale a deployment to 5 replicas?
+A: kubectl scale deployment name --replicas=5
+Q: How do you roll back a bad deployment?
+A: kubectl rollout undo deployment/name
+Q: Are Kubernetes Secrets encrypted by default?
+A: No, they are base64 encoded; enable encryption at rest and restrict RBAC.
+Q: What is Helm?
+A: A package manager for Kubernetes that installs templated charts.
+Q: Swarm command to create a 3-replica service?
+A: docker service create --replicas 3 image
+@check
+? A pod is stuck in Pending with the event "0/3 nodes available: insufficient memory". Cause?
+a) Bad image name
+b) Requests exceed available node resources
+c) Failed liveness probe
+d) Missing Ingress
+= b | The scheduler cannot place it.
+? Which object gives a stable address to a changing set of pods?
+a) ConfigMap
+b) Service
+c) Namespace
+d) DaemonSet
+= b | Services track pods by label selector.
+@lab
+Compose a two-tier app
+Write a compose file with nginx and a database on a user-defined network, a named volume for the database, a published port for nginx, then bring it up, inspect, and tear it down while keeping the volume.
+@answer
+`docker compose up -d`, `docker compose ps`, `docker compose logs db`, `docker network ls`, `docker compose down` (volume stays; `-v` would remove it). If k3s or kind is available, translate it to a Deployment and Service and `kubectl apply`.
+
+## 4.4 Shell scripting: variables, tests, loops, functions and robustness
+labs: bash-scripting
+@notes
+### 5-minute start
+Write three lines: shebang, `echo "hello $USER"`, `chmod +x`, run it with `./`. That is a script.
+
+### Basics
+- First line `#!/bin/bash` (or `#!/usr/bin/env bash`). Make executable, run `./s.sh` or `bash s.sh`. Comment with `#`.
+- **Variables**: `name="x"` (no spaces around `=`), use `"$name"` quoted, `${name:-default}`, `${#name}`. **Special**: `$0` script, `$1..$9` args, `$@` all args (quote it as `"$@"`), `$#` count, `$?` last exit status, `$$` PID, `$!` last background PID. **Command substitution** `$(cmd)`. **Arithmetic** `$((a+b))`. **Arrays** `arr=(a b c)`, `${arr[@]}`.
+- **Exit codes**: 0 success, nonzero failure; `exit 1`. `&&` run next if success, `||` if failure.
+
+### Control flow
+```
+if [[ -f /etc/hosts && "$USER" == "root" ]]; then
+  echo ok
+elif [ "$1" -gt 3 ]; then
+  echo big
+else
+  echo no
+fi
+
+for f in *.log; do gzip "$f"; done
+while read -r line; do echo "$line"; done < file
+case "$1" in
+  start) echo starting ;;
+  stop|halt) echo stopping ;;
+  *) echo "usage: $0 start|stop" ;;
+esac
+```
+- **Tests**: file `-e -f -d -r -w -x -s`; string `-z -n = !=`; numeric `-eq -ne -lt -gt -le -ge`. `[[ ]]` is bash's safer test; `[ ]` is POSIX.
+- **Functions**: `name() { local x=$1; return 0; }`, call as `name arg`. `source lib.sh` to include.
+- **Input**: `read -p "Name: " n`, positional parameters, `getopts` for options, here-docs, stdin.
+
+### Robust scripts
+- Start with `set -euo pipefail` (exit on error, unset variable is an error, pipeline fails if any stage fails). `trap 'cleanup' EXIT` for cleanup. Quote every variable. Use `mktemp` not predictable `/tmp` names. Validate input; never `eval` untrusted data. Check with **ShellCheck**; debug with `bash -x script` or `set -x`. Use `logger` to write to syslog and `exec > >(tee log)` for logs.
+- Regular expressions: `grep -E '^[0-9]{3}-[0-9]{4}$'`, `[[ $s =~ regex ]]`. Anchors `^ $`, classes `[a-z]`, quantifiers `* + ? {n}`, groups `()`, alternation `|`.
+@cards
+Q: What is the shebang line?
+A: The first line (#!/bin/bash) telling the kernel which interpreter runs the script.
+Q: What is $? ?
+A: Exit status of the last command (0 means success).
+Q: $@ vs $*?
+A: "$@" keeps arguments separate; "$*" joins them into one string.
+Q: Why quote variables?
+A: To stop word splitting and globbing on spaces and wildcards.
+Q: What does set -euo pipefail do?
+A: Exit on error, treat unset variables as errors, and fail a pipeline if any command in it fails.
+Q: How do you run cleanup however the script exits?
+A: trap 'cleanup' EXIT
+Q: Numeric test operators?
+A: -eq, -ne, -lt, -gt, -le, -ge.
+Q: File test: regular file exists / directory exists / executable?
+A: -f / -d / -x.
+Q: Command substitution syntax?
+A: $(command).
+Q: && vs || ?
+A: && runs the next command on success; || runs it on failure.
+Q: Debug a script?
+A: bash -x script (or set -x), and ShellCheck for static analysis.
+Q: How to read a file line by line safely?
+A: while IFS= read -r line; do ...; done < file
+Q: Create a safe temp file?
+A: mktemp.
+Q: Case statement terminator?
+A: ;; per branch, closed by esac.
+Q: Why is eval dangerous?
+A: It executes strings as code, so untrusted input becomes command injection.
+@check
+? A script does `rm -rf $DIR/*` and $DIR is unset. What happens and how do you prevent it?
+a) Nothing; rm ignores it. 
+b) It deletes /* ; use set -u or "${DIR:?}"
+c) It deletes only the current directory
+d) It asks for confirmation
+= b | An empty variable turns the path into /*. Use set -u or ${DIR:?} guards.
+? Which expression is true when the first argument is not provided?
+a) [ -n "$1" ]
+b) [ -z "$1" ]
+c) [ "$#" -gt 0 ]
+d) [ -f "$1" ]
+= b | -z tests for an empty string.
+@lab
+Disk-space guard
+Write a script that takes a mount point (default `/`), warns with exit code 2 and a syslog message if usage is over 80 percent, validates input, and uses `set -euo pipefail`. Test with a fake threshold.
+@answer
+Use `df --output=pcent "$mp" | tail -1 | tr -dc 0-9`, compare with `-gt 80`, `logger -t diskguard "..."`, `exit 2`. Add `[ -d "$mp" ] || { echo "no such dir" >&2; exit 1; }`. Run `shellcheck` on it.
+
+## 4.5 Python for administrators
+labs: python
+@notes
+### 5-minute start
+`python3 -c "import os; print(os.listdir('/etc')[:5])"`. Python can do anything a shell one-liner does, with real data structures.
+
+### Why and when
+Use shell for glue and short pipelines; use Python when you need data structures, JSON/YAML, HTTP APIs, error handling or tests. Python 3 is on virtually every distro (system Python is used by tools: do not break it).
+
+### Essentials
+- Run: `python3 script.py`, shebang `#!/usr/bin/env python3`. **Virtual environments**: `python3 -m venv .venv; source .venv/bin/activate; pip install requests`; `pip freeze > requirements.txt`. Indentation defines blocks.
+- Types: `str`, `int`, `float`, `bool`, `list`, `dict`, `tuple`, `set`. f-strings: `f"{user} uses {pct}%"`.
+- Control: `if/elif/else`, `for x in items`, `while`, `try/except/finally`, `with open(f) as fh:` (auto close), functions `def f(x): return x`, `if __name__ == "__main__":`.
+- Useful modules: `os`, `pathlib`, `shutil`, `subprocess` (`subprocess.run(["ls","-l"], capture_output=True, text=True, check=True)` -- use a list, **avoid `shell=True` with user input**), `sys.argv`/`argparse`, `json`, `csv`, `re`, `datetime`, `logging`, `socket`, `requests`/`urllib`, `paramiko` (SSH).
+```
+#!/usr/bin/env python3
+import subprocess, json
+
+out = subprocess.run(["df", "-P", "/"], capture_output=True, text=True, check=True).stdout
+used = out.splitlines()[1].split()[4]
+print(json.dumps({"mount": "/", "used": used}))
+```
+- Handle errors explicitly, log with `logging`, write small functions, add a test. Read credentials from environment or a secrets store, not source code.
+@cards
+Q: Create and activate a virtual environment?
+A: python3 -m venv .venv; source .venv/bin/activate
+Q: Why use a venv on a server?
+A: To isolate dependencies and avoid breaking system Python packages.
+Q: Save installed package versions?
+A: pip freeze > requirements.txt
+Q: Safe way to run a command from Python?
+A: subprocess.run([...list...], capture_output=True, text=True, check=True); avoid shell=True with untrusted input.
+Q: What is with open(f) as fh for?
+A: Opens the file and guarantees it closes, even on errors.
+Q: Python structure that maps keys to values?
+A: dict.
+Q: Parse JSON text into data?
+A: json.loads(text) (json.load for a file).
+Q: What does if __name__ == "__main__" do?
+A: Runs code only when the file is executed directly, not imported.
+Q: Handle an exception?
+A: try: ... except SomeError as e: ...
+Q: Read command line arguments simply and properly?
+A: sys.argv for quick scripts; argparse for options and help.
+Q: Python library for SSH automation?
+A: paramiko (or fabric).
+Q: Best place for API keys in a script?
+A: Environment variables or a secrets manager, never hard-coded in source.
+Q: Pythonic way to build a string with variables?
+A: f-strings, e.g. f"{name}: {n}".
+Q: When use Python rather than bash?
+A: When you need structured data, APIs, error handling or tests; bash for short glue.
+@check
+? Which is the safest way to list a user-supplied directory name from Python?
+a) os.system("ls " + name)
+b) subprocess.run(["ls", name], ...)
+c) subprocess.run("ls " + name, shell=True)
+d) eval("ls " + name)
+= b | A list argument avoids shell interpretation, preventing injection.
+? You installed a library with sudo pip and now a system tool breaks. Best practice?
+a) Use a virtualenv or distro packages
+b) Reinstall the kernel
+c) Delete /usr/lib/python3
+d) Use shell=True
+= a | Keep project dependencies out of the system interpreter.
+@lab
+Log summarizer
+Write a Python script that reads `/var/log/auth.log` or a sample file, counts "Failed password" entries per IP using a dict, and prints the top 5 as JSON. Add argparse for the file name.
+@answer
+Use `re.search(r"from (\d+\.\d+\.\d+\.\d+)", line)`, a `collections.Counter`, `most_common(5)`, `json.dumps`. Test on the fake file from objective 1.5.
+
+## 4.6 Git version control for administrators
+labs: git-github
+@notes
+### 5-minute start
+`git init demo && cd demo && echo hi > a && git add a && git commit -m "first"`. Then `git log --oneline`.
+
+### Model
+Working tree -> **staging area (index)** -> **local repository** -> **remote**. Commits are snapshots identified by SHA hashes; branches are movable pointers; `HEAD` is where you are.
+
+### Daily commands
+| task | command |
+|---|---|
+| get a repo | `git clone url` |
+| status/diff | `git status`, `git diff`, `git diff --staged` |
+| stage/commit | `git add -p`, `git commit -m "msg"`, `git commit --amend` |
+| history | `git log --oneline --graph --all`, `git blame`, `git show` |
+| branches | `git branch`, `git switch -c feat`, `git switch main` |
+| merge | `git merge feat` (resolve conflicts, `git add`, commit) |
+| rebase | `git rebase main` (rewrites **your** unpushed commits) |
+| sync | `git fetch`, `git pull` (fetch+merge), `git push -u origin feat` |
+| undo | `git restore file`, `git restore --staged file`, `git revert <sha>` (safe, new commit), `git reset --hard <sha>` (destroys local work), `git reflog` (recover) |
+| tags | `git tag -a v1.0 -m "..."` |
+| stash | `git stash`, `git stash pop` |
+- **Conflicts**: markers `<<<<<<<`, `=======`, `>>>>>>>`; edit, `git add`, `git commit` (or `rebase --continue`).
+- **`.gitignore`** keeps build output and **secrets** out; once committed, a secret must be rotated, not just deleted (it stays in history).
+- **Branching strategies**: trunk-based (short branches, merge often), **GitFlow** (develop/release/hotfix), feature branches with pull/merge requests and review. Never force-push shared branches.
+
+### SSH keys, signing, remotes
+- Auth with SSH key or token: `ssh-keygen -t ed25519`, add the public key to the host, `ssh -T git@github.com`. **Sign commits** with GPG or SSH (`git config commit.gpgsign true`). `git remote -v`, `git config --global user.name/email`. **Hooks** (`.git/hooks/pre-commit`) run checks. Admin use: keep `/etc` configs, Ansible, scripts in Git (`etckeeper`).
+@cards
+Q: Three areas of Git?
+A: Working tree, staging area (index), repository (commits).
+Q: git fetch vs git pull?
+A: fetch downloads remote changes only; pull fetches and merges (or rebases) them.
+Q: Safe way to undo a pushed commit?
+A: git revert <sha>, which adds a new commit that reverses it.
+Q: Command that can destroy uncommitted work?
+A: git reset --hard (and git checkout -- / restore on modified files).
+Q: Recover a commit lost after a bad reset?
+A: git reflog, then git reset or checkout to that SHA.
+Q: Merge vs rebase?
+A: Merge keeps history and adds a merge commit; rebase replays your commits onto a new base for linear history (never on shared commits).
+Q: What do conflict markers look like?
+A: <<<<<<<, =======, >>>>>>> around the competing versions.
+Q: A secret was committed and pushed. What now?
+A: Rotate the secret immediately; history rewriting alone does not make it safe.
+Q: What is .gitignore for?
+A: Listing files Git should not track (builds, local config, secrets).
+Q: Create and switch to a new branch?
+A: git switch -c name (or git checkout -b name).
+Q: View history compactly with graph?
+A: git log --oneline --graph --all
+Q: How to sign commits?
+A: Configure GPG or SSH signing and set commit.gpgsign true.
+Q: Test SSH access to GitHub?
+A: ssh -T git@github.com
+Q: Trunk-based development?
+A: Developers merge small changes to the main branch frequently, using short-lived branches and feature flags.
+Q: What is a Git hook?
+A: A script run on events such as pre-commit or pre-push.
+@check
+? You committed to main by mistake and haven't pushed. You want the work on a new branch and main reset. First step?
+a) git branch feature (keep the commits), then reset main
+b) delete the repo
+c) git push --force
+d) git revert HEAD
+= a | Create the branch pointer first so no commit is lost, then move main back.
+? Two people edited the same lines. What do you see after merge?
+a) Nothing
+b) Conflict markers to resolve manually
+c) Automatic overwrite
+d) Detached HEAD only
+= b | Git stops and marks the conflicting hunks.
+@lab
+Branch, conflict, resolve
+Create a repo, make a branch that changes a line, change the same line on main, merge and resolve the conflict. Then amend a commit message, then use reflog to recover a commit you deliberately reset away.
+@answer
+`git switch -c feat`, edit and commit, `git switch main`, edit same line, commit, `git merge feat` (conflict), fix the file, `git add`, `git commit`. `git reset --hard HEAD~1`, `git reflog`, `git reset --hard HEAD@{1}`.
+
+## 4.7 Use AI tools responsibly in Linux administration
+labs: bash-scripting
+@notes
+### 5-minute start
+Rule of thumb: AI may draft, you must verify. Never paste secrets into a prompt and never run a command you cannot explain.
+
+### Where it helps
+Explaining unfamiliar commands and error messages, drafting scripts, regexes, Ansible tasks, systemd units and config skeletons, summarizing logs, writing documentation and runbooks, generating test data, code review suggestions.
+
+### Risks and controls
+- **Hallucination**: invented flags, packages, or file paths. Check `man`, `--help`, the official docs. Test in a **disposable VM or container** first, use `--check`/dry-run modes, and read destructive commands (`rm`, `dd`, `mkfs`, `chmod -R`) line by line.
+- **Data leakage**: don't paste credentials, private keys, tokens, internal hostnames, customer data or proprietary configs into external services; redact, or use an approved/self-hosted model per policy. Know the company's AI policy.
+- **Prompt injection**: text in logs, web pages or files that an AI agent reads can contain instructions. Restrict agent permissions, use least-privilege credentials, and require human approval for actions that change systems.
+- **Supply chain**: AI may suggest malicious or typo-squatted packages; verify names, maintainers, and signatures before installing. **Licensing and attribution** of generated code. **Bias and accuracy** are your responsibility; the engineer, not the tool, is accountable.
+- Treat generated code like code from an unknown contributor: review, lint (ShellCheck), test, commit with review.
+- Keep humans in the loop for change control and document where AI contributed.
+@cards
+Q: What is an AI hallucination in admin work?
+A: A confident but wrong answer, such as an invented command flag, package or config option.
+Q: How should you treat AI-generated scripts?
+A: Like code from an unknown contributor: read, lint, test in a disposable environment, then review.
+Q: What must you never paste into a public AI service?
+A: Credentials, private keys, tokens, customer data or confidential configs.
+Q: What is prompt injection?
+A: Hidden or malicious instructions in content an AI reads that cause it to act against the user's intent.
+Q: Key control for AI agents that can run commands?
+A: Least privilege, sandboxing, and human approval for changes.
+Q: How can you validate a suggested command?
+A: Check man pages and official docs, use dry-run flags, and test in a VM or container.
+Q: Supply-chain risk from AI suggestions?
+A: Suggested packages may not exist or may be malicious look-alikes (slopsquatting).
+Q: Who is accountable for an AI-assisted change?
+A: The engineer who applied it.
+Q: A safe use of AI for logs?
+A: Redact sensitive fields, then ask for summaries or pattern ideas; verify against the raw data.
+Q: Why follow company AI policy?
+A: It defines approved tools and data classes, protecting confidentiality and compliance.
+@check
+? An AI assistant suggests `sudo rm -rf /var/lib/*` to free disk space on a production database host. Best response?
+a) Run it
+b) Understand what is in the path, test elsewhere, and find the real space consumer with du
+c) Run it with -i
+d) Ask the AI to confirm
+= b | Never run destructive commands blindly; diagnose with du/lsof and verify.
+? Which data is acceptable to include in a prompt to an external model by default?
+a) An SSH private key
+b) A redacted error message with no secrets
+c) The customer database
+d) The password file
+= b | Minimize and redact.
+@lab
+Review AI output
+Ask any assistant (or invent a sample answer) for a script to rotate logs. Review it for: quoting, deleting without confirmation, missing error handling, hard-coded paths, and secrets. Run it only in a throwaway directory.
+@answer
+Checklist: shebang and `set -euo pipefail`, quoted variables, no `rm -rf` on unvalidated paths, dry-run option, logging, tested with ShellCheck, runs on dummy data first. Rewrite any flaw yourself so you understand the fix.
+
+## 4.8 Monitoring and observability: metrics, logs, alerts and SLOs
+labs: log-analysis, siem-security-onion
+@notes
+### 5-minute start
+`uptime`, `free -h`, `df -h`, `ss -s`. If you can read those, you can say whether a host is healthy.
+
+### Concepts
+- **Metrics** (numbers over time), **logs** (events), **traces** (a request across services). Together: observability. **Four golden signals**: latency, traffic, errors, saturation. USE (utilization, saturation, errors) for resources.
+- **SLI** (a measurement, e.g. 99.2 percent of requests under 300 ms), **SLO** (the target, e.g. 99.9 percent), **SLA** (a contract with consequences). **Error budget** = allowed failure before you stop shipping features.
+- **Alerting**: alert on symptoms users feel, set thresholds and durations to avoid flapping, route by severity, page only for actionable issues, write runbooks. Avoid alert fatigue.
+
+### Tools and protocols
+- **SNMP** (161/udp polling, 162 traps; v3 adds auth and encryption; avoid v1/v2c community strings) for network gear; `snmpwalk`. **Nagios**/**Icinga** (checks, plugins, active), **Zabbix**, **Prometheus** (pull metrics from `/metrics`, PromQL, `node_exporter`, Alertmanager) with **Grafana** dashboards. **ELK/OpenSearch**, **Loki**, **rsyslog/journald** for logs. **OpenTelemetry** standardizes metrics, logs and traces.
+- **Health checks**: HTTP 200 endpoints, TCP port checks, `systemd` watchdog, container liveness/readiness, synthetic transactions.
+- **Quick host tools**: `top`, `htop`, `vmstat 1`, `iostat -x 1`, `sar` (historical, sysstat), `free`, `df`, `iotop`, `nload`, `ss`, `dstat`. **Log rotation**: `logrotate` (`/etc/logrotate.d/`: rotate, compress, size, postrotate) prevents full disks.
+- **Capacity planning**: trend CPU, memory, disk and growth to buy before you run out.
+@cards
+Q: Metrics vs logs vs traces?
+A: Metrics are numeric time series; logs are discrete event records; traces follow a request across services.
+Q: Four golden signals?
+A: Latency, traffic, errors, saturation.
+Q: SLI vs SLO vs SLA?
+A: SLI is the measurement, SLO the internal target, SLA the contractual promise with penalties.
+Q: What is an error budget?
+A: The allowed unreliability implied by the SLO; spend it on change, stop when exhausted.
+Q: SNMP ports?
+A: UDP 161 (polling) and 162 (traps).
+Q: Which SNMP version should you use?
+A: v3 (authentication and encryption); v1/v2c send community strings in the clear.
+Q: Prometheus model?
+A: Pulls metrics from HTTP endpoints (/metrics), stores time series, queries with PromQL, alerts via Alertmanager.
+Q: Grafana's role?
+A: Dashboards and visualization over data sources like Prometheus.
+Q: Tool for historical CPU, memory and I/O data on a host?
+A: sar from the sysstat package.
+Q: Command to watch I/O per device?
+A: iostat -x 1.
+Q: What does logrotate do?
+A: Rotates, compresses and prunes logs on schedule or size so they don't fill the disk.
+Q: Why avoid alerting on every spike?
+A: Alert fatigue; alert on sustained, user-impacting conditions with actionable steps.
+Q: Active vs passive checks?
+A: Active: the monitor polls the target. Passive: the target sends results or traps to the monitor.
+Q: Why watch the trend of disk usage?
+A: Predict exhaustion and act before an outage (capacity planning).
+@check
+? Your team promises 99.9 percent availability to customers with refunds if missed. That promise is the:
+a) SLI
+b) SLO
+c) SLA
+d) MTTR
+= c | A contractual commitment is an SLA.
+? A host's load is high but CPU is mostly idle. Which stat should you check next?
+a) iostat -x for I/O wait
+b) ping
+c) hostname
+d) umask
+= a | Load includes tasks blocked on I/O; check disk and wait.
+@lab
+Mini monitoring
+Write a script that checks disk, memory and a TCP port every minute from cron, appends JSON lines to a log, and a second command that alerts (prints a warning) when disk exceeds 85 percent. Configure logrotate for the log file.
+@answer
+Use `df`, `free`, and `nc -z`. Cron line `* * * * * /usr/local/bin/check.sh`. Logrotate: `/var/log/check.log { weekly rotate 4 compress missingok notifempty }`. Test with `logrotate -d file`.
+
+## 5.1 Troubleshoot hardware, boot and OS failures
+labs: linux-command-line, hardware-diagnostics-and-repair
+@notes
+### 5-minute start
+Memorize the loop: **identify, reproduce, check logs, form a theory, test one change, verify, document.** Start every problem with `systemctl --failed`, `journalctl -p err -b`, `dmesg -T | tail`.
+
+### Where it breaks in boot
+| symptom | think | action |
+|---|---|---|
+| No boot device, firmware screen | firmware/ESP/boot order | check boot order, `efibootmgr -v`, reinstall bootloader from live media |
+| `grub>` or `grub rescue>` prompt | missing/broken GRUB config or moved partition | `ls`, `set root=`, `linux`, `initrd`, `boot`, then `grub2-install` and regenerate config |
+| Kernel panic, "VFS: unable to mount root fs" | missing driver in initramfs, wrong `root=` UUID, bad disk | boot older kernel from GRUB, rebuild initramfs (`dracut -f` / `update-initramfs -u`), fix `root=` |
+| Emergency shell, "Dependency failed for /data" | bad `/etc/fstab` entry (typo, missing disk) | `journalctl -xb`, fix fstab (remount root rw: `mount -o remount,rw /`), add `nofail` |
+| Hangs at a service | slow unit | `systemd-analyze blame`, `systemctl list-jobs`, mask or fix |
+| Won't log in | full disk, PAM, bad shell, locked account | rescue mode, check `df -h`, `faillock`, `/etc/passwd` |
+| Forgot root password | | edit GRUB entry, add `rd.break` (RHEL) or `init=/bin/bash`, `mount -o remount,rw /sysroot`, `chroot /sysroot`, `passwd`, **`touch /.autorelabel`** (SELinux), reboot |
+- **Rescue** options: `rescue.target`/`emergency.target` from GRUB, installer or live ISO in rescue mode, then **chroot**: mount root at `/mnt`, bind `/dev /proc /sys` (and ESP), `chroot /mnt`, then fix and reinstall GRUB.
+- **Kernel messages**: `dmesg -T`, `journalctl -k -b`. **Oops/panic** records: `kdump`, `/var/crash`. **Modules**: a bad driver update can be rolled back by booting the previous kernel.
+
+### Hardware
+- **Disks**: `smartctl -a /dev/sda` (reallocated or pending sectors = dying), `dmesg` I/O errors. **Memory**: `memtest86+` from the boot menu; `edac-util`; random crashes and segfaults. **CPU/thermal**: `sensors`, throttling messages. **PSU/cables/NIC**: link flapping in `dmesg`, `ethtool eth0`. **Peripherals/GPU**: `lspci -k` shows driver missing. **Kernel taint** flags in `/proc/sys/kernel/tainted` show proprietary or force-loaded modules.
+- **Full root filesystem**: `df -h`, `du -xh / --max-depth=1 | sort -h`, deleted-but-open files (`lsof +L1`), journals (`journalctl --vacuum-size=200M`), package caches. **Inode full**: `df -i`.
+- **Time and locale problems** can break TLS and Kerberos: `timedatectl`.
+@cards
+Q: What is the first-response command set for a misbehaving host?
+A: systemctl --failed, journalctl -p err -b, dmesg -T, df -h, free -h.
+Q: System drops to emergency shell after an fstab edit. Most likely cause?
+A: A bad or missing fstab entry; fix it (use nofail for optional mounts) and test with mount -a.
+Q: How do you reset a lost root password on RHEL?
+A: Add rd.break at GRUB, remount /sysroot rw, chroot, passwd, touch /.autorelabel, reboot.
+Q: Why touch /.autorelabel after editing files from rescue on SELinux systems?
+A: To relabel files created without proper contexts so services don't get denied.
+Q: What is the recovery chroot procedure?
+A: Boot live media, mount root at /mnt (and ESP), bind /dev /proc /sys, chroot /mnt, repair, exit and reboot.
+Q: grub rescue> prompt means?
+A: GRUB can't find its config or modules; locate the partition with ls, set root/prefix, load the kernel manually, then reinstall GRUB.
+Q: Kernel panic: unable to mount root fs. Likely causes?
+A: Missing storage driver in initramfs, wrong root= UUID, or damaged filesystem.
+Q: How do you boot an older kernel?
+A: Choose it from the GRUB Advanced options menu.
+Q: Tool for disk health?
+A: smartctl -a /dev/sdX (smartmontools).
+Q: Tool to test RAM?
+A: memtest86+.
+Q: Disk shows 100% full but du doesn't account for it. Why?
+A: Deleted files still held open by a process; find with lsof +L1 and restart the process.
+Q: Quickly find largest directories on a filesystem?
+A: du -xh / --max-depth=1 | sort -h
+Q: Show boot-time slowest units?
+A: systemd-analyze blame.
+Q: View hardware errors in the kernel log?
+A: dmesg -T or journalctl -k.
+Q: What does a tainted kernel mean?
+A: A proprietary, out-of-tree or force-loaded module was loaded; support or debugging may be affected.
+@check
+? After a kernel update the server panics at boot with "unable to mount root fs". Fastest recovery?
+a) Reinstall the OS
+b) Boot the previous kernel from the GRUB menu, then rebuild the initramfs
+c) Format /boot
+d) Disable SELinux
+= b | The older kernel still has working drivers; fix the new one afterward.
+? df -h shows /var at 100% yet du of /var is small. Next check?
+a) lsof +L1 for deleted but open files
+b) mkfs
+c) swapoff
+d) ldconfig
+= a | Space is held by unlinked files until the process closes them.
+@lab
+Break and fix a boot (VM only)
+Take a VM snapshot. Add a bad line to `/etc/fstab` (nonexistent UUID without nofail), reboot, recover from emergency mode, then fix it and verify with `mount -a`. Restore the snapshot afterward if you wish.
+@answer
+Enter the root password at the emergency prompt, `mount -o remount,rw /`, `vi /etc/fstab` (delete or comment the line, or add `nofail`), `mount -a`, `systemctl daemon-reload`, `reboot`. Lesson: always run `mount -a` before rebooting after fstab edits.
+
+## 5.2 Troubleshoot storage: filesystems, mounts, LVM and RAID
+labs: linux-server-admin-ubuntu
+@notes
+### 5-minute start
+`lsblk -f`, `df -hT`, `df -i`, `dmesg | grep -i error`. Check space, inodes, filesystem types, and kernel I/O errors.
+
+### Filesystem problems
+- **Read-only remount** after errors: `mount | grep ' ro,'`, `dmesg`. Fix: unmount, **`fsck -y /dev/x`** (or `e2fsck -f`), `xfs_repair` for XFS (unmounted; `xfs_repair -L` is a last resort), then remount. Root fs: run from rescue media or `fsck.mode=force` at boot. **Never fsck a mounted filesystem.**
+- **"No space left on device"** with free blocks = **inode exhaustion** (`df -i`; find directories with huge file counts: `find / -xdev -type f | cut -d/ -f2 | sort | uniq -c`). Or quotas (`repquota -a`), or reserved blocks.
+- **Cannot unmount**: "target is busy", `lsof +f -- /mnt`, `fuser -vm /mnt`, `umount -l` lazy as last resort.
+- **Mount fails**: wrong type, bad UUID (`blkid`), missing NFS client package, `_netdev` ordering, network share down (`showmount -e server`, `rpcinfo`), SMB credentials/version (`vers=3.0`), SELinux context, wrong options. Look at `journalctl -xe` and `dmesg`.
+- **Stale NFS handle**: server export changed; remount. Hung NFS (D state) with `soft`/`hard` options and timeouts.
+- **Performance**: `iostat -x 1` (await, %util), `iotop`, `vmstat` (wa).
+
+### LVM
+- Missing VG after a disk loss: `pvs`, `vgs`, `lvs`, `vgscan`, `vgchange -ay`, `pvscan`. **Backups of metadata** in `/etc/lvm/backup` and `vgcfgrestore`. Extending an LV does not grow the filesystem unless `-r`; shrinking an XFS is impossible. "Insufficient free space": `vgs` free PE; add PV with `vgextend`. `lvs -a -o +devices` shows where data lives; `pvmove` empties a failing disk **before** removing it.
+- Thin-pool full (`lvs` data%): extend the pool; a full thin pool freezes volumes.
+
+### RAID (mdadm)
+- `cat /proc/mdstat` shows `[UU]` healthy vs `[U_]` degraded; `mdadm --detail /dev/md0`. Replace: `mdadm /dev/md0 --fail /dev/sdb1 --remove /dev/sdb1`, swap disk, partition, `--add`; watch the rebuild. **Assemble** after boot problems: `mdadm --assemble --scan`. Update `/etc/mdadm.conf` and the initramfs. A second failure during rebuild loses a RAID 5 array, so have backups. Check disk health with `smartctl` before and after.
+@cards
+Q: Disk has free space but writes fail with "No space left on device". Why?
+A: Inodes exhausted (df -i), or quota/reserved space limits.
+Q: Which command should never run on a mounted filesystem?
+A: fsck/e2fsck/xfs_repair (repair tools need the filesystem unmounted).
+Q: What are the symptoms of filesystem errors on ext4 and a fix?
+A: Remounted read-only and kernel errors in dmesg; unmount and fsck, then remount.
+Q: XFS repair tool?
+A: xfs_repair (unmounted); -L zeros the log as a last resort.
+Q: umount says target is busy. How to find why?
+A: lsof +f -- /mnt or fuser -vm /mnt.
+Q: Mount by UUID fails after replacing a disk. Why?
+A: The new disk has a new UUID; update fstab (blkid).
+Q: Check an NFS server's exports from a client?
+A: showmount -e server.
+Q: RAID status indicators [UU] vs [U_]?
+A: [UU] is healthy; [U_] means a member is missing (degraded).
+Q: Steps to replace a failed mdadm member?
+A: --fail, --remove, replace disk, partition it, --add, monitor /proc/mdstat.
+Q: After mdadm changes, what should you update?
+A: /etc/mdadm.conf and the initramfs.
+Q: LVM command to see free physical extents in a VG?
+A: vgs (VFree) or vgdisplay.
+Q: How to restore lost LVM metadata?
+A: vgcfgrestore from /etc/lvm/backup.
+Q: Move data off a failing disk in a VG?
+A: pvmove /dev/failing, then vgreduce and pvremove.
+Q: What does await in iostat -x mean?
+A: Average time I/O requests wait (queue plus service), high values indicate slow storage.
+Q: Why does a full thin pool matter?
+A: Writes to thin volumes fail or freeze when pool data or metadata is exhausted.
+@check
+? /dev/md0 shows [U_]. What is the first thing to verify?
+a) That a member failed and which one (mdadm --detail)
+b) That swap is on
+c) The hostname
+d) iptables
+= a | Degraded means a member is missing; identify it before replacing anything.
+? You extended an LV by 10 GB but df still shows the old size. Why?
+a) The filesystem was not grown
+b) The kernel needs a patch
+c) The VG is full
+d) The disk is read-only
+= a | The block device grew; resize2fs or xfs_growfs grows the filesystem (or use lvextend -r).
+@lab
+Loop-device repair drill
+Create a 100 MB ext4 image on a loop device, mount it, copy files, unmount, deliberately corrupt a little (dd zeros into the middle with conv=notrunc, small amount), run fsck and see the result. Then fill a tiny tmpfs with many empty files to cause an inode shortage and diagnose with df -i.
+@answer
+`dd if=/dev/zero of=t.img bs=1M count=100; mkfs.ext4 t.img; sudo mount -o loop t.img /mnt`, copy data, `umount`, `dd if=/dev/zero of=t.img bs=1k seek=300 count=20 conv=notrunc`, `fsck.ext4 -fn t.img` (preview) then `-fy`. Inodes: `sudo mount -t tmpfs -o nr_inodes=100 tmpfs /mnt` then `touch /mnt/f{1..200}` fails; `df -i /mnt`.
+
+## 5.3 Troubleshoot networking and name resolution
+labs: network-traffic-analysis, networking-tcp-ip-dhcp-nat-subnets
+@notes
+### 5-minute start
+Climb the layers: link, IP, gateway, outside IP, DNS, port, application. `ip -br link`, `ip -br a`, `ip r`, `ping -c1 <gateway>`, `ping -c1 1.1.1.1`, `dig example.com`, `curl -v`.
+
+### Method
+1. **Link**: `ip link` shows `UP`/`LOWER_UP`; `ethtool eth0` speed and `Link detected`; wrong VLAN/cable/switch port; Wi-Fi `nmcli`.
+2. **IP**: right address, mask, **duplicate IP** (`arping -D`), DHCP failure (169.254 address, `journalctl -u NetworkManager`, `dhclient -v`).
+3. **Gateway and routes**: `ip route get 8.8.8.8`; missing default route; wrong mask; asymmetric routing; `ip_forward` on routers; `rp_filter` drops.
+4. **DNS**: `dig @server name`, compare resolvers; `resolvectl status`; `/etc/resolv.conf`, `/etc/nsswitch.conf`; search domain; "can ping IP but not name" = DNS. TTL caching and split-horizon.
+5. **Port/service**: `ss -tlpn` on the server (is it listening, on which address: `127.0.0.1` vs `0.0.0.0`), `nc -zv host port` from the client, `curl -v`, `nmap -p`. **Firewalls** (local `nft`/`firewalld`/`ufw`, upstream security groups), **SELinux** port labels, wrong bind address.
+6. **Application/TLS**: expired or mismatched certificate (`openssl s_client`, `curl -v`), SNI, proxy variables (`http_proxy`), MTU problems (`ping -M do -s 1472`), time skew.
+- **Packets**: `tcpdump -nn -i eth0 host 10.0.0.5 and port 443`, `-w file.pcap` for Wireshark. A SYN with no reply = filtered/dropped; RST = closed port; no packets at all = routing or link.
+- **Throughput/latency**: `mtr`, `iperf3 -s` / `iperf3 -c host`, `ethtool -S` error counters, duplex mismatch, `ip -s link` drops.
+- **Symptoms table**: "connection refused" = host reached, no listener (or REJECT). "Timed out" = dropped, unreachable or wrong route. "No route to host" = routing/ARP. "Name or service not known" = DNS. "Certificate verify failed" = trust or hostname/expiry.
+@cards
+Q: Layered approach to network troubleshooting?
+A: Link, IP and gateway, DNS, port/firewall, application, working upward from the physical layer.
+Q: Can ping an IP but not a hostname. What fails?
+A: DNS resolution (resolv.conf, resolver, nsswitch).
+Q: What does a 169.254.x.x address indicate?
+A: DHCP failed; the host assigned itself a link-local address.
+Q: Connection refused vs timed out?
+A: Refused means the host answered with a reset (nothing listening or REJECT); timed out means packets are dropped or unroutable.
+Q: A service listens on 127.0.0.1:8080 but remote clients can't connect. Why?
+A: It is bound to loopback only; change the bind address to 0.0.0.0 or the interface IP.
+Q: Show which route the kernel will use for a destination?
+A: ip route get <ip>.
+Q: Detect a duplicate IP on the LAN?
+A: arping -D (and check ip neigh for flapping MACs).
+Q: Test an MTU or fragmentation issue?
+A: ping -M do -s 1472 host (reduce until it passes).
+Q: What does a SYN with no reply in tcpdump suggest?
+A: A firewall dropping or the host or path being down.
+Q: What does an RST reply to SYN mean?
+A: The port is closed (or actively rejected).
+Q: Tool for bandwidth measurement between hosts?
+A: iperf3.
+Q: What shows interface error and drop counters?
+A: ip -s link and ethtool -S.
+Q: Compare DNS answers from a specific server?
+A: dig @server name.
+Q: Why might curl show "SSL certificate problem"?
+A: Untrusted CA, hostname mismatch, expired certificate, or wrong system time.
+Q: Order of checks for "site is down for one user only"?
+A: Their link/IP/DNS/proxy first, then the path, then the server side.
+@check
+? Users get "Connection timed out" to port 443, while ping works and ss shows the server listening on 0.0.0.0:443. Likely?
+a) A firewall dropping 443
+b) DNS misconfiguration
+c) No default route on the client
+d) Full inode table
+= a | Reachable and listening, but packets to that port are being dropped.
+? Which error most directly suggests no process is listening on the target port?
+a) Connection refused
+b) Timed out
+c) No route to host
+d) Name or service not known
+= a | A reset comes back from a reachable host without a listener.
+@lab
+Diagnose three broken scenarios
+In VMs: (1) stop the web service, (2) block port 80 with a drop rule, (3) point DNS at a dead server. For each, show the client error, the diagnostic command that proves the cause, and the fix.
+@answer
+(1) `curl` refused, `ss -tlpn` shows nothing, `systemctl start nginx`. (2) `curl` times out, `nc -zv` fails, `tcpdump` shows SYN without reply, `nft`/`ufw` shows the drop; remove it. (3) `ping 1.1.1.1` works, `dig` times out, `resolvectl status` shows the dead server; fix resolver config.
+
+## 5.4 Troubleshoot security issues: SELinux, permissions, certificates and access
+labs: system-hardening-windows-linux, log-analysis
+@notes
+### 5-minute start
+Ask three questions in order: **Is it Unix permissions? Is it SELinux/AppArmor? Is it the firewall?** Each leaves different evidence.
+
+### Permissions
+- "Permission denied": check `ls -ld` for **every directory in the path** (`namei -l /path/to/file` shows them all), owner/group, the user's groups (`id`; group changes need a **new login**), ACLs (`getfacl`), immutable bit (`lsattr`), mount options (`noexec`, `ro`), and the running process's user (`ps -o user`). Scripts without `x` or with a bad shebang (`bad interpreter`, CRLF line endings).
+- `sudo` issues: not in sudoers (`sudo -l`), syntax error in sudoers (use `visudo`), `requiretty`, PATH differences (`secure_path`).
+- SSH login failures: wrong key permissions (700 `~/.ssh`, 600 keys, no group-writable home), `sshd -T`, `journalctl -u sshd`, `AllowUsers`, SELinux label on `authorized_keys` (`restorecon -R ~/.ssh`), `PasswordAuthentication`, host key changed, account locked (`faillock`, `passwd -S`), expired account (`chage -l`).
+
+### SELinux / AppArmor
+- Symptom: works as root or with `setenforce 0` but not enforcing. Prove it: `ausearch -m avc -ts recent`, `sealert -a /var/log/audit/audit.log`, `audit2why`. Typical fixes in order: **restorecon** (wrong label), **boolean** (`setsebool -P`), **port label** (`semanage port`), **fcontext rule**, last resort a **custom module** (`audit2allow -M mymod`, `semodule -i`). Never leave it permanently off. AppArmor: `aa-status`, `journalctl | grep apparmor`, `aa-complain`/`aa-logprof`.
+
+### Certificates and crypto
+- Expired or mismatched: `openssl x509 -in c.crt -noout -dates -subject -ext subjectAltName`, `openssl verify -CAfile chain.pem c.crt`. Missing **intermediate** (serve the full chain), key/cert mismatch (compare `openssl x509 -modulus` and `openssl rsa -modulus` hashes), wrong time. Insecure protocols found by scans (telnet, FTP, TLS 1.0): disable and migrate.
+
+### Signs of compromise
+Unknown listeners (`ss -tulpn`), new UID 0 accounts, odd cron/systemd timers, new SSH keys, SUID changes, modified binaries (`rpm -Va`), strange outbound connections, `last`/`lastb` anomalies, log gaps. **Preserve evidence**, isolate the host, don't reboot or wipe first, escalate per incident procedure.
+@cards
+Q: Fastest way to see permissions on every directory in a path?
+A: namei -l /full/path
+Q: User was added to a group but still gets Permission denied. Why?
+A: Existing sessions keep old group membership; log out and in (or newgrp).
+Q: SSH key login refused; what permissions are required?
+A: ~/.ssh 700, authorized_keys 600, home not group/world writable.
+Q: SELinux symptom clue?
+A: Works with setenforce 0 and AVC denials appear in the audit log.
+Q: Command listing recent SELinux denials?
+A: ausearch -m avc -ts recent (or sealert / audit2why).
+Q: Order of SELinux remedies?
+A: Fix labels (restorecon), then booleans, port labels, fcontext rules, then a custom module as a last resort.
+Q: Why not just disable SELinux?
+A: It removes a major containment layer; read the denial and apply a narrow fix.
+Q: View certificate dates and subject?
+A: openssl x509 -in cert.pem -noout -dates -subject
+Q: Cause of browsers complaining while the leaf cert is valid?
+A: Missing intermediate certificate in the served chain, or wrong hostname/SAN.
+Q: How to check that key and certificate match?
+A: Compare the modulus (or public key) hash from both with openssl.
+Q: sudo says "user is not in the sudoers file". Fix?
+A: Add via visudo or the wheel/sudo group (as root).
+Q: bad interpreter ^M error in a script?
+A: Windows CRLF line endings; convert with dos2unix.
+Q: AppArmor status command?
+A: aa-status.
+Q: First actions if a host looks compromised?
+A: Isolate it, preserve evidence (memory, logs, disk image), don't wipe or reboot, follow incident response.
+Q: Immutable file can't be deleted by root. What to check?
+A: lsattr; remove with chattr -i.
+@check
+? A web app returns 403 for files you just moved into /var/www from your home directory. Unix permissions look right. Likely?
+a) SELinux type kept from the home directory; run restorecon
+b) DNS
+c) NTP
+d) swap
+= a | mv preserves the label; restorecon assigns the web content type.
+? An SSH key login fails and the logs say "Authentication refused: bad ownership or modes". Fix?
+a) chmod/chown ~/.ssh and authorized_keys correctly
+b) Reboot
+c) Install nginx
+d) Disable DNS
+= a | sshd refuses keys in insecure locations.
+@lab
+Find the deny
+In a VM with SELinux or AppArmor: move a file into the web root so Apache can't read it, prove it's the MAC layer (not permissions), apply the right fix, and verify. Write the three commands you used as your evidence.
+@answer
+`namei -l`, `ls -Z`, `ausearch -m avc -ts recent`, `restorecon -Rv /var/www/html`, `curl localhost/file`. Note that `chmod 777` would not have fixed it, which is the lesson.
+
+## 5.5 Troubleshoot performance: CPU, memory, I/O and process problems
+labs: operating-systems, linux-command-line
+@notes
+### 5-minute start
+`uptime`, `vmstat 1 5`, `top`. Look at load, `us/sy/wa/si`, memory, and swap in/out. Decide which of CPU, memory, disk or network is the bottleneck before touching anything.
+
+### CPU
+- High **%us** = app code; high **%sy** = kernel/syscalls; high **%wa** = waiting on I/O (disk/NFS); high **%st** = hypervisor steal (noisy neighbors); high **%si** = interrupts/network. `top` (`1` per core, `P` sort CPU), `pidstat 1`, `mpstat -P ALL 1`, `perf top`, `strace -p PID -c` (syscalls), `ltrace`. Runaway process: `renice`, cgroup limit, or fix the code; kill gently first.
+- **Load average** above the core count for sustained time means queueing.
+
+### Memory
+- `free -h`: focus on **available**, not "free" (page cache is reclaimable). `vmstat` si/so > 0 continuously = **swapping/thrashing**. `ps aux --sort=-rss`, `smem`, `slabtop`, `/proc/meminfo`. **OOM killer**: `dmesg | grep -i 'killed process'`, `journalctl -k | grep -i oom`; fix leaks, add RAM/swap, set limits (`MemoryMax`), tune `vm.swappiness`, `vm.overcommit_memory`. **Memory leak** = RSS grows steadily over time.
+- Large page cache is normal. Drop caches (`echo 3 > /proc/sys/vm/drop_caches`) is a diagnostic trick, not a fix.
+
+### Disk I/O
+- `iostat -xz 1`: **%util** near 100 and high **await** = saturated device; `iotop -o`, `pidstat -d`, `lsof`, `blktrace`. Causes: swap storms, logging floods, backups, failing disk (`smartctl`), wrong I/O scheduler, RAID rebuild, thin-provisioned overcommit. NFS hangs show as D state.
+
+### Network
+- `ss -s`, `sar -n DEV 1`, `nload`, `iftop`, `ip -s link` errors/drops, `nstat`, connection exhaustion (`TIME_WAIT`, ephemeral ports, `somaxconn`, `ulimit -n` and `fs.file-max` for open files: "Too many open files" is a limit, `LimitNOFILE=` in units).
+
+### Process problems
+- **Hung/zombie**: `ps -eo pid,ppid,stat,wchan,cmd`, `strace -p`, `lsof -p`, `gdb`/`pstack`. **Fork bomb/nproc limits**: `ulimit -u`. **Core dumps**: `coredumpctl`, `ulimit -c`. **Cron overlap** (jobs taking longer than interval; use `flock`).
+- **Method**: baseline normal (sar history), change one thing at a time, measure before and after, record.
+@cards
+Q: What does high %wa in top mean?
+A: CPU is idle waiting for I/O (storage or NFS).
+Q: What does %st mean?
+A: Steal time: CPU taken by the hypervisor for other guests.
+Q: Which memory column matters in free?
+A: available (includes reclaimable cache), not "free".
+Q: Signs of swap thrashing?
+A: Continuous non-zero si/so in vmstat, high wa, slow system.
+Q: Where do you see that the OOM killer acted?
+A: dmesg or journalctl -k, searching "Out of memory" or "Killed process".
+Q: Saturated disk indicators in iostat -x?
+A: %util near 100 and high await/queue size.
+Q: Tool that traces system calls of a running process?
+A: strace -p PID (strace -c for a summary).
+Q: What does "Too many open files" mean and the fix?
+A: A file descriptor limit was hit; raise ulimit -n / LimitNOFILE= or fix the leak.
+Q: What is load average counting?
+A: Runnable tasks plus uninterruptible (I/O wait) tasks over 1, 5, 15 minutes.
+Q: Why does Linux use almost all RAM as cache?
+A: Unused RAM is wasted; cache is reclaimable when programs need memory.
+Q: Tool for per-process I/O?
+A: iotop or pidstat -d.
+Q: How to prevent overlapping cron runs?
+A: Wrap with flock (e.g. flock -n /var/lock/job.lock command).
+Q: Per-core CPU view in top?
+A: Press 1.
+Q: Where do crashed process dumps go on systemd systems?
+A: coredumpctl (systemd-coredump).
+Q: Good performance troubleshooting practice?
+A: Establish baseline, change one variable at a time, measure, and document.
+@check
+? Load average is 12 on a 4-core server, CPU is 95% idle, and wa is 70%. Where is the bottleneck?
+a) CPU
+b) Disk or NFS I/O
+c) Hostname resolution
+d) Kernel version
+= b | Many tasks blocked in I/O inflate load while CPU idles.
+? A Java service's RSS grows daily until the OOM killer ends it. This is most likely:
+a) Disk failure
+b) A memory leak or unbounded heap/cache
+c) DNS caching
+d) SELinux
+= b | Steady growth is the leak signature; fix the app or cap it and restart on schedule.
+@lab
+Make and find a bottleneck
+In a VM, create CPU load (`yes > /dev/null &` per core), then I/O load (`dd if=/dev/zero of=big bs=1M count=2000 oflag=direct`), then memory pressure (`stress-ng --vm 1 --vm-bytes 80%` if installed). For each, use `top`, `iostat -xz`, `vmstat` to identify which resource is pinned and clean up.
+@answer
+CPU: `top` shows us near 100 per busy core, load rising. I/O: `iostat -xz 1` high %util and await; `top` wa rises. Memory: `free -h` available shrinks, `vmstat` si/so if swapping. Clean up with `pkill yes`, `rm big`, stop stress-ng. Record the three signatures in your notes.
+
+## 5.6 Exam strategy and a mixed troubleshooting drill
+labs: linux-command-line
+@notes
+### 5-minute start
+Set a timer for 5 minutes and answer: "A web server is unreachable. List the first six commands you would run, in order." That's the exam in miniature.
+
+### Exam facts (check comptia.org before booking)
+- XK0-006: up to 90 questions, multiple choice and performance-based, 90 minutes, pass at 720 of 900. Performance-based questions come first and are worth the most time; flag and return if stuck. Hands-on practice in a terminal beats reading.
+- Weights: System Management 23, Services and User Management 20, Security 18, Automation 17, Troubleshooting 22.
+
+### How to approach questions
+- Read the last line first (what is asked), then scenario. Eliminate options that are **temporary** when the problem says "persist", options that **break security** when "secure" is asked, and options that are **destructive** when a safe test is available.
+- Know the **command plus flag** pairs, config file paths, ports, and the **order of operations** (edit, validate, reload, test).
+- Typical PBQ shapes: fix a broken fstab or systemd unit, write a firewall rule, set permissions and ACLs, complete an LVM extension, repair a service by reading logs, pick correct SELinux fix, finish a script, order backup steps.
+
+### Cross-cutting checklist
+Persistence (fstab, sysctl.d, enable, permanent rules), validation commands (`sshd -t`, `nginx -t`, `mount -a`, `visudo -c`, `named-checkconf`), reload vs restart, logs (`journalctl -u`, `/var/log/*`), SELinux labels, firewall, DNS, time, disk space and inodes, and "what changed recently".
+@cards
+Q: Which comes first on the exam: PBQs or multiple choice?
+A: Performance-based questions usually come first; flag them and move on if stuck.
+Q: Exam length, pass mark?
+A: Up to 90 questions in 90 minutes; 720 of 900 to pass.
+Q: Validate commands: sshd, nginx, fstab, sudoers?
+A: sshd -t, nginx -t, mount -a, visudo -c.
+Q: Four persistence reminders?
+A: fstab for mounts, /etc/sysctl.d for kernel params, systemctl enable for services, --permanent for firewalld.
+Q: Edit workflow for a service config?
+A: Back up, edit, validate, reload (not restart if possible), test, check logs.
+Q: Generic first steps for "service not working"?
+A: systemctl status, journalctl -u, ss -tlpn, config validation, firewall and SELinux checks.
+Q: When a question says "least privilege", which options do you avoid?
+A: chmod 777, running as root, unrestricted sudo, disabling SELinux or the firewall.
+Q: Ports quick list?
+A: 22 SSH, 53 DNS, 80/443 HTTP(S), 123 NTP, 389/636 LDAP, 2049 NFS, 445 SMB, 25/587 SMTP, 3306 MySQL, 5432 PostgreSQL.
+@check
+? A question asks for a change that survives a reboot. Which option fits for opening port 8080 in firewalld?
+a) firewall-cmd --add-port=8080/tcp
+b) firewall-cmd --add-port=8080/tcp --permanent and reload
+c) iptables -A INPUT ... without saving
+d) systemctl stop firewalld
+= b | Only permanent rules persist; reload activates them.
+? Before restarting nginx after editing its config you should:
+a) Reboot
+b) Run nginx -t
+c) Delete the old config
+d) Disable SELinux
+= b | Validate first so a typo doesn't take the site down.
+@lab
+Mixed drill: "web server is unreachable"
+Write your own ordered runbook of at least ten checks from link to application for a Linux web server, with the command for each and what a bad result looks like. Then try it on a VM where you break one thing at random (service, firewall, DNS, permission label, full disk).
+@answer
+Reference order: `ping gateway`, `ip a`, `ip r`, `dig name`, `curl -v`, `nc -zv host 443`, on server `systemctl status nginx`, `ss -tlpn`, `nginx -t`, `journalctl -u nginx -n 50`, firewall list, `getenforce` and `ausearch`, `df -h; df -i`, certificate dates. Keep the runbook; it doubles as interview material.
+
