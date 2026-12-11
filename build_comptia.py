@@ -168,6 +168,7 @@ def build(page, guides=None):
 <tr><td>SOC analyst</td><td>Security+ then CySA+ (Network+ in parallel if packets feel shaky)</td><td>Security+ gets the HR filter open. CySA+ is the analyst-level cert, and its exam is the day job: logs, indicators, vulnerability triage, incident response, reporting.</td></tr>
 <tr><td>Sysadmin / DevOps / cloud</td><td>Linux+ alongside Security+</td><td>Most servers, containers and cloud images run Linux. Linux+ is mostly hands-on: boot, storage, systemd, firewalls, SELinux, scripting and troubleshooting.</td></tr>
 <tr><td>Pentest / red team</td><td>Security+ then PenTest+ (Network+ and Linux+ help a lot)</td><td>PenTest+ covers engagement rules, recon, attacks, post-exploitation and reporting. Practise only in your own lab or on legal practice platforms, and learn the defensive side with CySA+.</td></tr>
+<tr><td>Data analyst</td><td>Data+ after you have used SQL and a spreadsheet for a while</td><td>Data+ covers sources, cleaning, basic statistics, charts and governance. It fits analyst, reporting and BI roles, and is useful for security reporting too.</td></tr>
 <tr><td>Software / data</td><td>Security+ only, then stop</td><td>Certs matter little there. Projects and the dojo matter more. One security cert shows you can write code that does not leak.</td></tr>
 </tbody></table></div>
 <p class="callout">Nate's plan: Security+ first (Q1 2027). Nothing here moves ahead of it. Network+ and A+ (Core 1 and Core 2) are built from his own notes. Linux+ is written from the published exam domains, with a lab on every objective.</p>
@@ -175,5 +176,5 @@ def build(page, guides=None):
 <ul class="arrow"><li>Network+ and Security+ share ports, protocols, VLANs, firewalls and VPNs. Learn them once.</li>
 <li>A+ and Security+ share OS hardening, malware removal, backups and data destruction.</li>
 <li>CySA+ assumes Security+ and adds the analyst loop: collect, correlate, decide, write it up.</li></ul>
-<p><a href="learn.html">cd ~/learn</a> · <a href="certs.html">~/certs</a></p>''', cur="learn", head=HEAD.format(p=""), desc="CompTIA cert path after Security+: CySA+, Network+, A+, Linux+ and PenTest+.")
+<p><a href="learn.html">cd ~/learn</a> · <a href="certs.html">~/certs</a></p>''', cur="learn", head=HEAD.format(p=""), desc="CompTIA cert path after Security+: CySA+, Network+, A+, Linux+, PenTest+ and Data+.")
     return cfg

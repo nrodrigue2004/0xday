@@ -1,0 +1,513 @@
+# Data+ DA0-002 study notes. Written in my own words under CompTIA's five published domains (names and weights verified on CompTIA's DA0-002 page); objective numbering here is my own grouping. Parsed by build_comptia.py.
+
+## 1.1 Database types, data structures and data types
+
+@notes
+- **Relational (SQL):** tables, rows, columns, keys, schema enforced. PostgreSQL, MySQL, SQL Server. Great for structured, consistent data.
+- **Non-relational (NoSQL):** document (MongoDB), key-value (Redis), column (Cassandra), graph (Neo4j). Flexible schema, scale-out.
+- **Structures:** structured (tables), semi-structured (JSON, XML, logs), unstructured (text, images, audio).
+- **File formats:** CSV, TSV, JSON, XML, Excel, **Parquet** (columnar, compressed, great for analytics).
+- **Data types:** integer, decimal, string, date/time, boolean, null. Wrong types cause bad sorting and math (dates stored as text sort wrongly).
+- **Keys:** primary key (unique row ID), foreign key (link to another table).
+@cards
+Q: Relational vs non-relational?
+A: Relational uses fixed tables and schema; non-relational uses flexible models such as documents or key-value.
+Q: What is a primary key?
+A: A column that uniquely identifies each row.
+Q: Why is Parquet used for analytics?
+A: It is columnar and compressed, so queries read less data.
+Q: Is JSON structured or semi-structured?
+A: Semi-structured.
+@check
+? A column of order dates is stored as text like 3/10/2026. What problem can this cause?
+a) Dates sort and compare incorrectly
+b) Nothing
+c) Faster queries
+d) Smaller files
+= a | Text dates sort alphabetically, not chronologically.
+@lab
+Pick the store
+Choose a data store for (a) bank transactions, (b) product catalog with varying attributes, (c) cache of session data.
+@answer
+(a) relational for consistency, (b) document database for flexibility, (c) key-value store such as Redis.
+
+## 1.2 Data sources
+
+@notes
+- **Databases** (queried with SQL), **APIs** (JSON over HTTP, need keys and limits), **web data** (scraping: check terms and robots rules), **files** (CSV, spreadsheets), **logs** (machine-generated events), **repositories** and data warehouses.
+- **Primary** data you collect yourself (surveys, experiments) vs **secondary** from others (open data, vendors).
+- **Check each source:** owner, freshness, definitions, licence, bias and whether it contains personal data.
+- **Streaming vs batch:** events arrive continuously or in scheduled loads.
+- Keep an inventory of sources and how to refresh them.
+@cards
+Q: Primary vs secondary data?
+A: Primary is collected by you; secondary was collected by someone else.
+Q: What do API limits mean for acquisition?
+A: You must page through results and respect rate limits.
+Q: Why check a source's definitions?
+A: Different systems may define a metric differently.
+Q: What is batch loading?
+A: Moving data on a schedule instead of continuously.
+@check
+? Which source is most likely to be semi-structured and high volume?
+a) Application logs
+b) A small lookup spreadsheet
+c) A paper form
+d) A signed contract
+= a | Logs are generated constantly in loosely structured text or JSON.
+@lab
+Source sheet
+List three sources for monthly sales analysis and one risk for each.
+@answer
+Sales database (permissions), CSV exports (stale copies), web analytics API (rate limits and sampling).
+
+## 1.3 Infrastructure, tools and AI concepts
+
+@notes
+- **Where data lives:** on-premises, cloud (S3, Blob, BigQuery, Snowflake), hybrid. **Storage:** object, block, file, data lake (raw), data warehouse (modeled), data mart.
+- **Containers** (Docker) package tools so analysis runs the same everywhere.
+- **Tools:** SQL clients, spreadsheets, Python (pandas), R, notebooks (Jupyter), BI tools (Power BI, Tableau, Looker).
+- **AI concepts:** machine learning models, **natural language processing (NLP)**, generative AI, robotic process automation (RPA). Know uses and limits (bias, hallucination, data privacy).
+- Pick the lightest tool that does the job.
+@cards
+Q: Data lake vs data warehouse?
+A: A lake holds raw data; a warehouse holds cleaned, modeled data for reporting.
+Q: What does NLP do?
+A: Processes human language such as text classification and sentiment.
+Q: Why use containers in analytics?
+A: Reproducible environments.
+Q: Name two BI tools.
+A: Power BI and Tableau (or Looker).
+@check
+? Which is the best use of RPA?
+a) Automating repetitive, rule-based desktop tasks
+b) Choosing business strategy
+c) Collecting survey opinions
+d) Replacing data governance
+= a | RPA mimics repetitive clicks and entry on structured tasks.
+@lab
+Match tool to task
+Match to tasks: pandas, Power BI, Docker, S3.
+@answer
+pandas = analysis in code, Power BI = dashboards, Docker = reproducible environments, S3 = object storage.
+
+## 2.1 Data acquisition: integration and queries
+
+@notes
+- **ETL** (extract, transform, load) vs **ELT** (load raw, transform in the warehouse). **Data integration** combines sources into one view.
+- **Queries:** `SELECT` columns, `WHERE` filters, `ORDER BY`, `GROUP BY` with aggregates (COUNT, SUM, AVG), **joins** (inner keeps matches, left keeps all left rows, full keeps all).
+- **Parameters and filters:** pull only what you need. **Sampling** large sets.
+- **APIs and exports:** schedule extracts and log failures.
+- **Watch for:** join keys that are not unique (row multiplication), time zones and incremental loads.
+@cards
+Q: ETL vs ELT?
+A: ETL transforms before loading; ELT loads first and transforms inside the target.
+Q: Which join keeps all rows of the left table?
+A: LEFT JOIN.
+Q: What does GROUP BY do?
+A: Collapses rows into groups for aggregation.
+Q: Why can a join multiply rows?
+A: The key is not unique on one side.
+@check
+? A report shows revenue doubled after a new join. What is the most likely cause?
+a) A one-to-many join duplicated rows
+b) The calendar changed
+c) A bigger font
+d) A cached chart
+= a | Duplicate matches inflate sums.
+@lab
+Write the query
+Write SQL for total sales per region from tables sales(region_id, amount) and regions(id, name).
+@answer
+SELECT r.name, SUM(s.amount) FROM sales s JOIN regions r ON r.id = s.region_id GROUP BY r.name;
+
+## 2.2 Data exploration
+
+@notes
+- **Profile first:** row counts, distinct values, min and max, null counts, distributions.
+- **Missing values:** delete, fill (mean, median, forward fill) or flag. Choose by why they are missing.
+- **Duplicates:** exact copies or the same entity entered twice. **Redundancy:** repeated or derived columns.
+- **Outliers:** values far from the rest (error or real?). Use box plots, z-scores, IQR rule (beyond 1.5 x IQR).
+- Never silently delete: note what you changed and why.
+@cards
+Q: What is an outlier?
+A: A value far from most others, either an error or a real extreme.
+Q: When use the median to fill gaps?
+A: When the data is skewed or has outliers.
+Q: What is the IQR rule?
+A: Flag values below Q1-1.5xIQR or above Q3+1.5xIQR.
+Q: What does profiling check?
+A: Counts, nulls, ranges and distributions.
+@check
+? A column has 30% blank values. What is the best first step?
+a) Find out why they are blank before filling
+b) Delete the column
+c) Fill with zeros
+d) Ignore it
+= a | The cause decides whether blanks mean zero, unknown or not applicable.
+@lab
+Profile it
+Given ages 25, 31, 29, 28, 300 what do you find and do?
+@answer
+300 is an outlier, likely an entry error. Check the source, correct or exclude it with a note, and rerun summaries.
+
+## 2.3 Data transformation
+
+@notes
+- **Cleansing:** trim spaces, fix case, standardize values (NY vs New York), correct types.
+- **Merging:** combine datasets on keys, append rows, resolve conflicts.
+- **Parsing:** split full names, extract dates from strings, read JSON/XML fields, regular expressions.
+- **Formatting:** consistent date formats (ISO 8601), numeric precision, units and currencies.
+- **Derived fields:** ratios, buckets (age bands), flags. **Reshaping:** pivot and unpivot (wide to long).
+- Keep raw data unchanged; script every step so it can be repeated.
+@cards
+Q: What is parsing?
+A: Extracting structured pieces from text or nested data.
+Q: Which date format avoids ambiguity?
+A: ISO 8601: YYYY-MM-DD.
+Q: Why keep raw data untouched?
+A: So you can audit and rerun the transformations.
+Q: What does pivoting do?
+A: Reshapes rows into columns or back.
+@check
+? A name column reads 'Smith, John'. You need first and last name separately. What is this task?
+a) Parsing
+b) Aggregating
+c) Sampling
+d) Encrypting
+= a | Splitting text into fields is parsing.
+@lab
+Standardize
+Standardize 'ny', 'N.Y.', 'New York ' into one value.
+@answer
+Trim spaces, lower-case and strip punctuation, then map all to 'New York' (or 'NY') using a lookup table.
+
+## 2.4 SQL and spreadsheet skills for preparation
+
+@notes
+- **SQL building blocks:** subqueries, CTEs (`WITH`), `CASE WHEN`, `DISTINCT`, `HAVING`, window functions (`ROW_NUMBER`, running totals), `UNION`.
+- **Spreadsheet:** `VLOOKUP/XLOOKUP`, `IF`, `SUMIFS`, pivot tables, text functions (`LEFT`, `MID`, `TRIM`), data validation.
+- **Python/pandas:** `read_csv`, `merge`, `groupby`, `fillna`, `drop_duplicates`.
+- **Test with small data:** expected counts and totals first.
+- Readable beats clever: name things and comment the reasoning.
+@cards
+Q: What does HAVING filter?
+A: Groups after aggregation.
+Q: What is a CTE?
+A: A named temporary result set defined with WITH.
+Q: Which spreadsheet feature summarizes data by category?
+A: Pivot table.
+Q: Which pandas call removes duplicate rows?
+A: drop_duplicates.
+@check
+? Which clause filters aggregated results such as groups with more than 5 rows?
+a) HAVING
+b) WHERE
+c) ORDER BY
+d) LIMIT
+= a | WHERE filters rows before grouping; HAVING after.
+@lab
+Rewrite it
+Show customers with more than 3 orders from orders(customer_id).
+@answer
+SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id HAVING COUNT(*) > 3;
+
+## 3.1 Descriptive statistics
+
+@notes
+- **Central tendency:** mean (average), median (middle), mode (most common). Skewed data: prefer the median.
+- **Spread:** range, variance, **standard deviation**, quartiles, IQR.
+- **Distribution:** shape (normal, skewed, bimodal), outliers.
+- **Percent change**, percentages vs percentage points, **rates** and ratios.
+- **Correlation** (r from -1 to 1) describes association, not cause.
+@cards
+Q: Mean vs median with outliers?
+A: Median is more robust.
+Q: What does standard deviation measure?
+A: Typical spread around the mean.
+Q: Does correlation prove causation?
+A: No.
+Q: What is the mode?
+A: The most frequent value.
+@check
+? Salaries are 40, 45, 50, 55, 400. Which summary best represents a typical value?
+a) Median
+b) Mean
+c) Maximum
+d) Range
+= a | The 400 drags the mean far above typical.
+@lab
+Summarize
+Compute mean and median of 2, 4, 4, 6, 14.
+@answer
+Mean = 6, median = 4. The 14 pulls the mean above the middle.
+
+## 3.2 Inferential and predictive basics
+
+@notes
+- **Sampling:** random, stratified, convenience (biased). Sample size matters.
+- **Hypothesis testing:** null vs alternative, **p-value**, significance level, Type I (false alarm) and Type II (miss).
+- **Confidence intervals** show a range for an estimate. **t-test** compares means; **chi-square** compares categories.
+- **Regression:** linear trend line, R-squared, residuals. **A/B tests** compare versions.
+- **Pitfalls:** small samples, multiple comparisons, confounding variables, overfitting.
+@cards
+Q: What is a p-value?
+A: The chance of a result at least this extreme if the null hypothesis were true.
+Q: What is Type I error?
+A: A false positive: rejecting a true null hypothesis.
+Q: What is an A/B test?
+A: A controlled comparison of two versions.
+Q: What does R-squared show?
+A: How much variation the model explains.
+@check
+? A survey of 10 volunteer customers shows high satisfaction. What is the main issue?
+a) Small, self-selected sample
+b) Too many columns
+c) Wrong chart colors
+d) Not enough rows deleted
+= a | Volunteers and tiny samples do not represent all customers.
+@lab
+Design the test
+How would you compare conversion on two page designs?
+@answer
+Randomly split visitors, run both at the same time, set sample size and success metric beforehand, then test the difference.
+
+## 3.3 Communicating results and troubleshooting analysis
+
+@notes
+- **Know the audience:** executives want the decision and impact; managers want trends and actions; technical peers want method and caveats.
+- **Lead with the answer**, then evidence. State assumptions, limitations and next steps.
+- **Storytelling:** problem, finding, recommendation. Avoid jargon.
+- **Troubleshooting:** numbers do not match? check filters, date ranges, time zones, joins, duplicate rows, units, definitions and stale data.
+- **Reproduce** the result from the raw source, compare to a trusted figure, and ask a colleague to review.
+@cards
+Q: What should the first sentence of a report say?
+A: The main conclusion or recommendation.
+Q: Totals disagree between two reports; first check?
+A: Definitions and filters (date range, status, region).
+Q: Why state limitations?
+A: So readers can judge how far to trust the result.
+Q: How do you reproduce a result?
+A: Rebuild it from the raw source with the same steps.
+@check
+? Two dashboards show different revenue for March. Which cause is most likely?
+a) Different date or status filters
+b) The color scheme
+c) The font
+d) The logo
+= a | Filters and definitions are the usual culprit.
+@lab
+One-minute summary
+Write a three-sentence summary for an executive: sales fell 8% in May because a main product was out of stock for two weeks.
+@answer
+Sales fell 8% in May, driven by a two-week stock-out of our top product. Restocking has begun. Recommend safety stock for top sellers.
+
+## 4.1 Effective visuals
+
+@notes
+- **Choose by question:** comparison (bar), trend over time (line), parts of a whole (stacked bar, or pie with few slices), relationship (scatter), distribution (histogram, box plot), geography (map), exact values (table).
+- **Design:** clear title, labeled axes with units, bars start at zero, limited colors, consistent scales, highlight what matters, remove clutter.
+- **Accessibility:** colorblind-safe palettes, enough contrast, don't rely on color alone.
+- **Avoid:** 3D charts, truncated axes that exaggerate, dual axes that mislead, too many slices.
+- Add annotations for events.
+@cards
+Q: Best chart for trend over time?
+A: Line chart.
+Q: Why should bar charts start at zero?
+A: Truncation exaggerates differences.
+Q: Best chart for relationship between two numbers?
+A: Scatter plot.
+Q: Why avoid color-only encoding?
+A: Colorblind and low-contrast viewers may miss it.
+@check
+? Which chart best shows monthly website visits over two years?
+a) Line chart
+b) Pie chart
+c) Map
+d) Scatter plot of ids
+= a | Lines show change over time clearly.
+@lab
+Fix the chart
+A bar chart's axis starts at 90 and shows 92 vs 95 as a huge gap. Fix it.
+@answer
+Start the axis at zero or use a different display such as labeled points, and add the exact values.
+
+## 4.2 Dashboards and reports
+
+@notes
+- **Dashboard:** interactive overview with KPIs, filters, drill-down. **Report:** structured narrative with tables and explanation. **Summary/one-pager** for executives.
+- **KPIs:** a few measurable goals with targets (conversion rate, MTTR). Show current value, trend and target.
+- **Layout:** most important top-left, group related items, consistent filters, fast load.
+- **Delivery:** scheduled refresh, access control, export formats, versioned definitions.
+- **Self-service vs curated:** govern definitions so everyone uses the same numbers.
+@cards
+Q: Dashboard vs report?
+A: Dashboards are interactive overviews; reports are structured and explanatory.
+Q: What is a KPI?
+A: A key measurable indicator tied to a goal.
+Q: Why version dashboard definitions?
+A: So metrics stay consistent and changes are traceable.
+Q: What is drill-down?
+A: Moving from a summary to the detail behind it.
+@check
+? Which is the best number of KPIs on an executive dashboard?
+a) A handful of key ones
+b) Fifty
+c) None
+d) All possible metrics
+= a | Too many metrics hide the signal.
+@lab
+Lay it out
+Sketch a one-page SOC dashboard: five KPIs and where they go.
+@answer
+Top row: open incidents, MTTD, MTTR; middle: alerts by severity trend; bottom: top affected systems. Most important first, filters on the side.
+
+## 4.3 Validating reporting accuracy
+
+@notes
+- **Reconcile** totals with source systems and prior reports. **Spot-check** rows by hand.
+- **Test filters and calculations** with edge cases (zero, null, leap days, refunds). **Check refresh time** and stale data.
+- **Peer review**, change logs, data quality alerts, row-count checks between pipeline stages.
+- **Document definitions** (what counts as active customer?).
+- A wrong dashboard is worse than none: it creates false confidence.
+@cards
+Q: What does reconciling mean?
+A: Comparing totals to an independent trusted source.
+Q: Why test edge cases?
+A: Special values often break formulas.
+Q: What is a stale data risk?
+A: Decisions based on old numbers.
+Q: What helps catch pipeline errors?
+A: Row counts and checksums between stages.
+@check
+? A new dashboard's total differs from finance by 2%. What should you do?
+a) Investigate and reconcile before publishing
+b) Publish anyway
+c) Hide the total
+d) Round it
+= a | Differences must be explained.
+@lab
+Validation list
+Write four checks before publishing a sales dashboard.
+@answer
+Match total to finance, spot-check 10 rows, test filters with edge dates, verify refresh time.
+
+## 5.1 Data management: documentation, versioning and lineage
+
+@notes
+- **Documentation:** data dictionary (fields, meaning, type, owner), source notes, assumptions.
+- **Versioning:** datasets, queries and models tracked (Git, snapshots) so results can be reproduced.
+- **Lineage:** where data came from and every transformation, so errors can be traced and impacts understood.
+- **Metadata and catalogs**, **master data management** (one trusted customer record), **ownership and stewardship**.
+- **Lifecycle:** create, store, use, share, archive, delete.
+@cards
+Q: What is a data dictionary?
+A: A description of each field: meaning, type and owner.
+Q: What is data lineage?
+A: A record of where data came from and how it changed.
+Q: Why version data and queries?
+A: To reproduce past results.
+Q: What is a data steward?
+A: A person responsible for the quality and use of a dataset.
+@check
+? A number in a report is wrong. Which record helps find where it went wrong?
+a) Data lineage
+b) The company logo
+c) The color theme
+d) The meeting notes only
+= a | Lineage traces transformations step by step.
+@lab
+Document it
+Write three data dictionary entries for customers(id, email, signup_date).
+@answer
+id: unique customer ID (integer, primary key); email: contact address (text, personal data); signup_date: account creation date (date, ISO 8601).
+
+## 5.2 Compliance: retention, audits and regulations
+
+@notes
+- **Retention:** how long to keep data, then delete. Keep what the law requires and no more.
+- **Regulations:** **GDPR** (EU personal data), **CCPA/CPRA** (California), **HIPAA** (US health), **PCI DSS** (payment cards), **FERPA** (education), SOX (financial reporting).
+- **Rights:** access, correction, deletion, portability and consent where they apply.
+- **Audits and evidence:** logs of access and changes, policies, retention schedules.
+- **Legal hold** pauses deletion when litigation is possible.
+@cards
+Q: What does GDPR protect?
+A: Personal data of people in the EU.
+Q: What is a legal hold?
+A: A suspension of deletion because of legal matters.
+Q: What does PCI DSS cover?
+A: Payment card data protection.
+Q: Why not keep everything forever?
+A: It raises risk, cost and compliance exposure.
+@check
+? Which regulation governs US health data?
+a) HIPAA
+b) PCI DSS
+c) FERPA
+d) SOX
+= a | HIPAA covers protected health information.
+@lab
+Retention plan
+Set a retention rule for web logs containing IP addresses.
+@answer
+Keep for a defined short period such as 90 days for security needs, aggregate or anonymize afterwards, then delete on schedule.
+
+## 5.3 Privacy and protection: access control, encryption and masking
+
+@notes
+- **Access control:** least privilege, role-based access (RBAC), need to know, MFA, review access regularly.
+- **Encryption:** at rest (disk, database) and in transit (TLS). Manage keys separately.
+- **Masking and anonymization:** mask (show last 4 digits), **tokenization** (replace with a token), **pseudonymization**, hashing, aggregation, differential privacy at advanced level.
+- **Minimization:** collect only what you need. **PII** examples: name, email, ID numbers, IP address in some laws.
+- **Breach readiness:** inventory, logging and a response plan.
+@cards
+Q: What is least privilege?
+A: Giving only the access needed for a job.
+Q: What is tokenization?
+A: Replacing sensitive values with non-sensitive tokens.
+Q: Encryption at rest vs in transit?
+A: At rest protects stored data; in transit protects data moving across a network.
+Q: What is data minimization?
+A: Collecting only what is necessary.
+@check
+? An analyst needs customer trends but not identities. Which approach best protects privacy?
+a) Remove or mask identifiers before sharing
+b) Share the full table
+c) Email passwords
+d) Disable logging
+= a | Analysis rarely needs direct identifiers.
+@lab
+Mask it
+Show how to mask the card number 4111111111111111 for a report.
+@answer
+Display only the last four digits, for example ************1111, and store the full number only in a protected system.
+
+## 5.4 Quality assurance: profiling, monitoring and testing
+
+@notes
+- **Quality dimensions:** accuracy, completeness, consistency, timeliness, validity, uniqueness.
+- **Profiling** finds nulls, duplicates and bad formats. **Rules and constraints:** NOT NULL, unique, range, referential integrity.
+- **Monitoring:** alerts on failed loads, row-count drops, freshness delays and schema changes.
+- **Testing:** unit tests on transformations, reconciliation checks, sample audits, regression tests after changes.
+- **Root cause:** fix the source or process, not only the symptom.
+@cards
+Q: Name three data quality dimensions.
+A: Accuracy, completeness and timeliness (also consistency, validity, uniqueness).
+Q: What does a freshness alert detect?
+A: Data that has not updated on schedule.
+Q: Why test transformations?
+A: To catch errors introduced by changes.
+Q: What is referential integrity?
+A: Foreign keys must point to existing rows.
+@check
+? A nightly load suddenly loads 10% of the usual rows. Which monitoring check should have caught it?
+a) Row-count anomaly check
+b) Color contrast check
+c) Font check
+d) Chart style check
+= a | Large drops in volume signal upstream failure.
+@lab
+Add monitors
+List four automated quality checks for a daily sales table.
+@answer
+Row count vs yesterday, null rate on amount, duplicates by order id, and freshness of the latest timestamp.

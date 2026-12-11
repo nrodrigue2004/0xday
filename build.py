@@ -255,7 +255,7 @@ page("certs.html", "certs :: 0xDay", f"""<p class="cmd">apt list --installed | g
 <ul class="pkgs">{cert_rows}</ul>
 <h2>security+ tracker</h2>
 <p class="cmd">./progress --exam SY0-701</p>
-<p>I'm studying with my own setup: <a href="secplus.html">~/secplus</a> (objectives, notes, flashcards, labs). Later, and optional: <a href="comptia.html">~/comptia</a> (CySA+, Network+, A+, Linux+, PenTest+).</p>
+<p>I'm studying with my own setup: <a href="secplus.html">~/secplus</a> (objectives, notes, flashcards, labs). Later, and optional: <a href="comptia.html">~/comptia</a> (CySA+, Network+, A+, Linux+, PenTest+, Data+).</p>
 <p>Overall, weighted by exam domain: <strong class="ok">{overall}%</strong></p>
 <ul class="doms">{dom_rows}</ul>
 <h3>practice exams</h3>{chart}
@@ -572,7 +572,7 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("interview", "interview.html", "pitches + questions for each resume project", f'{INTERVIEW["questions"]} questions'),
        ("log", "log.html", "weekly study log + streak", "saved in browser"),
        ("secplus", "secplus.html", "Security+ study system", f'{len(SP["objectives"])} objectives'),
-       ("comptia", "comptia.html", "CySA+, Network+, A+, Linux+, PenTest+ (after Security+)", f'{len(COMPTIA)} certs'),
+       ("comptia", "comptia.html", "CySA+, Network+, A+, Linux+, PenTest+, Data+ (after Security+)", f'{len(COMPTIA)} certs'),
        ("certs", "certs.html", "cert roadmap", f'{len(CERTS["certs"])} tracked'),
        ("skills", "skills.html", "skills matrix", f'{sum(len(g["skills"]) for g in SKILLS["groups"])} skills')]
 HUB = [x for x in HUB if x[3] != "coming soon"]
