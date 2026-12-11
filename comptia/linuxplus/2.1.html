@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 2.1 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 2.1: Manage files, directories, links and special file types">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 2.1 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 2.0 · Services and User Management</span><span>2.1</span></div>
+<h1><span class="ok">2.1</span> Manage files, directories, links and special file types</h1>
+<div class="obj" data-obj="linuxplus-2.1">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>ls -lai</code> in your home directory. The first column is the inode number, then type and permissions. Knowing what each part means is the objective.</p>
+<h4>Everyday commands</h4>
+<div class="tbl"><table><thead><tr><th>task</th><th>command</th></tr></thead><tbody><tr><td>list</td><td><code>ls -lahR</code>, <code>ls -ld dir</code> (the dir itself), <code>tree</code></td></tr><tr><td>navigate</td><td><code>cd -</code>, <code>pwd</code>, <code>pushd</code>/<code>popd</code></td></tr><tr><td>copy/move/delete</td><td><code>cp -a</code>, <code>mv</code>, <code>rm -r</code>, <code>rmdir</code>, <code>mkdir -p</code></td></tr><tr><td>inspect</td><td><code>file</code>, <code>stat</code>, <code>du -sh *</code>, <code>df -h</code>, <code>lsattr</code></td></tr><tr><td>create</td><td><code>touch</code>, <code>truncate -s</code>, <code>install -m 0640 -o u -g g src dst</code></td></tr><tr><td>find</td><td><code>find</code>, <code>locate</code>, <code>which</code>, <code>whereis</code></td></tr><tr><td>wildcards</td><td><code>*</code> any, <code>?</code> one char, <code>[a-c]</code>, <code>{a,b}</code> brace expansion</td></tr></tbody></table></div>
+<ul><li><strong>Absolute</strong> paths start with <code>/</code>; <strong>relative</strong> don't. <code>.</code> current, <code>..</code> parent, <code>~</code> home.</li><li><code>rm</code> has no trash. Use <code>rm -i</code>, double-check globs, and never <code>rm -rf $VAR/</code> with an unset variable.</li></ul>
+<h4>File types (first character of <code>ls -l</code>)</h4>
+<div class="tbl"><table><thead><tr><th>char</th><th>type</th></tr></thead><tbody><tr><td><code>-</code></td><td>regular file</td></tr><tr><td><code>d</code></td><td>directory</td></tr><tr><td><code>l</code></td><td>symbolic link</td></tr><tr><td><code>b</code></td><td>block device (disk)</td></tr><tr><td><code>c</code></td><td>character device (tty, <code>/dev/null</code>)</td></tr><tr><td><code>p</code></td><td>named pipe (FIFO)</td></tr><tr><td><code>s</code></td><td>socket</td></tr></tbody></table></div>
+<h4>Links</h4>
+<ul><li><strong>Inode</strong>: the record holding metadata and data location. A filename is just a directory entry pointing to an inode.</li><li><strong>Hard link</strong> (<code>ln file link</code>): another name for the <strong>same inode</strong>. Same filesystem only, no directories, file survives until the last link is removed.</li><li><strong>Symbolic link</strong> (<code>ln -s target link</code>): a small file holding a path. Crosses filesystems, can point to directories, <strong>breaks (dangles)</strong> if the target moves. <code>readlink -f</code> resolves it.</li><li><strong>Link count</strong> is the second column of <code>ls -l</code>.</li></ul>
+<h4>Special devices</h4>
+<p><code>/dev/null</code> discards, <code>/dev/zero</code> supplies zeros, <code>/dev/random</code> and <code>/dev/urandom</code> supply random bytes, <code>/dev/tty</code> your terminal, <code>/dev/sda</code> disks, <code>/dev/loop0</code> loop devices, <code>/dev/mapper/*</code> LVM and LUKS. <strong>Inodes can run out</strong> while space remains: <code>df -i</code>.</p></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-2.1"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> df -h shows 40% free on /var but you cannot create new files. What do you check?</p><ul class="chk__o"><li><span class="ok">a)</span> df -i for inode exhaustion</li><li><span class="ok">b)</span> mount -a</li><li><span class="ok">c)</span> lsmod</li><li><span class="ok">d)</span> swapon --show</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Millions of tiny files can use up all inodes while blocks remain.</p></details></div><div class="chk"><p><strong>2.</strong> You need a link to a directory on another filesystem. Which type?</p><ul class="chk__o"><li><span class="ok">a)</span> hard link</li><li><span class="ok">b)</span> symbolic link</li><li><span class="ok">c)</span> either one</li><li><span class="ok">d)</span> neither</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Hard links cannot span filesystems or point at directories.</p></details></div>
+<h2>short lab: Links in action</h2><div class="prose lab"><p>Create a file, a hard link and a symlink to it. Show that the hard link shares the inode, then delete the original and see which link still works. Finally create 5 files with brace expansion in one command.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>echo hi &gt; a; ln a b; ln -s a c; ls -li a b c</code> (a and b share the inode, link count 2). <code>rm a; cat b</code> works, <code>cat c</code> fails (dangling). <code>touch f{1..5}.txt</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 2.1" placeholder="# 2.1 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="1.7.html">&lt; 1.7</a><a href="2.2.html">2.2 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-2.1-0", "q": "What does the first character of ls -l tell you?", "a": "File type: - file, d directory, l symlink, b block device, c character device, p pipe, s socket."}, {"id": "linuxplus-2.1-1", "q": "Hard link vs symbolic link?", "a": "Hard link is another name for the same inode (same filesystem only); symlink is a file containing a path and can cross filesystems."}, {"id": "linuxplus-2.1-2", "q": "What happens to a symlink if its target is deleted?", "a": "It dangles (points to nothing)."}, {"id": "linuxplus-2.1-3", "q": "What is deleted when you rm one hard link of two?", "a": "Only that name; the data stays until the link count reaches 0."}, {"id": "linuxplus-2.1-4", "q": "Command to see inode number and link count?", "a": "ls -li or stat."}, {"id": "linuxplus-2.1-5", "q": "How to check inode usage?", "a": "df -i."}, {"id": "linuxplus-2.1-6", "q": "What is /dev/null?", "a": "A character device that discards everything written to it."}, {"id": "linuxplus-2.1-7", "q": "Difference between /dev/random and /dev/urandom?", "a": "Both give cryptographic random bytes; on modern kernels both are suitable and neither blocks after boot seeding."}, {"id": "linuxplus-2.1-8", "q": "Create nested directories in one go?", "a": "mkdir -p a/b/c"}, {"id": "linuxplus-2.1-9", "q": "Copy preserving permissions, ownership and timestamps?", "a": "cp -a (or rsync -a)."}, {"id": "linuxplus-2.1-10", "q": "Find files over 100 MB modified in the last 7 days?", "a": "find / -type f -size +100M -mtime -7"}, {"id": "linuxplus-2.1-11", "q": "Command showing human-readable size per directory?", "a": "du -sh * (or du -h --max-depth=1)."}, {"id": "linuxplus-2.1-12", "q": "What type is a /dev/sda entry?", "a": "Block device (b)."}, {"id": "linuxplus-2.1-13", "q": "What does ln -s target name do?", "a": "Creates symbolic link \"name\" pointing to target."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

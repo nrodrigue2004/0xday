@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 2.3 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 2.3: Manage processes, jobs, priorities and scheduling">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 2.3 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 2.0 · Services and User Management</span><span>2.3</span></div>
+<h1><span class="ok">2.3</span> Manage processes, jobs, priorities and scheduling</h1>
+<div class="obj" data-obj="linuxplus-2.3">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>ps aux --sort=-%mem | head -5</code> then <code>top</code>. The processes eating memory and CPU, and the load average.</p>
+<h4>Viewing processes</h4>
+<ul><li><code>ps aux</code> (all, BSD style), <code>ps -ef</code> (full format with PPID), <code>ps -eo pid,ppid,stat,cmd</code>, <code>pstree -p</code>, <code>top</code>/<code>htop</code> (<code>k</code> kill, <code>r</code> renice), <code>pgrep -a name</code>, <code>lsof -p PID</code>, <code>/proc/PID/</code>.</li><li><strong>Load average</strong> (1, 5, 15 minutes): runnable plus uninterruptible tasks; compare to the number of cores.</li><li><strong>States</strong> (STAT): <code>R</code> running, <code>S</code> sleeping, <code>D</code> uninterruptible I/O wait (can't kill; usually storage trouble), <code>T</code> stopped, <code>Z</code> <strong>zombie</strong> (finished, parent hasn't reaped it; kill the parent). <code>PID 1</code> is init; <strong>orphans</strong> are adopted by it.</li></ul>
+<h4>Signals</h4>
+<div class="tbl"><table><thead><tr><th>signal</th><th>number</th><th>meaning</th></tr></thead><tbody><tr><td>SIGHUP</td><td>1</td><td>hang up; many daemons reload config</td></tr><tr><td>SIGINT</td><td>2</td><td>Ctrl+C</td></tr><tr><td>SIGKILL</td><td>9</td><td>immediate, <strong>cannot be caught</strong>; no cleanup</td></tr><tr><td>SIGTERM</td><td>15</td><td>polite terminate (default for <code>kill</code>)</td></tr><tr><td>SIGSTOP / SIGCONT</td><td>19 / 18</td><td>pause / resume</td></tr><tr><td>SIGTSTP</td><td>20</td><td>Ctrl+Z</td></tr></tbody></table></div>
+<p><code>kill PID</code>, <code>kill -9 PID</code>, <code>killall name</code>, <code>pkill -f pattern</code>. Try 15 before 9.</p>
+<h4>Priority</h4>
+<ul><li><strong>Nice values</strong> -20 (highest priority) to 19 (lowest), default 0. <code>nice -n 10 cmd</code>, <code>renice -n 5 -p PID</code> (only root may lower the number). <code>ionice -c3</code> for idle I/O. <code>chrt</code> sets real-time scheduling. <code>cgroups</code> and <code>systemd</code> limits (<code>CPUQuota</code>, <code>MemoryMax</code>) cap resources.</li></ul>
+<h4>Job control</h4>
+<p><code>cmd &amp;</code> background, <code>Ctrl+Z</code> suspend, <code>jobs</code>, <code>fg %1</code>, <code>bg %1</code>. <code>nohup cmd &amp;</code> survives logout; <code>disown</code>; or use <code>tmux</code>/<code>screen</code> (better: reattach later). <code>wait</code>, <code>timeout 5 cmd</code>.</p>
+<h4>Scheduling</h4>
+<ul><li><strong>cron</strong>: <code>crontab -e</code> per user (<code>-l</code> list). Fields: <code>minute hour day-of-month month day-of-week command</code>. <code>*/5 * * * *</code> every 5 min; <code>0 2 * * 0</code> Sunday 02:00. System jobs in <code>/etc/crontab</code>, <code>/etc/cron.d/</code>, and <code>/etc/cron.daily|hourly|weekly|monthly</code>. Access control: <code>/etc/cron.allow</code> and <code>cron.deny</code>. Cron has a <strong>minimal PATH</strong>, so use absolute paths and redirect output.</li><li><strong>at</strong>: one-time job (<code>at now + 2 hours</code>, <code>atq</code>, <code>atrm</code>).</li><li><strong>systemd timers</strong>: <code>.timer</code> + <code>.service</code>, <code>OnCalendar=</code>, <code>systemctl list-timers</code>, supports <code>Persistent=true</code> to catch up after downtime.</li><li><strong>anacron</strong> runs missed jobs on machines not always on.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-2.3"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> A process is stuck in state D and kill -9 does nothing. What is the most likely reason?</p><ul class="chk__o"><li><span class="ok">a)</span> It is a zombie</li><li><span class="ok">b)</span> It is blocked in uninterruptible I/O, e.g. hung storage</li><li><span class="ok">c)</span> It has nice value 19</li><li><span class="ok">d)</span> It is stopped with SIGTSTP</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> D-state processes cannot receive signals until the I/O returns.</p></details></div><div class="chk"><p><strong>2.</strong> Which crontab line runs /opt/bk.sh at 01:15 on weekdays?</p><ul class="chk__o"><li><span class="ok">a)</span> 15 1 * * 1-5 /opt/bk.sh</li><li><span class="ok">b)</span> 1 15 * * 1-5 /opt/bk.sh</li><li><span class="ok">c)</span> 15 1 1-5 * * /opt/bk.sh</li><li><span class="ok">d)</span> * 1 15 * 1-5 /opt/bk.sh</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> minute 15, hour 1, any day-of-month, any month, days 1-5.</p></details></div>
+<h2>short lab: Schedule and manage a job</h2><div class="prose lab"><p>Write a user crontab line that appends the date to <code>~/tick.log</code> every minute with absolute paths, confirm it runs, then replace it with a systemd user timer or a one-off <code>at</code> job. Start a <code>sleep 300</code> in the background, change its nice value, and terminate it politely.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>crontab -e</code> then <code>* * * * * /usr/bin/date &gt;&gt; $HOME/tick.log 2&gt;&amp;1</code> (cron does not expand <code>$HOME</code> in every implementation; write the full path if it doesn't). <code>tail -f ~/tick.log</code>. <code>sleep 300 &amp; renice -n 10 -p $!; kill $!</code>. Remove with <code>crontab -r</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/operating-systems.html">operating systems</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 2.3" placeholder="# 2.3 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="2.2.html">&lt; 2.2</a><a href="2.4.html">2.4 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-2.3-0", "q": "Which signal can a process not catch or ignore?", "a": "SIGKILL (9) (and SIGSTOP)."}, {"id": "linuxplus-2.3-1", "q": "Default signal sent by kill?", "a": "SIGTERM (15)."}, {"id": "linuxplus-2.3-2", "q": "What signal commonly makes a daemon reload its config?", "a": "SIGHUP (1)."}, {"id": "linuxplus-2.3-3", "q": "What is a zombie process and how do you remove it?", "a": "A finished process whose parent has not reaped it; fix or kill the parent."}, {"id": "linuxplus-2.3-4", "q": "What does state D mean?", "a": "Uninterruptible sleep, usually waiting on I/O (often storage or NFS). It cannot be killed."}, {"id": "linuxplus-2.3-5", "q": "Nice value range and meaning?", "a": "-20 (highest priority) to 19 (lowest); default 0."}, {"id": "linuxplus-2.3-6", "q": "Who may lower a nice number (raise priority)?", "a": "Only root."}, {"id": "linuxplus-2.3-7", "q": "Cron fields in order?", "a": "minute, hour, day of month, month, day of week."}, {"id": "linuxplus-2.3-8", "q": "Cron expression for 02:30 every Sunday?", "a": "30 2 * * 0"}, {"id": "linuxplus-2.3-9", "q": "Where do system-wide cron jobs live?", "a": "/etc/crontab, /etc/cron.d/, and /etc/cron.hourly|daily|weekly|monthly."}, {"id": "linuxplus-2.3-10", "q": "Why do cron jobs fail with commands that work in your shell?", "a": "Minimal environment and PATH; use absolute paths and set variables."}, {"id": "linuxplus-2.3-11", "q": "How do you run a command that survives logout?", "a": "nohup cmd &, or use tmux/screen."}, {"id": "linuxplus-2.3-12", "q": "Systemd feature to catch up a missed scheduled job?", "a": "Persistent=true in the .timer."}, {"id": "linuxplus-2.3-13", "q": "What does load average of 8.0 on a 4-core box suggest?", "a": "Roughly twice as many runnable tasks as cores; the system is overloaded."}, {"id": "linuxplus-2.3-14", "q": "One-time scheduling tool?", "a": "at (list with atq)."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

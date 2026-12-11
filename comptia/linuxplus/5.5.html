@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 5.5 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 5.5: Troubleshoot performance: CPU, memory, I/O and process problems">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 5.5 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 5.0 · Troubleshooting</span><span>5.5</span></div>
+<h1><span class="ok">5.5</span> Troubleshoot performance: CPU, memory, I/O and process problems</h1>
+<div class="obj" data-obj="linuxplus-5.5">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>uptime</code>, <code>vmstat 1 5</code>, <code>top</code>. Look at load, <code>us/sy/wa/si</code>, memory, and swap in/out. Decide which of CPU, memory, disk or network is the bottleneck before touching anything.</p>
+<h4>CPU</h4>
+<ul><li>High <strong>%us</strong> = app code; high <strong>%sy</strong> = kernel/syscalls; high <strong>%wa</strong> = waiting on I/O (disk/NFS); high <strong>%st</strong> = hypervisor steal (noisy neighbors); high <strong>%si</strong> = interrupts/network. <code>top</code> (<code>1</code> per core, <code>P</code> sort CPU), <code>pidstat 1</code>, <code>mpstat -P ALL 1</code>, <code>perf top</code>, <code>strace -p PID -c</code> (syscalls), <code>ltrace</code>. Runaway process: <code>renice</code>, cgroup limit, or fix the code; kill gently first.</li><li><strong>Load average</strong> above the core count for sustained time means queueing.</li></ul>
+<h4>Memory</h4>
+<ul><li><code>free -h</code>: focus on <strong>available</strong>, not "free" (page cache is reclaimable). <code>vmstat</code> si/so &gt; 0 continuously = <strong>swapping/thrashing</strong>. <code>ps aux --sort=-rss</code>, <code>smem</code>, <code>slabtop</code>, <code>/proc/meminfo</code>. <strong>OOM killer</strong>: <code>dmesg | grep -i &#x27;killed process&#x27;</code>, <code>journalctl -k | grep -i oom</code>; fix leaks, add RAM/swap, set limits (<code>MemoryMax</code>), tune <code>vm.swappiness</code>, <code>vm.overcommit_memory</code>. <strong>Memory leak</strong> = RSS grows steadily over time.</li><li>Large page cache is normal. Drop caches (<code>echo 3 &gt; /proc/sys/vm/drop_caches</code>) is a diagnostic trick, not a fix.</li></ul>
+<h4>Disk I/O</h4>
+<ul><li><code>iostat -xz 1</code>: <strong>%util</strong> near 100 and high <strong>await</strong> = saturated device; <code>iotop -o</code>, <code>pidstat -d</code>, <code>lsof</code>, <code>blktrace</code>. Causes: swap storms, logging floods, backups, failing disk (<code>smartctl</code>), wrong I/O scheduler, RAID rebuild, thin-provisioned overcommit. NFS hangs show as D state.</li></ul>
+<h4>Network</h4>
+<ul><li><code>ss -s</code>, <code>sar -n DEV 1</code>, <code>nload</code>, <code>iftop</code>, <code>ip -s link</code> errors/drops, <code>nstat</code>, connection exhaustion (<code>TIME_WAIT</code>, ephemeral ports, <code>somaxconn</code>, <code>ulimit -n</code> and <code>fs.file-max</code> for open files: "Too many open files" is a limit, <code>LimitNOFILE=</code> in units).</li></ul>
+<h4>Process problems</h4>
+<ul><li><strong>Hung/zombie</strong>: <code>ps -eo pid,ppid,stat,wchan,cmd</code>, <code>strace -p</code>, <code>lsof -p</code>, <code>gdb</code>/<code>pstack</code>. <strong>Fork bomb/nproc limits</strong>: <code>ulimit -u</code>. <strong>Core dumps</strong>: <code>coredumpctl</code>, <code>ulimit -c</code>. <strong>Cron overlap</strong> (jobs taking longer than interval; use <code>flock</code>).</li><li><strong>Method</strong>: baseline normal (sar history), change one thing at a time, measure before and after, record.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-5.5"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> Load average is 12 on a 4-core server, CPU is 95% idle, and wa is 70%. Where is the bottleneck?</p><ul class="chk__o"><li><span class="ok">a)</span> CPU</li><li><span class="ok">b)</span> Disk or NFS I/O</li><li><span class="ok">c)</span> Hostname resolution</li><li><span class="ok">d)</span> Kernel version</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Many tasks blocked in I/O inflate load while CPU idles.</p></details></div><div class="chk"><p><strong>2.</strong> A Java service's RSS grows daily until the OOM killer ends it. This is most likely:</p><ul class="chk__o"><li><span class="ok">a)</span> Disk failure</li><li><span class="ok">b)</span> A memory leak or unbounded heap/cache</li><li><span class="ok">c)</span> DNS caching</li><li><span class="ok">d)</span> SELinux</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Steady growth is the leak signature; fix the app or cap it and restart on schedule.</p></details></div>
+<h2>short lab: Make and find a bottleneck</h2><div class="prose lab"><p>In a VM, create CPU load (<code>yes &gt; /dev/null &amp;</code> per core), then I/O load (<code>dd if=/dev/zero of=big bs=1M count=2000 oflag=direct</code>), then memory pressure (<code>stress-ng --vm 1 --vm-bytes 80%</code> if installed). For each, use <code>top</code>, <code>iostat -xz</code>, <code>vmstat</code> to identify which resource is pinned and clean up.</p></div><details><summary>walkthrough</summary><div class="prose"><p>CPU: <code>top</code> shows us near 100 per busy core, load rising. I/O: <code>iostat -xz 1</code> high %util and await; <code>top</code> wa rises. Memory: <code>free -h</code> available shrinks, <code>vmstat</code> si/so if swapping. Clean up with <code>pkill yes</code>, <code>rm big</code>, stop stress-ng. Record the three signatures in your notes.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/operating-systems.html">operating systems</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 5.5" placeholder="# 5.5 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="5.4.html">&lt; 5.4</a><a href="5.6.html">5.6 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-5.5-0", "q": "What does high %wa in top mean?", "a": "CPU is idle waiting for I/O (storage or NFS)."}, {"id": "linuxplus-5.5-1", "q": "What does %st mean?", "a": "Steal time: CPU taken by the hypervisor for other guests."}, {"id": "linuxplus-5.5-2", "q": "Which memory column matters in free?", "a": "available (includes reclaimable cache), not \"free\"."}, {"id": "linuxplus-5.5-3", "q": "Signs of swap thrashing?", "a": "Continuous non-zero si/so in vmstat, high wa, slow system."}, {"id": "linuxplus-5.5-4", "q": "Where do you see that the OOM killer acted?", "a": "dmesg or journalctl -k, searching \"Out of memory\" or \"Killed process\"."}, {"id": "linuxplus-5.5-5", "q": "Saturated disk indicators in iostat -x?", "a": "%util near 100 and high await/queue size."}, {"id": "linuxplus-5.5-6", "q": "Tool that traces system calls of a running process?", "a": "strace -p PID (strace -c for a summary)."}, {"id": "linuxplus-5.5-7", "q": "What does \"Too many open files\" mean and the fix?", "a": "A file descriptor limit was hit; raise ulimit -n / LimitNOFILE= or fix the leak."}, {"id": "linuxplus-5.5-8", "q": "What is load average counting?", "a": "Runnable tasks plus uninterruptible (I/O wait) tasks over 1, 5, 15 minutes."}, {"id": "linuxplus-5.5-9", "q": "Why does Linux use almost all RAM as cache?", "a": "Unused RAM is wasted; cache is reclaimable when programs need memory."}, {"id": "linuxplus-5.5-10", "q": "Tool for per-process I/O?", "a": "iotop or pidstat -d."}, {"id": "linuxplus-5.5-11", "q": "How to prevent overlapping cron runs?", "a": "Wrap with flock (e.g. flock -n /var/lock/job.lock command)."}, {"id": "linuxplus-5.5-12", "q": "Per-core CPU view in top?", "a": "Press 1."}, {"id": "linuxplus-5.5-13", "q": "Where do crashed process dumps go on systemd systems?", "a": "coredumpctl (systemd-coredump)."}, {"id": "linuxplus-5.5-14", "q": "Good performance troubleshooting practice?", "a": "Establish baseline, change one variable at a time, measure, and document."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

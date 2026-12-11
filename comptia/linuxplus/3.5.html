@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 3.5 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 3.5: Cryptography: disk and file encryption, TLS, SSH, hashing and certificates">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 3.5 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 3.0 · Security</span><span>3.5</span></div>
+<h1><span class="ok">3.5</span> Cryptography: disk and file encryption, TLS, SSH, hashing and certificates</h1>
+<div class="obj" data-obj="linuxplus-3.5">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>openssl s_client -connect example.com:443 &lt;/dev/null | openssl x509 -noout -subject -issuer -dates</code>. Who issued the cert, and when does it expire?</p>
+<h4>At rest</h4>
+<ul><li><strong>LUKS/dm-crypt</strong> (full disk or partition): <code>cryptsetup luksFormat /dev/sdb1</code>, <code>luksOpen /dev/sdb1 secure</code> (creates <code>/dev/mapper/secure</code>), <code>mkfs</code>, mount; <code>luksClose</code>. Passphrases and keyfiles occupy <strong>key slots</strong> (<code>luksAddKey</code>, <code>luksRemoveKey</code>, <code>luksDump</code>). <strong>Back up the LUKS header</strong> (<code>luksHeaderBackup</code>); a damaged header means lost data. Auto-unlock at boot via <code>/etc/crypttab</code> (<code>name  device  keyfile  luks</code>), TPM2 binding with <code>systemd-cryptenroll</code>.</li><li><strong>File level</strong>: <code>gpg -c file</code> (symmetric), <code>gpg -e -r key file</code> (public key), <code>gpg --sign</code>, <code>gpg --verify</code>; <code>age</code>, <code>openssl enc</code>, <strong>eCryptfs/fscrypt</strong> for directories.</li><li><strong>Secure data destruction</strong>: <code>shred -vzn 3 file</code> (unreliable on SSD, journaling or COW), <code>dd if=/dev/urandom</code>, <code>blkdiscard</code>/<strong>ATA secure erase</strong>/<code>nvme format</code>, <strong>crypto-erase</strong> (destroy the key), physical destruction. See the sanitization guide.</li></ul>
+<h4>In transit</h4>
+<ul><li><strong>TLS</strong>: certificates bind a name to a public key signed by a <strong>CA</strong>; chain = leaf, intermediate, root. Check with <code>openssl s_client</code>, <code>curl -v</code>. <strong>Let's Encrypt</strong> with <code>certbot</code>. Files: <code>.key</code> private (600), <code>.crt/.pem</code> public, <code>.csr</code> request, <code>.pfx/.p12</code> bundle. Generate: <code>openssl req -new -newkey rsa:2048 -nodes -keyout k.key -out c.csr</code>, self-signed <code>openssl req -x509 -days 365 ...</code>. Trust stores: <code>/etc/pki/ca-trust</code> (<code>update-ca-trust</code>) and <code>/usr/local/share/ca-certificates</code> (<code>update-ca-certificates</code>).</li><li><strong>SSH</strong>: host keys in <code>/etc/ssh/ssh_host_*</code>, client's <code>known_hosts</code> detects server changes (a changed key warning matters), tunnels with <code>-L</code>, <code>-R</code>, <code>-D</code>.</li><li><strong>VPNs</strong>: <strong>WireGuard</strong> (modern, UDP 51820, <code>wg</code>, <code>wg-quick</code>, key pairs and <code>AllowedIPs</code>), <strong>OpenVPN</strong>, <strong>IPsec</strong> (strongSwan). Disable insecure protocols: telnet, FTP, rsh, SSLv3, TLS 1.0/1.1, SNMP v1/2c.</li></ul>
+<h4>Hashing, signing, randomness</h4>
+<ul><li><code>sha256sum</code>, <code>md5sum</code> (broken for security), <code>sha512sum</code>, HMAC. <strong>Salted slow hashes</strong> for passwords. <strong>Digital signatures</strong> prove origin and integrity (GPG-signed packages and commits). <strong>Asymmetric</strong> (RSA, ECC, ed25519) for key exchange/signing; <strong>symmetric</strong> (AES-256-GCM, ChaCha20) for bulk data. <strong>Perfect forward secrecy</strong> from ephemeral key exchange.</li><li><strong>Entropy</strong>: <code>/dev/urandom</code>; avoid <code>$RANDOM</code> for secrets.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-3.5"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> A server holds sensitive data on a retired SSD. Fastest defensible sanitization?</p><ul class="chk__o"><li><span class="ok">a)</span> rm -rf</li><li><span class="ok">b)</span> shred -n 1</li><li><span class="ok">c)</span> Crypto-erase or the drive's secure erase, then verify</li><li><span class="ok">d)</span> mkfs</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> Overwriting a flash drive from the OS is unreliable; use device-level erase.</p></details></div><div class="chk"><p><strong>2.</strong> You must let an app admin renew a certificate chain. Which file must never be shared?</p><ul class="chk__o"><li><span class="ok">a)</span> The CSR</li><li><span class="ok">b)</span> The public certificate</li><li><span class="ok">c)</span> The private key</li><li><span class="ok">d)</span> The intermediate cert</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> Anyone with the private key can impersonate the server.</p></details></div>
+<h2>short lab: Encrypted vault on a loop file</h2><div class="prose lab"><p>Create a 100 MB file, LUKS-format it, open, format ext4, mount, write a test file, close it, and show that the data is unreadable without the passphrase. Back up the header.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>dd if=/dev/zero of=vault.img bs=1M count=100; sudo cryptsetup luksFormat vault.img; sudo cryptsetup luksOpen vault.img vault; sudo mkfs.ext4 /dev/mapper/vault; sudo mount /dev/mapper/vault /mnt; echo secret | sudo tee /mnt/s; sudo umount /mnt; sudo cryptsetup luksClose vault; strings vault.img | grep secret</code> (nothing). <code>sudo cryptsetup luksHeaderBackup vault.img --header-backup-file hdr.bak</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/cryptography-applied.html">cryptography applied</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/vpn-tailscale.html">vpn tailscale</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 3.5" placeholder="# 3.5 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="3.4.html">&lt; 3.4</a><a href="3.6.html">3.6 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-3.5-0", "q": "What does LUKS provide?", "a": "Full-disk/partition encryption via dm-crypt, with multiple key slots for passphrases or keyfiles."}, {"id": "linuxplus-3.5-1", "q": "Command sequence to use a new LUKS volume?", "a": "cryptsetup luksFormat dev; cryptsetup luksOpen dev name; mkfs on /dev/mapper/name; mount."}, {"id": "linuxplus-3.5-2", "q": "Which file auto-opens LUKS volumes at boot?", "a": "/etc/crypttab."}, {"id": "linuxplus-3.5-3", "q": "Most important LUKS safeguard besides the passphrase?", "a": "A backup of the LUKS header (cryptsetup luksHeaderBackup)."}, {"id": "linuxplus-3.5-4", "q": "GPG symmetric vs public-key encryption flags?", "a": "gpg -c (passphrase) vs gpg -e -r recipient."}, {"id": "linuxplus-3.5-5", "q": "Why is shred unreliable on SSDs?", "a": "Wear leveling and remapping leave old copies in cells the OS cannot overwrite; use secure erase or crypto-erase."}, {"id": "linuxplus-3.5-6", "q": "What is crypto-erase?", "a": "Destroying the encryption key so the data is unreadable."}, {"id": "linuxplus-3.5-7", "q": "TLS certificate chain order?", "a": "Leaf (server), intermediate CA(s), root CA."}, {"id": "linuxplus-3.5-8", "q": "Which file is the CSR and which is the private key?", "a": ".csr is the certificate signing request; the .key file is the private key and must stay secret (600)."}, {"id": "linuxplus-3.5-9", "q": "Command to inspect a server's certificate?", "a": "openssl s_client -connect host:443 (pipe to openssl x509 -noout -text)."}, {"id": "linuxplus-3.5-10", "q": "Update the system CA trust store?", "a": "update-ca-certificates (Debian) or update-ca-trust (Red Hat)."}, {"id": "linuxplus-3.5-11", "q": "What does a \"REMOTE HOST IDENTIFICATION HAS CHANGED\" warning mean?", "a": "The server's host key differs from known_hosts: reinstall, or possibly a man-in-the-middle; verify before removing the entry."}, {"id": "linuxplus-3.5-12", "q": "WireGuard default port and config concept?", "a": "UDP 51820; peers defined by public keys and AllowedIPs."}, {"id": "linuxplus-3.5-13", "q": "Why not use md5sum for security?", "a": "Collisions are practical, so it cannot prove integrity against an attacker."}, {"id": "linuxplus-3.5-14", "q": "Symmetric vs asymmetric use?", "a": "Symmetric for fast bulk encryption; asymmetric for key exchange, signatures and identity."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

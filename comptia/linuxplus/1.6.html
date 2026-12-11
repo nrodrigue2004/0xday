@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 1.6 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 1.6: Back up, archive and compress data">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 1.6 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 1.0 · System Management</span><span>1.6</span></div>
+<h1><span class="ok">1.6</span> Back up, archive and compress data</h1>
+<div class="obj" data-obj="linuxplus-1.6">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>tar -czf test.tgz /etc/hostname</code> then <code>tar -tzf test.tgz</code>. Create, then list. Remember <code>c</code> create, <code>x</code> extract, <code>t</code> list.</p>
+<h4>tar and compression</h4>
+<ul><li><code>tar -czvf out.tar.gz dir/</code> create gzip; <code>-xzvf</code> extract; <code>-tzf</code> list; <code>-C /dest</code> extract elsewhere; <code>-J</code> xz, <code>-j</code> bzip2, <code>--zstd</code>.</li><li>Compressors: <code>gzip</code> (fast, common), <code>bzip2</code> (smaller, slower), <code>xz</code> (smallest, slowest), <code>zstd</code> (fast and small, modern). Single-file tools replace the file with <code>.gz</code> etc.; <code>zcat</code>, <code>zgrep</code> read without unpacking. <code>zip</code>/<code>unzip</code> for cross-platform.</li><li>Preserve permissions and ownership: tar does as root by default; <code>--xattrs --acls --selinux</code> keep extended data.</li></ul>
+<h4>Copy and sync</h4>
+<div class="tbl"><table><thead><tr><th>tool</th><th>use</th></tr></thead><tbody><tr><td><code>rsync -avz --delete src/ user@host:/dst/</code></td><td>incremental sync over SSH; trailing slash on source matters; <code>-n</code> dry run</td></tr><tr><td><code>scp</code> / <code>sftp</code></td><td>simple secure copy</td></tr><tr><td><code>dd if=/dev/sda of=disk.img bs=4M status=progress</code></td><td>bit-for-bit disk/partition copy; <strong>never swap if/of</strong></td></tr><tr><td><code>cp -a</code></td><td>copy preserving attributes</td></tr><tr><td><code>ddrescue</code></td><td>copy failing disks, retries bad sectors</td></tr><tr><td><code>cpio</code></td><td>archive format used by initramfs</td></tr><tr><td><code>dump</code>/<code>restore</code>, <code>xfsdump</code></td><td>filesystem-level backups</td></tr></tbody></table></div>
+<h4>Strategy</h4>
+<ul><li><strong>3-2-1</strong>: three copies, two media, one off-site. Types: <strong>full</strong>, <strong>incremental</strong> (changed since last backup of any type), <strong>differential</strong> (changed since last full). Restore time: full is fastest, incremental needs the whole chain.</li><li>Backups must be <strong>tested by restoring</strong>. Encrypt off-site copies. Snapshots (LVM, Btrfs, hypervisor) are quick recovery points, not off-site backups.</li><li>Databases need a consistent dump (<code>mysqldump</code>, <code>pg_dump</code>) or a snapshot with the app quiesced.</li><li>Schedule with <strong>cron</strong> or systemd timers; tools like <code>restic</code>, <code>borg</code> and <code>rsnapshot</code> add dedupe and rotation.</li><li>Verify integrity with checksums: <code>sha256sum file</code>, <code>sha256sum -c list</code>.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-1.6"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> Sunday full backup, then nightly backups of changes since the previous night. Wednesday the disk dies. What do you restore?</p><ul class="chk__o"><li><span class="ok">a)</span> Sunday only</li><li><span class="ok">b)</span> Sunday, Monday, Tuesday nightlies</li><li><span class="ok">c)</span> Tuesday only</li><li><span class="ok">d)</span> Sunday and Tuesday only</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> That is an incremental scheme; every step in the chain is needed.</p></details></div><div class="chk"><p><strong>2.</strong> Which command copies /srv/data to a remote host, sending only changes, over SSH?</p><ul class="chk__o"><li><span class="ok">a)</span> scp -r</li><li><span class="ok">b)</span> rsync -az -e ssh</li><li><span class="ok">c)</span> dd of=</li><li><span class="ok">d)</span> cp -a</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> rsync transfers deltas and supports --delete and dry runs.</p></details></div>
+<h2>short lab: Backup and prove the restore</h2><div class="prose lab"><p>Back up a test directory with tar, store a checksum, delete the original, restore it into a different path, and prove the result is identical. Then do the same with rsync to a second local directory using a dry run first.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>tar -czf /tmp/t.tgz -C ~ testdir</code>, <code>sha256sum /tmp/t.tgz &gt; /tmp/t.sum</code>, <code>rm -rf ~/testdir</code>, <code>mkdir /tmp/r &amp;&amp; tar -xzf /tmp/t.tgz -C /tmp/r</code>, <code>sha256sum -c /tmp/t.sum</code>. For rsync: <code>rsync -avn ~/testdir/ /tmp/mirror/</code> (preview), then without -n, then <code>diff -r</code>. Note that "restored successfully" means you compared it, not that tar printed no errors.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/secure-data-sanitization.html">secure data sanitization</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 1.6" placeholder="# 1.6 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="1.5.html">&lt; 1.5</a><a href="1.7.html">1.7 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-1.6-0", "q": "tar flags to create, extract, list?", "a": "c create, x extract, t list (plus z gzip, j bzip2, J xz, f file)."}, {"id": "linuxplus-1.6-1", "q": "Which compressor is smallest but slowest: gzip, bzip2, xz?", "a": "xz."}, {"id": "linuxplus-1.6-2", "q": "rsync trailing slash on source: what changes?", "a": "src/ copies the contents; src copies the directory itself into the destination."}, {"id": "linuxplus-1.6-3", "q": "Preview what rsync would do?", "a": "Add -n (--dry-run)."}, {"id": "linuxplus-1.6-4", "q": "What does rsync --delete do?", "a": "Removes files from the destination that no longer exist in the source (mirror)."}, {"id": "linuxplus-1.6-5", "q": "Which tool makes a bit-for-bit copy of a disk?", "a": "dd (ddrescue for failing disks)."}, {"id": "linuxplus-1.6-6", "q": "Incremental vs differential?", "a": "Incremental: changes since the last backup of any kind. Differential: changes since the last full."}, {"id": "linuxplus-1.6-7", "q": "Fastest restore: full, incremental or differential?", "a": "Full (differential needs full+latest diff; incremental needs the full chain)."}, {"id": "linuxplus-1.6-8", "q": "What is 3-2-1?", "a": "3 copies, on 2 types of media, 1 off-site."}, {"id": "linuxplus-1.6-9", "q": "Why is RAID or a snapshot not a backup?", "a": "Same system and failure domain; deletions and corruption propagate or the host's loss takes them too."}, {"id": "linuxplus-1.6-10", "q": "How do you verify a backup file is unchanged?", "a": "Compare checksums with sha256sum / sha256sum -c."}, {"id": "linuxplus-1.6-11", "q": "Safe way to back up a live database?", "a": "Use its dump tool (mysqldump, pg_dump) or a consistent snapshot."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

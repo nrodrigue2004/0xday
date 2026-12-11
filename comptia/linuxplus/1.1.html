@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 1.1 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 1.1: Linux fundamentals: boot, filesystem layout, architectures, distros, licensing">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 1.1 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 1.0 · System Management</span><span>1.1</span></div>
+<h1><span class="ok">1.1</span> Linux fundamentals: boot, filesystem layout, architectures, distros, licensing</h1>
+<div class="obj" data-obj="linuxplus-1.1">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Read the boot chain and the directory table below. If you can say "firmware, bootloader, kernel, init, targets" and name five top-level directories, you have the core of this objective.</p>
+<h4>The boot chain</h4>
+<ol><li><strong>Firmware</strong> (UEFI, or legacy BIOS) runs POST, finds a boot device. UEFI reads the <strong>ESP</strong> (EFI System Partition, FAT32, mounted at <code>/boot/efi</code>). <strong>Secure Boot</strong> checks that the bootloader is signed.</li><li><strong>Bootloader</strong> (GRUB2 almost everywhere) shows a menu, loads the <strong>kernel</strong> and the <strong>initramfs</strong> into memory. Config lives in <code>/etc/default/grub</code> plus <code>/etc/grub.d/</code>; you never edit the generated <code>grub.cfg</code> by hand, you regenerate it.</li><li><strong>Kernel</strong> starts, mounts the initramfs as a temporary root, loads the drivers needed to reach the real root (storage, LVM, RAID, LUKS), then mounts the real root filesystem.</li><li><strong>init</strong> (PID 1) is <strong>systemd</strong> on every mainstream distro. It reaches a <strong>target</strong> (like <code>multi-user.target</code> or <code>graphical.target</code>) by starting units.</li><li><strong>Login</strong>: getty or a display manager, then a shell.</li></ol>
+<ul><li>Kernel command line options (<code>quiet</code>, <code>ro</code>, <code>root=</code>, <code>rd.break</code>, <code>systemd.unit=rescue.target</code>) are edited in GRUB at boot (press <code>e</code>) for one-off fixes.</li><li><code>dmesg</code> and <code>journalctl -b</code> show the boot messages.</li></ul>
+<h4>Filesystem Hierarchy Standard (FHS)</h4>
+<div class="tbl"><table><thead><tr><th>path</th><th>holds</th></tr></thead><tbody><tr><td><code>/</code></td><td>root of everything</td></tr><tr><td><code>/etc</code></td><td>system config (text files)</td></tr><tr><td><code>/home</code>, <code>/root</code></td><td>user homes, root's home</td></tr><tr><td><code>/var</code></td><td>variable data: logs (<code>/var/log</code>), spool, caches, databases</td></tr><tr><td><code>/tmp</code>, <code>/var/tmp</code></td><td>temp files (<code>/tmp</code> cleared at boot, <code>/var/tmp</code> survives)</td></tr><tr><td><code>/usr</code></td><td>installed programs, libraries, docs (<code>/usr/bin</code>, <code>/usr/sbin</code>, <code>/usr/lib</code>, <code>/usr/share</code>)</td></tr><tr><td><code>/bin</code>, <code>/sbin</code>, <code>/lib</code></td><td>on modern distros these are symlinks into <code>/usr</code></td></tr><tr><td><code>/boot</code></td><td>kernel, initramfs, GRUB files</td></tr><tr><td><code>/dev</code></td><td>device files</td></tr><tr><td><code>/proc</code>, <code>/sys</code></td><td>virtual views of kernel and hardware state</td></tr><tr><td><code>/run</code></td><td>runtime state (PID files, sockets), in RAM</td></tr><tr><td><code>/opt</code></td><td>self-contained third-party software</td></tr><tr><td><code>/mnt</code>, <code>/media</code></td><td>manual mount points, auto-mounted removable media</td></tr><tr><td><code>/srv</code></td><td>data served by this machine (web, FTP)</td></tr></tbody></table></div>
+<h4>Architectures and distros</h4>
+<ul><li><strong>CPU architectures</strong>: x86_64 (AMD64), ARM64 (aarch64, servers, Raspberry Pi, Apple silicon VMs), RISC-V (open ISA, growing), plus older i686/32-bit. Package and container images are built per architecture; check with <code>uname -m</code>.</li><li><strong>Distro families</strong> (what matters is the package format and tooling):<ul><li><strong>Debian family</strong>: Debian, Ubuntu, Mint, Kali. <code>.deb</code>, <code>apt</code>/<code>dpkg</code>, Netplan on Ubuntu servers, AppArmor.</li><li><strong>Red Hat family</strong>: RHEL, Rocky, AlmaLinux, CentOS Stream, Fedora. <code>.rpm</code>, <code>dnf</code>/<code>rpm</code>, NetworkManager, SELinux, firewalld.</li><li><strong>SUSE family</strong>: SLES, openSUSE. <code>.rpm</code>, <code>zypper</code>, YaST.</li><li><strong>Arch</strong>: rolling release, <code>pacman</code>.</li></ul></li><li><strong>Release models</strong>: fixed/LTS (stable for years, security backports) vs <strong>rolling</strong> (always latest).</li><li><strong>GUI stack</strong>: display server (<strong>X11</strong> or <strong>Wayland</strong>) + desktop environment (GNOME, KDE Plasma, Xfce) + display manager (GDM, SDDM, LightDM). Servers are usually headless.</li></ul>
+<h4>Licensing</h4>
+<ul><li><strong>Open source</strong> (GPL, Apache, MIT, BSD). <strong>Copyleft</strong> (GPL) requires derived works distributed under the same terms; <strong>permissive</strong> (MIT, BSD, Apache) lets you do almost anything with attribution.</li><li>Kernel is GPLv2. Enterprise distros charge for <strong>support and certification</strong>, not for the code.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-1.1"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> A server boots but drops to an emergency shell because it cannot find the root filesystem on LVM. Which boot component most likely lacks something?</p><ul class="chk__o"><li><span class="ok">a)</span> The ESP</li><li><span class="ok">b)</span> The initramfs</li><li><span class="ok">c)</span> The display manager</li><li><span class="ok">d)</span> /etc/motd</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> The initramfs carries the drivers and tools needed to assemble LVM/RAID and mount the real root.</p></details></div><div class="chk"><p><strong>2.</strong> Which directory would you look in first for a web application's log files?</p><ul class="chk__o"><li><span class="ok">a)</span> /etc</li><li><span class="ok">b)</span> /opt</li><li><span class="ok">c)</span> /var/log</li><li><span class="ok">d)</span> /srv/log</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> Variable runtime data and logs live under /var.</p></details></div>
+<h2>short lab: Map a running system</h2><div class="prose lab"><p>On any Linux box or VM: identify the architecture, kernel version, distro family, firmware mode (UEFI or BIOS), whether it uses Wayland or X11 (if desktop), and how long it has been up. Then find your bootloader config and the active init target.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>uname -mr</code>, <code>cat /etc/os-release</code> (ID_LIKE shows the family), <code>ls /sys/firmware/efi</code> (exists means UEFI), <code>echo $XDG_SESSION_TYPE</code>, <code>uptime -p</code>, <code>ls /boot/grub*</code> and <code>/etc/default/grub</code>, and <code>systemctl get-default</code>. Write the findings in a single line each so you can answer "describe this server" in under a minute.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/operating-systems.html">operating systems</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 1.1" placeholder="# 1.1 in my own words..."></textarea>
+</div>
+<nav class="pager"><span></span><a href="1.2.html">1.2 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-1.1-0", "q": "Name the Linux boot stages in order.", "a": "Firmware (UEFI/BIOS), bootloader (GRUB2), kernel plus initramfs, init (systemd), target, login."}, {"id": "linuxplus-1.1-1", "q": "What is the ESP and where is it mounted?", "a": "EFI System Partition, FAT32, holds UEFI boot files; mounted at /boot/efi."}, {"id": "linuxplus-1.1-2", "q": "What does the initramfs do?", "a": "A temporary root filesystem holding the drivers needed to find and mount the real root (storage, LVM, RAID, LUKS)."}, {"id": "linuxplus-1.1-3", "q": "Which directory holds system configuration?", "a": "/etc."}, {"id": "linuxplus-1.1-4", "q": "Where do logs, spool and databases live?", "a": "/var (logs in /var/log)."}, {"id": "linuxplus-1.1-5", "q": "Difference between /tmp and /var/tmp?", "a": "/tmp is cleared at boot; /var/tmp survives reboots."}, {"id": "linuxplus-1.1-6", "q": "What are /proc and /sys?", "a": "Virtual filesystems exposing kernel, process and hardware state. Not on disk."}, {"id": "linuxplus-1.1-7", "q": "Which command shows the CPU architecture?", "a": "uname -m (also lscpu)."}, {"id": "linuxplus-1.1-8", "q": "Package tool and format for Debian-family distros?", "a": "apt/dpkg and .deb."}, {"id": "linuxplus-1.1-9", "q": "Package tool and format for Red Hat-family distros?", "a": "dnf/rpm and .rpm."}, {"id": "linuxplus-1.1-10", "q": "LTS vs rolling release?", "a": "LTS is stable with long support and backported fixes; rolling constantly ships the newest versions."}, {"id": "linuxplus-1.1-11", "q": "X11 vs Wayland?", "a": "Two display server protocols; Wayland is the newer default on most desktops."}, {"id": "linuxplus-1.1-12", "q": "Copyleft vs permissive license?", "a": "Copyleft (GPL) forces derivatives to stay open under the same terms; permissive (MIT, BSD, Apache) does not."}, {"id": "linuxplus-1.1-13", "q": "How do you change GRUB settings properly?", "a": "Edit /etc/default/grub or /etc/grub.d, then regenerate grub.cfg (update-grub or grub2-mkconfig)."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

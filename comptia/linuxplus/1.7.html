@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 1.7 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 1.7: Virtualization on Linux">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 1.7 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 1.0 · System Management</span><span>1.7</span></div>
+<h1><span class="ok">1.7</span> Virtualization on Linux</h1>
+<div class="obj" data-obj="linuxplus-1.7">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>lscpu | grep -i virtualization</code> and <code>lsmod | grep kvm</code>. If both say yes, this machine can host VMs.</p>
+<h4>Concepts</h4>
+<ul><li><strong>Type 1 (bare metal) hypervisor</strong> runs on hardware: ESXi, Proxmox VE (KVM), Xen, Hyper-V. <strong>Type 2</strong> runs on a host OS: VirtualBox, VMware Workstation. <strong>KVM</strong> is a kernel module that makes Linux itself a type 1 hypervisor; <strong>QEMU</strong> emulates devices and uses KVM for speed; <strong>libvirt</strong> is the management API.</li><li>Needs CPU extensions (VT-x/AMD-V) enabled in firmware. <strong>Nested virtualization</strong> lets a VM host VMs.</li><li><strong>Paravirtual drivers</strong> (virtio) are much faster than emulated hardware: <code>virtio-blk</code>, <code>virtio-net</code>.</li><li>Containers share the host kernel; VMs have their own. VMs isolate better, containers start faster.</li></ul>
+<h4>Tools</h4>
+<div class="tbl"><table><thead><tr><th>tool</th><th>use</th></tr></thead><tbody><tr><td><code>virsh list --all</code>, <code>start</code>, <code>shutdown</code>, <code>destroy</code>, <code>define</code>, <code>autostart</code></td><td>manage libvirt guests</td></tr><tr><td><code>virt-install</code></td><td>create a VM from CLI (ISO, kickstart, cloud image)</td></tr><tr><td><code>virt-manager</code>, <code>cockpit</code></td><td>GUI management</td></tr><tr><td><code>qemu-img create -f qcow2 disk.qcow2 20G</code></td><td>disk images; <code>convert</code>, <code>info</code>, <code>snapshot</code></td></tr><tr><td><code>virt-clone</code>, <code>virt-sysprep</code></td><td>clone and generalize a template</td></tr></tbody></table></div>
+<ul><li><strong>Disk formats</strong>: <code>raw</code> (fast, no features), <code>qcow2</code> (thin provisioning, snapshots, compression), <code>vmdk</code>, <code>vdi</code>. Convert with <code>qemu-img convert -O</code>.</li><li><strong>Provisioning</strong>: <strong>thin</strong> (allocate on demand, can overcommit) vs <strong>thick</strong>. Use <strong>templates</strong> and cloud-init to build fleets.</li><li><strong>Virtual networking</strong>: <strong>NAT</strong> (default <code>virbr0</code>, guests reach out, are not reachable), <strong>bridged</strong> (guest on the physical LAN), <strong>host-only/isolated</strong>, <strong>macvtap</strong>. Bridges are created with nmcli or ip.</li><li><strong>Snapshots</strong> are fast rollback points, not backups; chains hurt performance. <strong>Live migration</strong> moves a running VM between hosts with shared storage.</li><li><strong>Resource tuning</strong>: vCPU count, RAM ballooning, CPU pinning, hugepages. Overcommit works until everyone wakes at once.</li><li><strong>Guest tools</strong> (qemu-guest-agent, open-vm-tools) provide clean shutdown, time sync, and IP reporting.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-1.7"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You need a VM to appear on the office LAN with its own IP, reachable by other hosts. Which network type?</p><ul class="chk__o"><li><span class="ok">a)</span> NAT</li><li><span class="ok">b)</span> Host-only</li><li><span class="ok">c)</span> Bridged</li><li><span class="ok">d)</span> Isolated</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> Bridged attaches the VM NIC to the physical network.</p></details></div><div class="chk"><p><strong>2.</strong> Which is a Linux kernel-based type 1 hypervisor?</p><ul class="chk__o"><li><span class="ok">a)</span> VirtualBox</li><li><span class="ok">b)</span> KVM</li><li><span class="ok">c)</span> Wine</li><li><span class="ok">d)</span> Docker</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> KVM turns the kernel itself into a hypervisor.</p></details></div>
+<h2>short lab: Check readiness and make a disk</h2><div class="prose lab"><p>Verify the CPU supports virtualization, KVM modules are loaded, create a 5 GB thin qcow2 image, inspect its real size on disk, and take a look at the default libvirt network if libvirt is installed.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>egrep -c &#x27;(vmx|svm)&#x27; /proc/cpuinfo</code> (nonzero), <code>lsmod | grep kvm</code>, <code>qemu-img create -f qcow2 t.qcow2 5G</code>, <code>qemu-img info t.qcow2</code> (virtual size 5G vs disk size a few hundred KB), <code>ls -lh t.qcow2</code>, <code>virsh net-list --all</code> and <code>virsh net-dumpxml default</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/virtualization-proxmox.html">virtualization proxmox</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 1.7" placeholder="# 1.7 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="1.6.html">&lt; 1.6</a><a href="2.1.html">2.1 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-1.7-0", "q": "Type 1 vs Type 2 hypervisor?", "a": "Type 1 runs directly on hardware (KVM, ESXi, Xen); Type 2 runs as an app on a host OS (VirtualBox, VMware Workstation)."}, {"id": "linuxplus-1.7-1", "q": "What are KVM, QEMU and libvirt?", "a": "KVM is the kernel hypervisor module; QEMU emulates the hardware; libvirt is the management layer (virsh, virt-manager)."}, {"id": "linuxplus-1.7-2", "q": "CPU flags needed for hardware virtualization?", "a": "Intel vmx (VT-x) or AMD svm (AMD-V), enabled in firmware."}, {"id": "linuxplus-1.7-3", "q": "Why use virtio drivers?", "a": "Paravirtualized devices are far faster than emulated ones."}, {"id": "linuxplus-1.7-4", "q": "Disk format with snapshots and thin provisioning?", "a": "qcow2."}, {"id": "linuxplus-1.7-5", "q": "Tool to create or convert VM disk images?", "a": "qemu-img."}, {"id": "linuxplus-1.7-6", "q": "Command to list all libvirt VMs including stopped?", "a": "virsh list --all"}, {"id": "linuxplus-1.7-7", "q": "virsh shutdown vs destroy?", "a": "shutdown asks the guest to power off cleanly; destroy is the equivalent of pulling the plug."}, {"id": "linuxplus-1.7-8", "q": "Default libvirt network mode?", "a": "NAT through virbr0."}, {"id": "linuxplus-1.7-9", "q": "Bridged vs NAT networking?", "a": "Bridged puts the guest on the physical LAN as its own host; NAT hides it behind the host and blocks inbound by default."}, {"id": "linuxplus-1.7-10", "q": "Containers vs VMs?", "a": "Containers share the host kernel and start fast; VMs have their own kernel and stronger isolation."}, {"id": "linuxplus-1.7-11", "q": "What is thin provisioning?", "a": "Allocating storage as it is used so total promised space can exceed real space."}, {"id": "linuxplus-1.7-12", "q": "Why are snapshots not backups?", "a": "They live on the same storage and depend on the base image."}, {"id": "linuxplus-1.7-13", "q": "What do guest agents provide?", "a": "Clean shutdown, freeze for consistent snapshots, time sync and IP reporting."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

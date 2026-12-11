@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 1.3 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 1.3: Storage: partitions, filesystems, LVM, RAID, mounts and network shares">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=a6ba242c">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=a6ba242c" defer></script>
+<script src="../../data.js?v=a6ba242c" defer></script>
+<script src="../../site.js?v=a6ba242c" defer></script>
+<script src="../../fx.js?v=a6ba242c" defer></script>
+<script src="../../study.js?v=a6ba242c" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 1.3 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 1.0 · System Management</span><span>1.3</span></div>
+<h1><span class="ok">1.3</span> Storage: partitions, filesystems, LVM, RAID, mounts and network shares</h1>
+<div class="obj" data-obj="linuxplus-1.3">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Run <code>lsblk -f</code> and <code>df -hT</code>. You are looking at disks, partitions, filesystems and where they attach. Everything below builds on that picture.</p>
+<h4>Layers (top to bottom)</h4>
+<p>mount point, filesystem, (optionally LVM or RAID or LUKS), partition, disk. Know which layer a command touches.</p>
+<h4>Partitioning</h4>
+<ul><li><strong>MBR</strong>: 2 TB limit, 4 primary partitions. <strong>GPT</strong>: huge disks, 128 partitions, required for UEFI boot. Tools: <code>fdisk</code> (MBR/GPT), <code>gdisk</code>, <code>parted</code> (scriptable), <code>lsblk</code>, <code>blkid</code>. After editing, <code>partprobe</code> asks the kernel to re-read.</li><li>Typical server layout: ESP (UEFI), <code>/boot</code>, then LVM physical volume for <code>/</code>, <code>/var</code>, <code>/home</code>, swap.</li><li><strong>Swap</strong>: partition or file. <code>mkswap</code>, <code>swapon</code>, <code>swapoff</code>, <code>swapon --show</code>. File swap: <code>fallocate -l 2G /swapfile; chmod 600; mkswap; swapon</code>.</li></ul>
+<h4>Filesystems</h4>
+<div class="tbl"><table><thead><tr><th>fs</th><th>notes</th></tr></thead><tbody><tr><td><strong>ext4</strong></td><td>default workhorse, journaled, can grow and shrink offline (<code>resize2fs</code>)</td></tr><tr><td><strong>XFS</strong></td><td>RHEL default, great for large files, <strong>grow only</strong>, <code>xfs_growfs</code> (takes the mount point)</td></tr><tr><td><strong>Btrfs</strong></td><td>snapshots, subvolumes, checksums, built-in RAID</td></tr><tr><td><strong>FAT32/exFAT/NTFS</strong></td><td>ESP and removable/Windows media</td></tr><tr><td><strong>tmpfs</strong></td><td>RAM-backed, <code>/run</code> and <code>/dev/shm</code></td></tr></tbody></table></div>
+<p>Create with <code>mkfs.ext4 /dev/x</code>, <code>mkfs.xfs</code>, <code>mkfs.btrfs</code>. Check with <code>fsck</code>/<code>e2fsck</code> (ext, <strong>unmounted</strong>) or <code>xfs_repair</code> (XFS, unmounted).</p>
+<h4>Mounting</h4>
+<ul><li><code>mount /dev/sdb1 /mnt</code>, <code>umount /mnt</code> (fails if busy; find the culprit with <code>lsof +f -- /mnt</code> or <code>fuser -vm /mnt</code>).</li><li><strong>/etc/fstab</strong> has six fields: <code>device  mountpoint  type  options  dump  fsck-order</code>. Use <code>UUID=...</code>. Test with <code>mount -a</code> <strong>before</strong> rebooting. Options: <code>noexec,nosuid,nodev</code> (hardening), <code>ro</code>, <code>defaults</code>, <code>nofail</code>, <code>_netdev</code> for network mounts.</li><li>Alternative: systemd <code>.mount</code> and <code>.automount</code> units.</li></ul>
+<h4>LVM (Logical Volume Manager)</h4>
+<p>PV (physical volume) is grouped into a VG (volume group); LVs (logical volumes) are carved from the VG.</p>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">pvcreate /dev/sdb /dev/sdc</span><button class="run" type="button" data-cmd="pvcreate /dev/sdb /dev/sdc" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">vgcreate data_vg /dev/sdb /dev/sdc</span><button class="run" type="button" data-cmd="vgcreate data_vg /dev/sdb /dev/sdc" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">lvcreate -L 20G -n web_lv data_vg</span><button class="run" type="button" data-cmd="lvcreate -L 20G -n web_lv data_vg" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">mkfs.xfs /dev/data_vg/web_lv</span><button class="run" type="button" data-cmd="mkfs.xfs /dev/data_vg/web_lv" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">lvextend -r -L +5G /dev/data_vg/web_lv</span><button class="run" type="button" data-cmd="lvextend -r -L +5G /dev/data_vg/web_lv" title="run in the sandbox">▶ run</button></code></pre>
+<ul><li><code>-r</code> resizes the filesystem along with the LV. Show with <code>pvs</code>, <code>vgs</code>, <code>lvs</code> (or <code>pvdisplay</code> etc.).</li><li>Add a disk to a VG: <code>vgextend</code>. Move data off a disk: <code>pvmove</code>. <strong>Snapshots</strong>: <code>lvcreate -s -L 2G -n snap /dev/vg/lv</code>.</li><li>Shrinking: ext4 only, unmounted, filesystem first then LV (<code>lvreduce -r</code> handles the order).</li></ul>
+<h4>RAID</h4>
+<div class="tbl"><table><thead><tr><th>level</th><th>min disks</th><th>gives</th><th>survives</th></tr></thead><tbody><tr><td>0</td><td>2</td><td>striping, speed, no redundancy</td><td>nothing</td></tr><tr><td>1</td><td>2</td><td>mirror</td><td>n-1 disks</td></tr><tr><td>5</td><td>3</td><td>striping + single parity</td><td>1 disk</td></tr><tr><td>6</td><td>4</td><td>double parity</td><td>2 disks</td></tr><tr><td>10</td><td>4</td><td>mirrored stripes</td><td>1 per mirror pair</td></tr></tbody></table></div>
+<p>Software RAID is <code>mdadm</code>: <code>mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc</code>, check with <code>cat /proc/mdstat</code> and <code>mdadm --detail /dev/md0</code>, replace a disk with <code>--fail</code>, <code>--remove</code>, <code>--add</code>. Save config to <code>/etc/mdadm.conf</code>. <strong>RAID is availability, not backup.</strong></p>
+<h4>Network storage</h4>
+<ul><li><strong>NFS</strong> (Unix to Unix): server exports in <code>/etc/exports</code>, <code>exportfs -ra</code>; client <code>mount -t nfs server:/share /mnt</code>. Ports 2049. Squash options (<code>root_squash</code>) protect root.</li><li><strong>SMB/CIFS</strong> (Windows-compatible): <code>mount -t cifs //server/share /mnt -o username=...,credentials=/root/.smbcreds</code>; Samba server config in <code>/etc/samba/smb.conf</code>.</li><li><strong>iSCSI</strong> (block storage over IP): initiator uses <code>iscsiadm</code> to discover and log in; appears as a local disk.</li><li>Automount on demand with <code>autofs</code>.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-1.3"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You added 10 GB to an LVM logical volume formatted XFS. What finishes the job?</p><ul class="chk__o"><li><span class="ok">a)</span> resize2fs</li><li><span class="ok">b)</span> xfs_growfs on the mount point</li><li><span class="ok">c)</span> fsck -f</li><li><span class="ok">d)</span> mkfs.xfs again</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> XFS grows with xfs_growfs against the mounted path. lvextend -r would also do it in one step.</p></details></div><div class="chk"><p><strong>2.</strong> Which RAID level gives striping with single parity and needs at least three disks?</p><ul class="chk__o"><li><span class="ok">a)</span> RAID 0</li><li><span class="ok">b)</span> RAID 1</li><li><span class="ok">c)</span> RAID 5</li><li><span class="ok">d)</span> RAID 10</li></ul><details><summary>answer</summary><p><span class="ok">c)</span> RAID 5 stripes data with distributed parity.</p></details></div><div class="chk"><p><strong>3.</strong> After editing /etc/fstab you want to confirm it is valid without rebooting. What do you run?</p><ul class="chk__o"><li><span class="ok">a)</span> mount -a</li><li><span class="ok">b)</span> fsck /etc/fstab</li><li><span class="ok">c)</span> systemctl restart fstab</li><li><span class="ok">d)</span> blkid -a</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> mount -a attempts every entry and surfaces typos.</p></details></div>
+<h2>short lab: Build LVM on loop files</h2><div class="prose lab"><p>No spare disk needed. Create two 200 MB files, attach them as loop devices, build a VG across them, make a 300 MB LV, format it ext4, mount it, then grow it by 50 MB online.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>dd if=/dev/zero of=d1.img bs=1M count=200</code> (twice), <code>sudo losetup -f --show d1.img</code> (note /dev/loopN for each), <code>sudo pvcreate /dev/loopA /dev/loopB</code>, <code>sudo vgcreate labvg ...</code>, <code>sudo lvcreate -L 300M -n lv1 labvg</code>, <code>sudo mkfs.ext4 /dev/labvg/lv1</code>, <code>sudo mount /dev/labvg/lv1 /mnt</code>, <code>sudo lvextend -r -L +50M /dev/labvg/lv1</code>, confirm with <code>df -h /mnt</code>. Clean up: umount, <code>lvremove</code>, <code>vgremove</code>, <code>pvremove</code>, <code>losetup -d</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-server-admin-ubuntu.html">linux server admin ubuntu</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 1.3" placeholder="# 1.3 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="1.2.html">&lt; 1.2</a><a href="1.4.html">1.4 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-1.3-0", "q": "MBR vs GPT limits?", "a": "MBR: 2 TB disks and 4 primary partitions. GPT: effectively unlimited size, 128 partitions by default, needed for UEFI booting."}, {"id": "linuxplus-1.3-1", "q": "Tool to list block devices with filesystems and UUIDs?", "a": "lsblk -f (or blkid)."}, {"id": "linuxplus-1.3-2", "q": "Which filesystem can only grow, not shrink?", "a": "XFS (xfs_growfs, takes the mount point)."}, {"id": "linuxplus-1.3-3", "q": "Command to grow ext4?", "a": "resize2fs (can grow online, shrink only offline)."}, {"id": "linuxplus-1.3-4", "q": "What are the six fstab fields?", "a": "device, mount point, type, options, dump, fsck pass order."}, {"id": "linuxplus-1.3-5", "q": "Safe way to test fstab changes?", "a": "mount -a before rebooting."}, {"id": "linuxplus-1.3-6", "q": "LVM hierarchy?", "a": "Physical volume (PV) -> volume group (VG) -> logical volume (LV)."}, {"id": "linuxplus-1.3-7", "q": "One command to extend an LV and its filesystem?", "a": "lvextend -r -L +5G /dev/vg/lv"}, {"id": "linuxplus-1.3-8", "q": "RAID 5 minimum disks and fault tolerance?", "a": "3 disks, survives 1 failure (distributed parity)."}, {"id": "linuxplus-1.3-9", "q": "RAID 1 vs RAID 0?", "a": "1 mirrors (redundant); 0 stripes (fast, no redundancy)."}, {"id": "linuxplus-1.3-10", "q": "Where do you see software RAID status?", "a": "cat /proc/mdstat or mdadm --detail /dev/mdX."}, {"id": "linuxplus-1.3-11", "q": "Why is RAID not a backup?", "a": "It protects against disk failure only; deletion, corruption, ransomware replicate instantly."}, {"id": "linuxplus-1.3-12", "q": "NFS port and export file?", "a": "TCP/UDP 2049; /etc/exports (apply with exportfs -ra)."}, {"id": "linuxplus-1.3-13", "q": "What mount option helps hardening on /tmp?", "a": "noexec,nosuid,nodev."}, {"id": "linuxplus-1.3-14", "q": "Why _netdev in fstab?", "a": "Marks a network filesystem so it mounts after networking is up."}, {"id": "linuxplus-1.3-15", "q": "How do you find what is keeping a mount busy?", "a": "lsof +f -- /mnt or fuser -vm /mnt."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
