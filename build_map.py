@@ -6,7 +6,7 @@ import os, re, json, html, hashlib
 
 # (id, title, blurb, [keys]). A key is a ~/lab hub tile key or one of EXTRA below.
 GOALS = [
-    ("start", "start here", "Not sure where to begin? Take the roadmap, then pick a course.", ["study", "lab", "start", "courses", "transcript", "capstones", "log", "books"]),
+    ("start", "start here", "Not sure where to begin? Take the roadmap, then pick a course.", ["study", "lab", "start", "courses", "transcript", "capstones", "log", "books", "sites"]),
     ("certs", "pass the certs", "Security+ first, then the optional certs. Notes, flashcards, practice and the cert plan.", ["secplus", "comptia", "certs", "glossary"]),
     ("jobs", "get hired", "Resume, role maps, interview prep, application tools and the portfolio.", ["recruiters", "resume", "projects", "roles", "careers", "interview", "jobs", "bullets", "skills"]),
     ("foundations", "learn the foundations", "Computing from the ground up: guides, networking basics, programming, CS theory, systems.", ["learn", "basics", "code", "cs", "langs", "bigo", "dist", "cloud", "history"]),
