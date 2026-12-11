@@ -54,6 +54,23 @@ The model only sees what is in its context window, and everything in there costs
 ### Skills
 A skill is a folder with a `SKILL.md` (a description of when to use it, then the instructions) and optional scripts. The agent sees only the short description until it decides the skill is relevant, then loads the rest. Good uses: a house style for front-end work (spacing, color, accessibility rules so the UI does not come out as generic filler), a release checklist, how to write a database migration in your project.
 
+### Skill stacks (published workflows)
+Some people publish their whole working process as a bundle of skills. You install it, then call it with slash commands. Four get mentioned together as "the four horsemen of vibe coding". Facts checked Dec 2026, so look at each repo for current details.
+- **gstack** by Garry Tan (CEO of Y Combinator): [github.com/garrytan/gstack](https://github.com/garrytan/gstack). Skills that act as team roles: `/office-hours` (challenge the idea), `/plan-ceo-review`, `/plan-eng-review`, `/review`, `/qa` (tests in a real browser), `/gstack-ship` (opens the PR). Also has `/careful` and `/freeze` to guard against destructive commands. MIT license.
+- **pstack** by Lauren Tan at Cursor: [github.com/cursor/plugins/tree/main/pstack](https://github.com/cursor/plugins/tree/main/pstack). A Cursor plugin of workflow skills and playbooks built around verification: its `/poteto-mode` entry picks a playbook and requires evidence before it reports done. The `SKILL.md` files also load in Claude Code and Codex.
+- **mattpocock/skills** by Matt Pocock (the "mstack" in the video): [github.com/mattpocock/skills](https://github.com/mattpocock/skills). Small composable skills for everyday engineering: `grill-me`, `tdd`, `diagnosing-bugs`, `to-spec`, `handoff`. Run `/setup-matt-pocock-skills` once per repo.
+- **"astack"** (credited to Andrej Karpathy): no official repo by that name that I could verify. What Karpathy did publish is the **LLM wiki** idea, a [gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f): keep raw sources, let the model maintain a linked markdown wiki, and use a schema file (`CLAUDE.md` or `AGENTS.md`) to say how. It is a pattern for agent memory, not a download.
+
+<details>
+<summary>What they have in common, and cautions</summary>
+
+All of them do the same thing: write your process down as reusable skills (plan, build, test, review, ship) so the agent follows it every time. You can do that yourself with a few `SKILL.md` files.
+- Take the idea before the install. Read what a skill does, because it runs with your agent's permissions.
+- Only install from the owner's repo. Popular names get copycat forks and look-alike repos. Check the owner, stars and recent commits.
+- Video claims like "a million stars combined" are hype. Star counts are not a quality test.
+- More skills is not better. Each description takes context space. Start with one or two you will actually use.
+</details>
+
 ### MCP servers
 **MCP** (Model Context Protocol) is an open standard for connecting an agent to tools. A server exposes a set of actions; the agent decides when to call them. Common ones for coding: GitHub (issues, pull requests), a database server (inspect a schema, run read-only queries), a browser automation server such as Playwright (open the page, click, read the console), and design tools such as Figma.
 
@@ -87,6 +104,11 @@ SKILL.md | a skill: when to use it, then the instructions
 build, test, done | the three things a rules file must state exactly
 plan first | ask for a plan, read it, then implement in small steps
 fresh session per task | long sessions drift and fill the context window
+### skill stacks
+gstack | Garry Tan's skills that act as a team: plan review, QA, ship (garrytan/gstack)
+pstack | Lauren Tan's verification-first plugin for Cursor (cursor/plugins)
+mattpocock/skills | small composable engineering skills: grill-me, tdd, handoff
+LLM wiki | Karpathy's pattern for model-maintained markdown memory (gist)
 ### agents and tools
 Claude Code | Anthropic's terminal coding agent
 Codex CLI | OpenAI's terminal coding agent
