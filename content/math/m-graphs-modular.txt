@@ -1,0 +1,71 @@
+tagline: Graphs and modular arithmetic: networks as graphs, paths and trees, and the clock arithmetic behind hashing, ciphers and RSA.
+sheet: math
+:: simple
+**Graphs** model connections: nodes (vertices) joined by edges. Networks, social links, attack paths and dependencies are all graphs.
+
+- **Degree:** how many edges a node has. High-degree nodes are hubs (and targets).
+- **Path:** a route along edges. **Cycle:** a path that returns to its start.
+- **Tree:** a connected graph with no cycles.
+- **Connected:** every node can reach every other.
+
+**Modular arithmetic** is clock math: 17 mod 12 = 5. Written a ≡ b (mod n).
+
+**Why it matters:** attack graphs show how an intruder can move; mod arithmetic is inside every cipher and hash.
+
+**5-minute start:** what is 100 mod 7? (2, since 98 = 14×7.)
+:: mid
+### Graph basics for security
+Shortest path = fewest hops to a target. Min cut = fewest links to remove to separate the attacker from the crown jewels. Segmentation is a cut.
+
+### Modular rules
+(a + b) mod n = ((a mod n) + (b mod n)) mod n. Same for multiplication. Division needs an inverse: a⁻¹ exists mod n only when gcd(a, n) = 1.
+
+### GCD and Euclid
+gcd(a, b) = gcd(b, a mod b). It is fast even for huge numbers and underlies RSA key generation.
+
+### Caesar and beyond
+A Caesar cipher is addition mod 26. It is broken by trying 26 shifts. Modern crypto uses much larger moduli and structure.
+:: complex
+### Modular exponentiation
+a^k mod n is computed by repeated squaring in about log k steps. RSA encrypts with m^e mod n and decrypts with c^d mod n. The security rests on the difficulty of factoring n.
+
+### Fermat and primes
+If p is prime and p ∤ a then a^(p−1) ≡ 1 (mod p). Primality tests and RSA use this.
+
+### Graph algorithms link
+BFS and DFS find reachability. Dijkstra finds weighted shortest paths. See [graphs in ~/cs](../cs/graphs.html). Attack-path tools (BloodHound) run these on Active Directory.
+
+### Common mistakes
+Forgetting that mod of a negative number differs by language, and treating hashes as reversible.
+:: ref
+### rules
+a mod n | remainder after dividing by n
+gcd(a,b)=gcd(b, a mod b) | Euclid's algorithm
+a^(p-1) ≡ 1 (mod p) | Fermat, p prime
+sum of degrees = 2 x edges | handshake lemma
+tree: edges = nodes - 1 | tree property
+:: lab
+host: math
+user: nate
+cwd: /home/nate/graph
+:: brief
+**Scenario (fictional, simulated):** `edges.txt` lists network links as `a b`. The **degree** of a host is how many links touch it.
+
+Submit the host with the **highest degree**.
+:: answer
+core
+:: hint
+Count how often each name appears across both columns.
+:: hint
+`tr ' ' '\n' < edges.txt | sort | uniq -c | sort -nr | head -1 | awk '{print $2}'`
+:: solution
+`core` appears in four links, so it is the hub. Compromise or failure of it hurts most, which is why it gets the strongest monitoring and redundancy.
+:: file /home/nate/graph/edges.txt
+core web
+core db
+core mail
+core vpn
+web db
+mail vpn
+:: verify
+tr ' ' '\n' < edges.txt | sort | uniq -c | sort -nr | head -1 | awk '{print $2}'

@@ -1,0 +1,77 @@
+tagline: Logic and proofs from scratch: statements, AND/OR/NOT, implication, truth tables and the proof styles you will meet in CS and security.
+sheet: math
+sheet_summary: Math for CS quick reference: logic laws, set and counting formulas, modular arithmetic, probability and statistics
+:: simple
+**A proposition** is a statement that is true or false ("the port is open").
+
+| Symbol | Name | Meaning |
+|---|---|---|
+| ¬p | not | opposite |
+| p ∧ q | and | both true |
+| p ∨ q | or | at least one true |
+| p → q | implies | if p then q |
+| p ↔ q | iff | same truth value |
+
+**Implication surprise:** p → q is only false when p is true and q is false. "If it rains, I bring an umbrella" is not broken on a dry day.
+
+**Why it matters:** firewall rules, `if` conditions, SQL `WHERE` clauses and detection rules are all logic. A wrong `AND` / `OR` is a real bug.
+
+**5-minute start:** write the truth table for `a AND NOT b`. Four rows.
+:: mid
+### Laws you will use
+- **De Morgan:** ¬(p ∧ q) = ¬p ∨ ¬q and ¬(p ∨ q) = ¬p ∧ ¬q.
+- **Contrapositive:** p → q is equivalent to ¬q → ¬p.
+- **Converse is not equivalent:** q → p is a different statement.
+
+### Proof styles
+- **Direct:** assume the hypothesis, derive the conclusion.
+- **Contrapositive:** prove ¬q → ¬p.
+- **Contradiction:** assume the opposite and reach an impossibility ("there are infinitely many primes").
+- **Induction:** prove the base case, then show n implies n+1. Used for loops and recursion.
+
+### Quantifiers
+∀x means "for all x", ∃x means "there exists x". Negating flips them: ¬∀x P(x) = ∃x ¬P(x).
+:: complex
+### Induction example
+Claim: 1 + 2 + ... + n = n(n+1)/2. Base n=1: 1 = 1. Step: assume true for n, then 1+...+n+1 = n(n+1)/2 + n+1 = (n+1)(n+2)/2. Done.
+
+### Loop invariants
+An invariant is a statement true before and after each loop pass. Proving it plus the exit condition proves the program correct. It is how binary search and sorting are verified.
+
+### Logic in security
+Access policies are boolean formulas. "Allow if admin OR (owner AND NOT locked)". Bugs hide in precedence and negation. Model checkers and SAT solvers test such formulas at scale.
+
+### Pitfalls
+Confusing "necessary" and "sufficient", assuming the converse, and proving by example (examples never prove a ∀ claim, but one counterexample disproves it).
+:: ref
+### logic
+De Morgan | ¬(p∧q)=¬p∨¬q ; ¬(p∨q)=¬p∧¬q
+Contrapositive | (p→q) ≡ (¬q→¬p)
+Implication | p→q ≡ ¬p∨q
+Induction | base case + (n ⇒ n+1)
+Negate quantifiers | ¬∀ = ∃¬ ; ¬∃ = ∀¬
+:: lab
+host: math
+user: nate
+cwd: /home/nate/logic
+:: brief
+**Scenario (fictional, simulated):** `rules.txt` lists `admin owner locked` (1 = yes, 0 = no) for each user. Access is granted if **admin OR (owner AND NOT locked)**.
+
+Count the users who get access and submit the number.
+:: answer
+3
+:: hint
+Evaluate the formula per row, skipping the header.
+:: hint
+`awk 'NR>1 && ($1==1 || ($2==1 && $3==0))' rules.txt | wc -l`
+:: solution
+Rows 1, 2 and 4 pass: an admin always, and an unlocked owner. The locked owner (row 3) is denied.
+:: file /home/nate/logic/rules.txt
+admin owner locked
+1 0 0
+0 1 0
+0 1 1
+1 1 1
+0 0 0
+:: verify
+awk 'NR>1 && ($1==1 || ($2==1 && $3==0))' rules.txt | wc -l
