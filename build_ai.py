@@ -47,6 +47,7 @@ CHAPTERS = [
     ("ai-blue-grc", "AI for blue team and GRC", "SOC triage, phishing analysis, IR, policy drafting, secure code review. Lab: catch the AI's false positives in a code review"),
     ("ai-it-dev", "AI in IT and dev workflows", "Help desk, scripts, runbooks, tests, review, docs, incidents, and the supply-chain traps. Lab: catch the package an AI invented"),
     ("ai-gamedev", "AI in game dev", "Engine scripting in Unity, Unreal and Godot, shaders, NPC behavior, LLM NPCs, playtest bots, local tools, policy and jobs. Lab: catch the API written for the wrong engine version"),
+    ("ai-gamedev-skills", "game-dev agent skills", "The open gamedev-skills collection for 12 engines: install, routing, limits and skills as supply chain. Lab: pick only your engine's skills"),
     ("ai-3d-pipeline", "AI in the 3D pipeline", "Textures, text-to-3D and image-to-3D, cleanup and retopology, rigging, Blender Python, licensing. Lab: find the mesh that fits the budget and still breaks"),
     ("ai-future", "the future", "Trends, scenarios and signposts, labeled as opinion"),
     ("ai-coding", "coding with AI", "Terminal agents, rules files, skills, harnesses, MCP and local models. Lab: fix a stale rules file"),
@@ -140,6 +141,7 @@ def build(page):
 <a class="tile" href="ai/ai-blue-grc.html"><span class="tile__k">./blue-ai</span><span class="tile__v">AI for the defender: SOC, IR, GRC, code review</span><span class="tile__n">code-review lab</span></a>
 <a class="tile" href="ai/ai-it-dev.html"><span class="tile__k">./it-dev</span><span class="tile__v">AI in IT and software workflows</span><span class="tile__n">supply-chain lab</span></a>
 <a class="tile" href="ai/ai-gamedev.html"><span class="tile__k">./gamedev</span><span class="tile__v">AI in game dev: code, NPCs, playtest bots</span><span class="tile__n">API-version lab</span></a>
+<a class="tile" href="ai/ai-gamedev-skills.html"><span class="tile__k">./gamedev-skills</span><span class="tile__v">Agent skills for 12 game engines</span><span class="tile__n">engine-pick lab</span></a>
 <a class="tile" href="ai/ai-3d-pipeline.html"><span class="tile__k">./3d</span><span class="tile__v">AI in the 3D pipeline, with Blender Python</span><span class="tile__n">mesh-check lab</span></a>
 <a class="tile" href="ai/ai-power-user.html"><span class="tile__k">./power-user</span><span class="tile__v">use AI to the fullest, and manage agent teams</span><span class="tile__n">4 chapters, 4 labs</span></a>
 <a class="tile" href="ai/news.html"><span class="tile__k">./news</span><span class="tile__v">dated reading list</span><span class="tile__n">curated by hand</span></a>
