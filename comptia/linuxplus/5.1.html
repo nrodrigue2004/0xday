@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 5.1 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 5.1: Troubleshoot hardware, boot and OS failures">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 5.1 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 5.0 · Troubleshooting</span><span>5.1</span></div>
+<h1><span class="ok">5.1</span> Troubleshoot hardware, boot and OS failures</h1>
+<div class="obj" data-obj="linuxplus-5.1">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Memorize the loop: <strong>identify, reproduce, check logs, form a theory, test one change, verify, document.</strong> Start every problem with <code>systemctl --failed</code>, <code>journalctl -p err -b</code>, <code>dmesg -T | tail</code>.</p>
+<h4>Where it breaks in boot</h4>
+<div class="tbl"><table><thead><tr><th>symptom</th><th>think</th><th>action</th></tr></thead><tbody><tr><td>No boot device, firmware screen</td><td>firmware/ESP/boot order</td><td>check boot order, <code>efibootmgr -v</code>, reinstall bootloader from live media</td></tr><tr><td><code>grub&gt;</code> or <code>grub rescue&gt;</code> prompt</td><td>missing/broken GRUB config or moved partition</td><td><code>ls</code>, <code>set root=</code>, <code>linux</code>, <code>initrd</code>, <code>boot</code>, then <code>grub2-install</code> and regenerate config</td></tr><tr><td>Kernel panic, "VFS: unable to mount root fs"</td><td>missing driver in initramfs, wrong <code>root=</code> UUID, bad disk</td><td>boot older kernel from GRUB, rebuild initramfs (<code>dracut -f</code> / <code>update-initramfs -u</code>), fix <code>root=</code></td></tr><tr><td>Emergency shell, "Dependency failed for /data"</td><td>bad <code>/etc/fstab</code> entry (typo, missing disk)</td><td><code>journalctl -xb</code>, fix fstab (remount root rw: <code>mount -o remount,rw /</code>), add <code>nofail</code></td></tr><tr><td>Hangs at a service</td><td>slow unit</td><td><code>systemd-analyze blame</code>, <code>systemctl list-jobs</code>, mask or fix</td></tr><tr><td>Won't log in</td><td>full disk, PAM, bad shell, locked account</td><td>rescue mode, check <code>df -h</code>, <code>faillock</code>, <code>/etc/passwd</code></td></tr><tr><td>Forgot root password</td><td></td><td>edit GRUB entry, add <code>rd.break</code> (RHEL) or <code>init=/bin/bash</code>, <code>mount -o remount,rw /sysroot</code>, <code>chroot /sysroot</code>, <code>passwd</code>, **<code>touch /.autorelabel</code>** (SELinux), reboot</td></tr></tbody></table></div>
+<ul><li><strong>Rescue</strong> options: <code>rescue.target</code>/<code>emergency.target</code> from GRUB, installer or live ISO in rescue mode, then <strong>chroot</strong>: mount root at <code>/mnt</code>, bind <code>/dev /proc /sys</code> (and ESP), <code>chroot /mnt</code>, then fix and reinstall GRUB.</li><li><strong>Kernel messages</strong>: <code>dmesg -T</code>, <code>journalctl -k -b</code>. <strong>Oops/panic</strong> records: <code>kdump</code>, <code>/var/crash</code>. <strong>Modules</strong>: a bad driver update can be rolled back by booting the previous kernel.</li></ul>
+<h4>Hardware</h4>
+<ul><li><strong>Disks</strong>: <code>smartctl -a /dev/sda</code> (reallocated or pending sectors = dying), <code>dmesg</code> I/O errors. <strong>Memory</strong>: <code>memtest86+</code> from the boot menu; <code>edac-util</code>; random crashes and segfaults. <strong>CPU/thermal</strong>: <code>sensors</code>, throttling messages. <strong>PSU/cables/NIC</strong>: link flapping in <code>dmesg</code>, <code>ethtool eth0</code>. <strong>Peripherals/GPU</strong>: <code>lspci -k</code> shows driver missing. <strong>Kernel taint</strong> flags in <code>/proc/sys/kernel/tainted</code> show proprietary or force-loaded modules.</li><li><strong>Full root filesystem</strong>: <code>df -h</code>, <code>du -xh / --max-depth=1 | sort -h</code>, deleted-but-open files (<code>lsof +L1</code>), journals (<code>journalctl --vacuum-size=200M</code>), package caches. <strong>Inode full</strong>: <code>df -i</code>.</li><li><strong>Time and locale problems</strong> can break TLS and Kerberos: <code>timedatectl</code>.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-5.1"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> After a kernel update the server panics at boot with "unable to mount root fs". Fastest recovery?</p><ul class="chk__o"><li><span class="ok">a)</span> Reinstall the OS</li><li><span class="ok">b)</span> Boot the previous kernel from the GRUB menu, then rebuild the initramfs</li><li><span class="ok">c)</span> Format /boot</li><li><span class="ok">d)</span> Disable SELinux</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> The older kernel still has working drivers; fix the new one afterward.</p></details></div><div class="chk"><p><strong>2.</strong> df -h shows /var at 100% yet du of /var is small. Next check?</p><ul class="chk__o"><li><span class="ok">a)</span> lsof +L1 for deleted but open files</li><li><span class="ok">b)</span> mkfs</li><li><span class="ok">c)</span> swapoff</li><li><span class="ok">d)</span> ldconfig</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Space is held by unlinked files until the process closes them.</p></details></div>
+<h2>short lab: Break and fix a boot (VM only)</h2><div class="prose lab"><p>Take a VM snapshot. Add a bad line to <code>/etc/fstab</code> (nonexistent UUID without nofail), reboot, recover from emergency mode, then fix it and verify with <code>mount -a</code>. Restore the snapshot afterward if you wish.</p></div><details><summary>walkthrough</summary><div class="prose"><p>Enter the root password at the emergency prompt, <code>mount -o remount,rw /</code>, <code>vi /etc/fstab</code> (delete or comment the line, or add <code>nofail</code>), <code>mount -a</code>, <code>systemctl daemon-reload</code>, <code>reboot</code>. Lesson: always run <code>mount -a</code> before rebooting after fstab edits.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-command-line.html">linux command line</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/hardware-diagnostics-and-repair.html">hardware diagnostics and repair</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 5.1" placeholder="# 5.1 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="4.8.html">&lt; 4.8</a><a href="5.2.html">5.2 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-5.1-0", "q": "What is the first-response command set for a misbehaving host?", "a": "systemctl --failed, journalctl -p err -b, dmesg -T, df -h, free -h."}, {"id": "linuxplus-5.1-1", "q": "System drops to emergency shell after an fstab edit. Most likely cause?", "a": "A bad or missing fstab entry; fix it (use nofail for optional mounts) and test with mount -a."}, {"id": "linuxplus-5.1-2", "q": "How do you reset a lost root password on RHEL?", "a": "Add rd.break at GRUB, remount /sysroot rw, chroot, passwd, touch /.autorelabel, reboot."}, {"id": "linuxplus-5.1-3", "q": "Why touch /.autorelabel after editing files from rescue on SELinux systems?", "a": "To relabel files created without proper contexts so services don't get denied."}, {"id": "linuxplus-5.1-4", "q": "What is the recovery chroot procedure?", "a": "Boot live media, mount root at /mnt (and ESP), bind /dev /proc /sys, chroot /mnt, repair, exit and reboot."}, {"id": "linuxplus-5.1-5", "q": "grub rescue> prompt means?", "a": "GRUB can't find its config or modules; locate the partition with ls, set root/prefix, load the kernel manually, then reinstall GRUB."}, {"id": "linuxplus-5.1-6", "q": "Kernel panic: unable to mount root fs. Likely causes?", "a": "Missing storage driver in initramfs, wrong root= UUID, or damaged filesystem."}, {"id": "linuxplus-5.1-7", "q": "How do you boot an older kernel?", "a": "Choose it from the GRUB Advanced options menu."}, {"id": "linuxplus-5.1-8", "q": "Tool for disk health?", "a": "smartctl -a /dev/sdX (smartmontools)."}, {"id": "linuxplus-5.1-9", "q": "Tool to test RAM?", "a": "memtest86+."}, {"id": "linuxplus-5.1-10", "q": "Disk shows 100% full but du doesn't account for it. Why?", "a": "Deleted files still held open by a process; find with lsof +L1 and restart the process."}, {"id": "linuxplus-5.1-11", "q": "Quickly find largest directories on a filesystem?", "a": "du -xh / --max-depth=1 | sort -h"}, {"id": "linuxplus-5.1-12", "q": "Show boot-time slowest units?", "a": "systemd-analyze blame."}, {"id": "linuxplus-5.1-13", "q": "View hardware errors in the kernel log?", "a": "dmesg -T or journalctl -k."}, {"id": "linuxplus-5.1-14", "q": "What does a tainted kernel mean?", "a": "A proprietary, out-of-tree or force-loaded module was loaded; support or debugging may be affected."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

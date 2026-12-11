@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 1.4 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 1.4: Configure networking and use diagnostic tools">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 1.4 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 1.0 · System Management</span><span>1.4</span></div>
+<h1><span class="ok">1.4</span> Configure networking and use diagnostic tools</h1>
+<div class="obj" data-obj="linuxplus-1.4">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Run <code>ip -br a</code>, <code>ip r</code>, <code>ss -tulpn</code>. Addresses, routes, listening ports. Most network triage starts with those three.</p>
+<h4>Core commands (iproute2)</h4>
+<div class="tbl"><table><thead><tr><th>task</th><th>command</th></tr></thead><tbody><tr><td>addresses</td><td><code>ip addr</code> (<code>ip -br a</code> for short)</td></tr><tr><td>routes</td><td><code>ip route</code>, add: <code>ip route add 10.9.0.0/24 via 192.168.1.1</code></td></tr><tr><td>link up/down</td><td><code>ip link set eth0 up</code></td></tr><tr><td>neighbors (ARP)</td><td><code>ip neigh</code></td></tr><tr><td>sockets</td><td><code>ss -tulpn</code> (TCP, UDP, listening, program, numeric)</td></tr><tr><td>DNS lookup</td><td><code>dig example.com</code>, <code>dig +short -x 8.8.8.8</code>, <code>host</code>, <code>nslookup</code>, <code>resolvectl status</code></td></tr><tr><td>path</td><td><code>traceroute</code>, <code>tracepath</code>, <code>mtr</code></td></tr><tr><td>reach</td><td><code>ping -c 4</code>, <code>curl -I</code>, <code>nc -zv host 443</code></td></tr><tr><td>capture</td><td><code>tcpdump -i eth0 -nn port 53</code>, <code>tshark</code></td></tr><tr><td>scan (your own hosts)</td><td><code>nmap -sV host</code></td></tr></tbody></table></div>
+<p>Legacy <code>ifconfig</code>, <code>netstat</code>, <code>route</code>, <code>arp</code> are the old net-tools equivalents; know them but expect <code>ip</code> and <code>ss</code>.</p>
+<h4>Persistent configuration</h4>
+<ul><li><code>ip</code> changes are <strong>temporary</strong> until reboot. Persistent config depends on the stack:<ul><li><strong>NetworkManager</strong> (RHEL family, desktops): <code>nmcli con show</code>, <code>nmcli con mod eth0 ipv4.addresses 10.0.0.5/24 ipv4.gateway 10.0.0.1 ipv4.dns 1.1.1.1 ipv4.method manual</code>, <code>nmcli con up eth0</code>; <code>nmtui</code> for a menu.</li><li><strong>Netplan</strong> (Ubuntu server): YAML in <code>/etc/netplan/*.yaml</code>, test with <code>netplan try</code>, apply with <code>netplan apply</code>. YAML indentation matters (spaces, never tabs).</li><li><strong>systemd-networkd</strong>: <code>.network</code> files in <code>/etc/systemd/network/</code>.</li></ul></li><li><strong>Hostname</strong>: <code>hostnamectl set-hostname</code>, <code>/etc/hosts</code> for static name overrides, <code>/etc/hostname</code>.</li><li><strong>DNS resolution</strong> order is <code>/etc/nsswitch.conf</code> (files, then dns); resolver config in <code>/etc/resolv.conf</code> (often managed by <code>systemd-resolved</code>).</li><li><strong>Bonding/teaming</strong> (two NICs as one, failover or LACP), <strong>bridges</strong> (for VMs), <strong>VLAN</strong> interfaces (<code>eth0.100</code>), and <strong>WireGuard</strong> are all done with nmcli or ip.</li></ul>
+<h4>Key ideas</h4>
+<ul><li><strong>DHCP</strong> gives address, mask, gateway, DNS; static for servers. <strong>IPv6</strong>: <code>/64</code> subnets, link-local <code>fe80::</code>, SLAAC.</li><li><strong>Wi-Fi</strong> from the CLI: <code>nmcli dev wifi list</code>, <code>nmcli dev wifi connect SSID password ...</code>.</li><li>Ports to know: 22 SSH, 53 DNS, 80/443 HTTP(S), 123 NTP, 25/587 SMTP, 389/636 LDAP, 2049 NFS, 445 SMB, 3306 MySQL, 5432 PostgreSQL.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-1.4"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You ran ip addr add 10.0.0.9/24 dev eth0 and it worked, but after reboot the address is gone. Why?</p><ul class="chk__o"><li><span class="ok">a)</span> The command needs sudo</li><li><span class="ok">b)</span> ip changes are runtime only; persist with NetworkManager/Netplan/networkd</li><li><span class="ok">c)</span> eth0 was renamed</li><li><span class="ok">d)</span> DNS overwrote it</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> iproute2 edits the live kernel state only.</p></details></div><div class="chk"><p><strong>2.</strong> Which command lists services listening on TCP and UDP with process names?</p><ul class="chk__o"><li><span class="ok">a)</span> ip route</li><li><span class="ok">b)</span> ss -tulpn</li><li><span class="ok">c)</span> arp -a</li><li><span class="ok">d)</span> dig +short</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> ss with -t -u -l -p -n.</p></details></div>
+<h2>short lab: Static address and a DNS check</h2><div class="prose lab"><p>In a VM, add a second address to the interface temporarily, verify it, then remove it. Then look up the A and MX records of a domain you own or example.com, and find which process listens on port 22.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>sudo ip addr add 192.0.2.50/24 dev eth0</code>, <code>ip -br a</code>, <code>sudo ip addr del 192.0.2.50/24 dev eth0</code>. <code>dig example.com A +short</code>, <code>dig example.com MX +short</code>. <code>sudo ss -tlpn | grep &#x27;:22&#x27;</code> shows sshd. (192.0.2.0/24 is a documentation range, so it can't collide with real traffic.)</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/networking-tcp-ip-dhcp-nat-subnets.html">networking tcp ip dhcp nat subnets</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/linux-server-admin-ubuntu.html">linux server admin ubuntu</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 1.4" placeholder="# 1.4 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="1.3.html">&lt; 1.3</a><a href="1.5.html">1.5 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-1.4-0", "q": "Modern replacement for ifconfig, route and arp?", "a": "The ip command (ip addr, ip route, ip neigh)."}, {"id": "linuxplus-1.4-1", "q": "Modern replacement for netstat?", "a": "ss (ss -tulpn lists listening TCP/UDP sockets with programs)."}, {"id": "linuxplus-1.4-2", "q": "What does ss -tulpn mean?", "a": "TCP, UDP, Listening, Process, Numeric."}, {"id": "linuxplus-1.4-3", "q": "Are ip commands persistent?", "a": "No. They are lost at reboot; use NetworkManager, Netplan or networkd to persist."}, {"id": "linuxplus-1.4-4", "q": "Which tool sets static IPs on RHEL-family systems?", "a": "NetworkManager (nmcli or nmtui)."}, {"id": "linuxplus-1.4-5", "q": "Where is Netplan configured and how do you test safely?", "a": "/etc/netplan/*.yaml; netplan try (auto-rollback), then netplan apply."}, {"id": "linuxplus-1.4-6", "q": "Command to query DNS for the MX records of a domain?", "a": "dig example.com MX"}, {"id": "linuxplus-1.4-7", "q": "Reverse DNS lookup command?", "a": "dig -x <ip> (or host <ip>)."}, {"id": "linuxplus-1.4-8", "q": "File that sets name lookup order?", "a": "/etc/nsswitch.conf."}, {"id": "linuxplus-1.4-9", "q": "Static name-to-IP mappings?", "a": "/etc/hosts."}, {"id": "linuxplus-1.4-10", "q": "Set the hostname persistently?", "a": "hostnamectl set-hostname name."}, {"id": "linuxplus-1.4-11", "q": "Which tool combines ping and traceroute?", "a": "mtr."}, {"id": "linuxplus-1.4-12", "q": "Test whether a TCP port is open without a full client?", "a": "nc -zv host port."}, {"id": "linuxplus-1.4-13", "q": "What does a bridge interface do for VMs?", "a": "Connects VM virtual NICs to the physical network at layer 2."}, {"id": "linuxplus-1.4-14", "q": "Bonding purpose?", "a": "Combine NICs for redundancy or throughput (e.g., active-backup, LACP 802.3ad)."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

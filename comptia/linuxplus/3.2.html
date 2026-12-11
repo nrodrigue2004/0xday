@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 3.2 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 3.2: Firewalls and NAT: firewalld, nftables, iptables, UFW">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 3.2 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 3.0 · Security</span><span>3.2</span></div>
+<h1><span class="ok">3.2</span> Firewalls and NAT: firewalld, nftables, iptables, UFW</h1>
+<div class="obj" data-obj="linuxplus-3.2">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>sudo firewall-cmd --list-all</code> (Red Hat) or <code>sudo ufw status verbose</code> (Ubuntu) or <code>sudo nft list ruleset</code>. That is the current policy.</p>
+<h4>Where the pieces fit</h4>
+<p><strong>netfilter</strong> is the kernel packet filter. <strong>nftables</strong> is the modern front end (replaces <strong>iptables</strong>). <strong>firewalld</strong> (zones, services), <strong>UFW</strong> (simple) and others generate rules for it.</p>
+<h4>firewalld</h4>
+<div class="tbl"><table><thead><tr><th>task</th><th>command</th></tr></thead><tbody><tr><td>state</td><td><code>firewall-cmd --state</code>, <code>--get-active-zones</code>, <code>--list-all</code></td></tr><tr><td>allow service</td><td><code>firewall-cmd --zone=public --add-service=https --permanent</code></td></tr><tr><td>allow port</td><td><code>--add-port=8443/tcp --permanent</code></td></tr><tr><td>remove</td><td><code>--remove-service=...</code></td></tr><tr><td>apply</td><td><code>firewall-cmd --reload</code></td></tr><tr><td>rich rule</td><td><code>--add-rich-rule=&#x27;rule family=ipv4 source address=10.0.0.5 port port=22 protocol=tcp accept&#x27;</code></td></tr><tr><td>NAT/masquerade</td><td><code>--add-masquerade</code>, port forward <code>--add-forward-port=port=80:proto=tcp:toport=8080</code></td></tr><tr><td>emergency</td><td><code>--panic-on</code> drops everything</td></tr></tbody></table></div>
+<ul><li><strong>Runtime vs permanent</strong>: without <code>--permanent</code> the rule vanishes at reload; with it, you must reload to activate. Zones (drop, block, public, external, internal, dmz, work, home, trusted) bind to interfaces/sources and set trust.</li></ul>
+<h4>nftables and iptables</h4>
+<pre class="ex"><code><span class="ps">$</span> <span class="c">sudo nft add table inet filter</span><button class="run" type="button" data-cmd="sudo nft add table inet filter" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">sudo nft add chain inet filter input &#x27;{ type filter hook input priority 0; policy drop; }&#x27;</span><button class="run" type="button" data-cmd="sudo nft add chain inet filter input &#x27;{ type filter hook input priority 0; policy drop; }&#x27;" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">sudo nft add rule inet filter input ct state established,related accept</span><button class="run" type="button" data-cmd="sudo nft add rule inet filter input ct state established,related accept" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">sudo nft add rule inet filter input iif lo accept</span><button class="run" type="button" data-cmd="sudo nft add rule inet filter input iif lo accept" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">sudo nft add rule inet filter input tcp dport 22 accept</span><button class="run" type="button" data-cmd="sudo nft add rule inet filter input tcp dport 22 accept" title="run in the sandbox">▶ run</button>
+<span class="ps">$</span> <span class="c">sudo nft list ruleset</span><button class="run" type="button" data-cmd="sudo nft list ruleset" title="run in the sandbox">▶ run</button></code></pre>
+<ul><li>iptables: tables (<strong>filter, nat, mangle, raw</strong>), chains (<strong>INPUT, OUTPUT, FORWARD</strong>, PREROUTING, POSTROUTING). <code>iptables -A INPUT -p tcp --dport 22 -j ACCEPT</code>, <code>-L -n -v --line-numbers</code>, <code>-I</code> insert at position, <code>-D</code> delete. <strong>Rule order matters, first match wins.</strong> Persist with <code>iptables-save &gt; file</code> / <code>netfilter-persistent</code> / <code>nft list ruleset &gt; /etc/nftables.conf</code>.</li><li><strong>Stateful</strong> rule: accept <code>ESTABLISHED,RELATED</code> first, then allow new connections to specific ports. <strong>Default drop</strong> policy with explicit allows (allow-list).</li><li><strong>UFW</strong>: <code>ufw default deny incoming</code>, <code>ufw allow 22/tcp</code>, <code>ufw limit ssh</code>, <code>ufw enable</code>, <code>ufw status numbered</code>.</li></ul>
+<h4>NAT and forwarding</h4>
+<ul><li><strong>SNAT/masquerade</strong> rewrites the source for outbound traffic (POSTROUTING); <strong>DNAT</strong> rewrites the destination for port forwarding (PREROUTING).</li><li>A Linux box routes only if **<code>net.ipv4.ip_forward=1</code>** (sysctl, make persistent).</li><li><strong>TCP wrappers</strong> (<code>/etc/hosts.allow</code>/<code>deny</code>) are legacy. <strong>fail2ban</strong> bans IPs after repeated failures by adding firewall rules.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-3.2"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> You added a firewalld rule with --add-port=9000/tcp (no --permanent). After a reload, port 9000 is closed. Why?</p><ul class="chk__o"><li><span class="ok">a)</span> Runtime rules are lost on reload</li><li><span class="ok">b)</span> Port 9000 is reserved</li><li><span class="ok">c)</span> SELinux removed it</li><li><span class="ok">d)</span> nft overrode it</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Without --permanent the rule exists only in the running configuration.</p></details></div><div class="chk"><p><strong>2.</strong> A router box with two NICs does not forward packets. What is missing?</p><ul class="chk__o"><li><span class="ok">a)</span> ip_forward=1</li><li><span class="ok">b)</span> A bridge</li><li><span class="ok">c)</span> A larger MTU</li><li><span class="ok">d)</span> PAM</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Forwarding is off by default.</p></details></div>
+<h2>short lab: Default-deny with SSH allowed</h2><div class="prose lab"><p>On a VM with console access: set default deny inbound, allow SSH from one source and HTTP from anywhere, verify with <code>nmap</code> or <code>nc</code> from another host, and then test that established sessions survive. Finish by removing everything.</p></div><details><summary>walkthrough</summary><div class="prose"><p>UFW: <code>ufw default deny incoming; ufw allow from 192.168.1.10 to any port 22 proto tcp; ufw allow 80/tcp; ufw enable</code>. Verify <code>ufw status numbered</code>, <code>nc -zv vm 22</code>, <code>nc -zv vm 80</code>, <code>nc -zv vm 25</code> (closed). firewalld equivalent: rich rule for 22 and <code>--add-service=http</code>. Undo with <code>ufw disable</code> or <code>ufw reset</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/firewalls-pfsense.html">firewalls pfsense</a> <span class="muted">hands-on lab</span></li><li><a href="../../learn/networking-tcp-ip-dhcp-nat-subnets.html">networking tcp ip dhcp nat subnets</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 3.2" placeholder="# 3.2 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="3.1.html">&lt; 3.1</a><a href="3.3.html">3.3 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-3.2-0", "q": "Relationship of netfilter, nftables, iptables and firewalld?", "a": "netfilter is the kernel framework; nftables and iptables configure it; firewalld/UFW are friendlier front ends."}, {"id": "linuxplus-3.2-1", "q": "firewalld --permanent: what must follow?", "a": "firewall-cmd --reload to activate permanent rules."}, {"id": "linuxplus-3.2-2", "q": "Allow HTTPS in firewalld permanently?", "a": "firewall-cmd --add-service=https --permanent && firewall-cmd --reload"}, {"id": "linuxplus-3.2-3", "q": "iptables built-in chains?", "a": "INPUT, OUTPUT, FORWARD (plus PREROUTING, POSTROUTING in nat)."}, {"id": "linuxplus-3.2-4", "q": "Which iptables table does NAT?", "a": "nat."}, {"id": "linuxplus-3.2-5", "q": "What does first-match-wins mean for rule order?", "a": "The first rule matching a packet decides; put specific rules before general ones."}, {"id": "linuxplus-3.2-6", "q": "Why accept ESTABLISHED,RELATED early?", "a": "So replies to allowed outbound traffic pass without a rule per connection (stateful inspection)."}, {"id": "linuxplus-3.2-7", "q": "DNAT vs SNAT?", "a": "DNAT changes destination (port forward, PREROUTING); SNAT/masquerade changes source (outbound, POSTROUTING)."}, {"id": "linuxplus-3.2-8", "q": "Sysctl to let Linux route between interfaces?", "a": "net.ipv4.ip_forward=1."}, {"id": "linuxplus-3.2-9", "q": "UFW: allow SSH and rate-limit it?", "a": "ufw limit ssh (or ufw allow 22/tcp)."}, {"id": "linuxplus-3.2-10", "q": "What does fail2ban do?", "a": "Watches logs and temporarily bans IPs with repeated failures via firewall rules."}, {"id": "linuxplus-3.2-11", "q": "Default policy best practice?", "a": "Default deny inbound, allow only what is needed."}, {"id": "linuxplus-3.2-12", "q": "Make iptables rules survive reboot?", "a": "Save with iptables-save and restore at boot (netfilter-persistent or service)."}, {"id": "linuxplus-3.2-13", "q": "Zone for an interface facing the internet vs trusted LAN in firewalld?", "a": "external/public vs internal/trusted."}, {"id": "linuxplus-3.2-14", "q": "Quick lockout-safe test technique?", "a": "Schedule a rollback (at/sleep then flush) or use a second session before applying remote firewall changes."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

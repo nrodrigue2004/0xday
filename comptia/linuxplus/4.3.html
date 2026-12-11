@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 4.3 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 4.3: Orchestration: Kubernetes, Swarm and Compose">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 4.3 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 4.0 · Automation, Orchestration and Scripting</span><span>4.3</span></div>
+<h1><span class="ok">4.3</span> Orchestration: Kubernetes, Swarm and Compose</h1>
+<div class="obj" data-obj="linuxplus-4.3">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p>Remember: Compose runs containers on one host; Swarm and Kubernetes keep many containers alive across many hosts.</p>
+<h4>Compose (single host)</h4>
+<p><code>compose.yaml</code> services with image, ports, volumes, env, <code>depends_on</code>, networks. <code>docker compose up -d</code>, <code>ps</code>, <code>logs</code>, <code>down</code> (add <code>-v</code> to drop volumes).</p>
+<h4>Docker Swarm</h4>
+<p>Built-in Docker clustering: <code>docker swarm init</code>, <code>join</code>, <strong>services</strong> (<code>docker service create --replicas 3</code>), <code>docker stack deploy -c file.yml name</code>, overlay networks, rolling updates, secrets. Simpler and less popular than Kubernetes.</p>
+<h4>Kubernetes (K8s)</h4>
+<ul><li><strong>Control plane</strong>: API server, etcd (state store), scheduler, controller manager. <strong>Nodes</strong> run kubelet, container runtime, kube-proxy.</li><li><strong>Objects</strong>: <strong>Pod</strong> (one or more containers, smallest unit), <strong>Deployment</strong> (desired replicas, rolling updates via ReplicaSet), <strong>Service</strong> (stable virtual IP/DNS: ClusterIP, NodePort, LoadBalancer), <strong>Ingress</strong> (HTTP routing), <strong>ConfigMap</strong> and <strong>Secret</strong>, <strong>PersistentVolume/Claim</strong> for storage, <strong>Namespace</strong>, <strong>StatefulSet</strong>, <strong>DaemonSet</strong>, <strong>Job/CronJob</strong>.</li><li><code>kubectl get pods -o wide</code>, <code>describe</code>, <code>logs</code>, <code>exec -it</code>, <code>apply -f file.yaml</code>, <code>scale deployment x --replicas=5</code>, <code>rollout status|undo</code>, <code>kubectl get events</code>. Manifests are YAML. <strong>Probes</strong>: liveness (restart), readiness (traffic), startup.</li><li>Typical failures: <code>ImagePullBackOff</code> (bad image/credentials), <code>CrashLoopBackOff</code> (app dies; see <code>logs --previous</code>), <code>Pending</code> (no node with resources), OOMKilled (limits too low).</li><li><strong>Helm</strong> packages manifests as charts. Lightweight distros: k3s, kind, minikube. Secrets are only base64 unless encryption at rest is enabled. Use <strong>RBAC</strong>, network policies, resource requests/limits.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-4.3"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> A pod is stuck in Pending with the event "0/3 nodes available: insufficient memory". Cause?</p><ul class="chk__o"><li><span class="ok">a)</span> Bad image name</li><li><span class="ok">b)</span> Requests exceed available node resources</li><li><span class="ok">c)</span> Failed liveness probe</li><li><span class="ok">d)</span> Missing Ingress</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> The scheduler cannot place it.</p></details></div><div class="chk"><p><strong>2.</strong> Which object gives a stable address to a changing set of pods?</p><ul class="chk__o"><li><span class="ok">a)</span> ConfigMap</li><li><span class="ok">b)</span> Service</li><li><span class="ok">c)</span> Namespace</li><li><span class="ok">d)</span> DaemonSet</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> Services track pods by label selector.</p></details></div>
+<h2>short lab: Compose a two-tier app</h2><div class="prose lab"><p>Write a compose file with nginx and a database on a user-defined network, a named volume for the database, a published port for nginx, then bring it up, inspect, and tear it down while keeping the volume.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>docker compose up -d</code>, <code>docker compose ps</code>, <code>docker compose logs db</code>, <code>docker network ls</code>, <code>docker compose down</code> (volume stays; <code>-v</code> would remove it). If k3s or kind is available, translate it to a Deployment and Service and <code>kubectl apply</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/virtualization-proxmox.html">virtualization proxmox</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 4.3" placeholder="# 4.3 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="4.2.html">&lt; 4.2</a><a href="4.4.html">4.4 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-4.3-0", "q": "What is a Pod?", "a": "The smallest Kubernetes unit: one or more containers sharing network and storage."}, {"id": "linuxplus-4.3-1", "q": "Deployment vs Pod?", "a": "A Deployment manages replicas and rolling updates of Pods; a bare Pod is not rescheduled if lost."}, {"id": "linuxplus-4.3-2", "q": "Kubernetes Service purpose?", "a": "Gives pods a stable virtual IP and DNS name and load balances across them."}, {"id": "linuxplus-4.3-3", "q": "Service types?", "a": "ClusterIP (internal), NodePort, LoadBalancer (plus ExternalName)."}, {"id": "linuxplus-4.3-4", "q": "What stores cluster state?", "a": "etcd."}, {"id": "linuxplus-4.3-5", "q": "Command to apply a manifest?", "a": "kubectl apply -f file.yaml"}, {"id": "linuxplus-4.3-6", "q": "What does CrashLoopBackOff mean?", "a": "The container starts and keeps exiting; check kubectl logs --previous and describe."}, {"id": "linuxplus-4.3-7", "q": "What does ImagePullBackOff mean?", "a": "Kubernetes cannot pull the image (wrong name or tag, no credentials, registry unreachable)."}, {"id": "linuxplus-4.3-8", "q": "Liveness vs readiness probe?", "a": "Liveness restarts a broken container; readiness removes it from service endpoints until ready."}, {"id": "linuxplus-4.3-9", "q": "Compose vs Kubernetes?", "a": "Compose runs multi-container apps on one host; Kubernetes orchestrates across a cluster with scheduling, scaling and self-healing."}, {"id": "linuxplus-4.3-10", "q": "Scale a deployment to 5 replicas?", "a": "kubectl scale deployment name --replicas=5"}, {"id": "linuxplus-4.3-11", "q": "How do you roll back a bad deployment?", "a": "kubectl rollout undo deployment/name"}, {"id": "linuxplus-4.3-12", "q": "Are Kubernetes Secrets encrypted by default?", "a": "No, they are base64 encoded; enable encryption at rest and restrict RBAC."}, {"id": "linuxplus-4.3-13", "q": "What is Helm?", "a": "A package manager for Kubernetes that installs templated charts."}, {"id": "linuxplus-4.3-14", "q": "Swarm command to create a 3-replica service?", "a": "docker service create --replicas 3 image"}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

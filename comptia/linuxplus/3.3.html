@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 3.3 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 3.3: Harden the OS: sudo, permissions, ACLs, attributes, SELinux and AppArmor">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 3.3 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 3.0 · Security</span><span>3.3</span></div>
+<h1><span class="ok">3.3</span> Harden the OS: sudo, permissions, ACLs, attributes, SELinux and AppArmor</h1>
+<div class="obj" data-obj="linuxplus-3.3">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>ls -l /etc/shadow /etc/passwd</code>, <code>sudo -l</code>, <code>getenforce</code>. Permissions, your sudo rights, MAC status.</p>
+<h4>Permissions</h4>
+<ul><li><code>rwx</code> for <strong>user, group, other</strong>. Numeric: r=4 w=2 x=1 (<code>chmod 640 file</code>, symbolic <code>chmod g+w,o-rwx file</code>). <code>chown user:group</code>, <code>chgrp</code>. On directories: r list names, w create/delete entries, x enter.</li><li><strong>Special bits</strong>: <strong>SUID</strong> (4000: runs as file owner, e.g. <code>passwd</code>), <strong>SGID</strong> (2000: runs as group; on a directory, new files inherit the group), <strong>sticky</strong> (1000, on dirs like <code>/tmp</code>: only owner can delete). Audit: <code>find / -perm -4000 -type f 2&gt;/dev/null</code>.</li><li><strong>ACLs</strong>: finer than owner/group/other. <code>setfacl -m u:alice:rw file</code>, <code>setfacl -m d:g:dev:rwx dir</code> (default ACL for new files), <code>getfacl</code>, <code>setfacl -b</code> remove all. A <code>+</code> after the permission string means an ACL exists.</li><li><strong>File attributes</strong>: <code>chattr +i file</code> (immutable: nobody, even root, can modify or delete until removed), <code>+a</code> (append only; for logs), <code>lsattr</code>.</li></ul>
+<h4>sudo and su</h4>
+<ul><li><code>su -</code> (switch user, need their password), <code>sudo cmd</code> (run as another user with <strong>your</strong> password, logged). <code>visudo</code> edits <code>/etc/sudoers</code> and <code>/etc/sudoers.d/*</code> with syntax check. Example: <code>alice ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart nginx</code>. <code>%wheel</code>/<code>%sudo</code> group. Least privilege: allow specific commands, avoid <code>ALL</code>, and beware shell escapes (editors, <code>less</code>) in allowed commands. <code>sudo -l</code> lists, <code>sudo -u user</code>, logs to auth log or <code>/var/log/sudo.log</code>. <strong>polkit</strong> grants fine-grained desktop/service privileges.</li></ul>
+<h4>Mandatory access control</h4>
+<ul><li><strong>SELinux</strong> (Red Hat family): modes <strong>enforcing</strong>, <strong>permissive</strong> (logs only), <strong>disabled</strong>. <code>getenforce</code>, <code>setenforce 0|1</code> (temporary), <code>/etc/selinux/config</code> (persistent; changing from disabled needs relabel). <strong>Labels</strong> (context) <code>user:role:type:level</code>; the <strong>type</strong> matters: <code>ls -Z</code>, <code>ps -Z</code>, <code>id -Z</code>.<ul><li>Fix labels: <code>restorecon -Rv /path</code>, set a persistent mapping: <code>semanage fcontext -a -t httpd_sys_content_t &quot;/srv/web(/.*)?&quot;</code> then <code>restorecon</code>. Booleans: <code>getsebool -a</code>, <code>setsebool -P httpd_can_network_connect on</code>. Ports: <code>semanage port -a -t http_port_t -p tcp 8080</code>. Denials: <code>ausearch -m avc -ts recent</code>, <code>sealert</code>, <code>audit2why</code>. <strong>Do not disable SELinux to fix a problem</strong>; read the denial.</li></ul></li><li><strong>AppArmor</strong> (Debian/Ubuntu/SUSE): path-based profiles in <code>/etc/apparmor.d/</code>; <code>aa-status</code>, <code>aa-enforce</code>, <code>aa-complain</code>, <code>apparmor_parser -r</code>.</li></ul>
+<h4>System hardening checklist</h4>
+<ul><li>Remove unneeded packages and services (<code>systemctl disable</code>), close unused ports (<code>ss -tulpn</code>), keep patched, <strong>disable root SSH and passwords</strong>, <code>noexec,nosuid,nodev</code> on <code>/tmp</code>, <code>/var/tmp</code>, <code>/dev/shm</code>, restrict <code>su</code> to <code>wheel</code> (<code>pam_wheel</code>), set a <strong>GRUB password</strong>, restrict <code>cron</code>/<code>at</code>, secure kernel parameters (<code>kernel.randomize_va_space=2</code>, <code>net.ipv4.conf.all.rp_filter=1</code>, <code>net.ipv4.tcp_syncookies=1</code>, ignore redirects/source routing), set legal <strong>banners</strong> (<code>/etc/issue.net</code>, sshd <code>Banner</code>), enable <strong>auditd</strong>, and use a CIS benchmark as a target.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-3.3"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> A web server cannot read files you copied into /srv/web even though Unix permissions are fine, and SELinux is enforcing. First fix?</p><ul class="chk__o"><li><span class="ok">a)</span> setenforce 0 permanently</li><li><span class="ok">b)</span> semanage fcontext + restorecon to give the right type</li><li><span class="ok">c)</span> chmod 777</li><li><span class="ok">d)</span> Reboot into rescue</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> The files carry the wrong label; relabel rather than disable.</p></details></div><div class="chk"><p><strong>2.</strong> You must stop everyone, including root, from changing /etc/resolv.conf accidentally. Which?</p><ul class="chk__o"><li><span class="ok">a)</span> chmod 000</li><li><span class="ok">b)</span> chattr +i</li><li><span class="ok">c)</span> chown nobody</li><li><span class="ok">d)</span> setfacl -b</li></ul><details><summary>answer</summary><p><span class="ok">b)</span> The immutable attribute blocks writes, renames and deletion.</p></details></div>
+<h2>short lab: Permissions puzzle</h2><div class="prose lab"><p>Create a shared directory <code>/srv/team</code> where members of group <code>team</code> can add and edit files, new files automatically belong to <code>team</code>, users can't delete each other's files, and a user <code>auditor</code> has read-only access through an ACL.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>groupadd team; mkdir /srv/team; chgrp team /srv/team; chmod 3770 /srv/team</code> (SGID 2 + sticky 1 + rwxrwx---), then <code>setfacl -m u:auditor:rx /srv/team; setfacl -m d:u:auditor:rx /srv/team</code>. Test as different users with <code>touch</code> and <code>rm</code>. <code>getfacl /srv/team</code> to confirm.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/system-hardening-windows-linux.html">system hardening windows linux</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 3.3" placeholder="# 3.3 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="3.2.html">&lt; 3.2</a><a href="3.4.html">3.4 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-3.3-0", "q": "What does chmod 640 mean?", "a": "Owner read/write, group read, others none."}, {"id": "linuxplus-3.3-1", "q": "Meaning of SUID on an executable?", "a": "It runs with the file owner's privileges rather than the caller's."}, {"id": "linuxplus-3.3-2", "q": "What does the sticky bit do on /tmp?", "a": "Users may delete only their own files in that directory."}, {"id": "linuxplus-3.3-3", "q": "SGID on a directory?", "a": "New files inherit the directory's group."}, {"id": "linuxplus-3.3-4", "q": "Which command sets an ACL for a user?", "a": "setfacl -m u:alice:rw file (view with getfacl)."}, {"id": "linuxplus-3.3-5", "q": "How can you tell a file has an ACL in ls -l?", "a": "A + after the permission string."}, {"id": "linuxplus-3.3-6", "q": "What does chattr +i do?", "a": "Makes the file immutable; nobody can modify, rename or delete it until -i."}, {"id": "linuxplus-3.3-7", "q": "chattr +a?", "a": "Append-only; useful for logs."}, {"id": "linuxplus-3.3-8", "q": "How do you safely edit sudoers?", "a": "visudo (syntax-checks; use /etc/sudoers.d for drop-ins)."}, {"id": "linuxplus-3.3-9", "q": "sudo vs su password?", "a": "sudo asks for your own password; su asks for the target user's."}, {"id": "linuxplus-3.3-10", "q": "SELinux modes?", "a": "Enforcing (blocks and logs), permissive (logs only), disabled."}, {"id": "linuxplus-3.3-11", "q": "Fix wrong SELinux file labels?", "a": "restorecon -Rv path (and semanage fcontext for a persistent rule)."}, {"id": "linuxplus-3.3-12", "q": "Allow a web server to connect out to the network under SELinux?", "a": "setsebool -P httpd_can_network_connect on."}, {"id": "linuxplus-3.3-13", "q": "Where do you find SELinux denials?", "a": "ausearch -m avc, /var/log/audit/audit.log, sealert / audit2why."}, {"id": "linuxplus-3.3-14", "q": "AppArmor vs SELinux model?", "a": "AppArmor uses path-based profiles; SELinux uses labels (types) on every object."}, {"id": "linuxplus-3.3-15", "q": "How can an allowed sudo command be abused?", "a": "Commands with shell escapes (vi, less, find, awk) can spawn a root shell."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

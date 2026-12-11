@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompTIA Linux+ 5.2 :: 0xDay</title>
+<meta name="description" content="CompTIA Linux+ XK0-006 objective 5.2: Troubleshoot storage: filesystems, mounts, LVM and RAID">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<link rel="stylesheet" href="../../comptia.css">
+<script src="../../sync.js?v=049507e8" defer></script>
+<script src="../../data.js?v=049507e8" defer></script>
+<script src="../../site.js?v=049507e8" defer></script>
+<script src="../../fx.js?v=049507e8" defer></script>
+<script src="../../read.js?v=049507e8" defer></script>
+<script src="../../study.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../../projects.html">./projects</a></li><li><a href="../../homelab.html">./homelab</a></li><li><a href="../../study.html" aria-current="page">./study</a></li><li><a href="../../lab.html">./lab</a></li><li><a href="../../map.html">./map</a></li><li><a href="../../posts.html">./blog</a></li><li><a href="../../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">study --objective 5.2 --exam XK0-006</p>
+<div class="manhead"><span>XK0-006</span><span>domain 5.0 · Troubleshooting</span><span>5.2</span></div>
+<h1><span class="ok">5.2</span> Troubleshoot storage: filesystems, mounts, LVM and RAID</h1>
+<div class="obj" data-obj="linuxplus-5.2">
+<ul class="checks" aria-label="study checklist">
+<li><label><input type="checkbox" data-k="watched"> did the lab</label></li>
+<li><label><input type="checkbox" data-k="notes"> read the notes</label></li>
+<li><label><input type="checkbox" data-k="own"> wrote my own notes</label></li>
+<li><label><input type="checkbox" data-k="cards" disabled> flashcards mastered <span class="muted cards-pct"></span></label></li>
+</ul>
+<h2>study notes</h2>
+<div class="prose notes"><h4>5-minute start</h4>
+<p><code>lsblk -f</code>, <code>df -hT</code>, <code>df -i</code>, <code>dmesg | grep -i error</code>. Check space, inodes, filesystem types, and kernel I/O errors.</p>
+<h4>Filesystem problems</h4>
+<ul><li><strong>Read-only remount</strong> after errors: <code>mount | grep &#x27; ro,&#x27;</code>, <code>dmesg</code>. Fix: unmount, **<code>fsck -y /dev/x</code>** (or <code>e2fsck -f</code>), <code>xfs_repair</code> for XFS (unmounted; <code>xfs_repair -L</code> is a last resort), then remount. Root fs: run from rescue media or <code>fsck.mode=force</code> at boot. <strong>Never fsck a mounted filesystem.</strong></li><li><strong>"No space left on device"</strong> with free blocks = <strong>inode exhaustion</strong> (<code>df -i</code>; find directories with huge file counts: <code>find / -xdev -type f | cut -d/ -f2 | sort | uniq -c</code>). Or quotas (<code>repquota -a</code>), or reserved blocks.</li><li><strong>Cannot unmount</strong>: "target is busy", <code>lsof +f -- /mnt</code>, <code>fuser -vm /mnt</code>, <code>umount -l</code> lazy as last resort.</li><li><strong>Mount fails</strong>: wrong type, bad UUID (<code>blkid</code>), missing NFS client package, <code>_netdev</code> ordering, network share down (<code>showmount -e server</code>, <code>rpcinfo</code>), SMB credentials/version (<code>vers=3.0</code>), SELinux context, wrong options. Look at <code>journalctl -xe</code> and <code>dmesg</code>.</li><li><strong>Stale NFS handle</strong>: server export changed; remount. Hung NFS (D state) with <code>soft</code>/<code>hard</code> options and timeouts.</li><li><strong>Performance</strong>: <code>iostat -x 1</code> (await, %util), <code>iotop</code>, <code>vmstat</code> (wa).</li></ul>
+<h4>LVM</h4>
+<ul><li>Missing VG after a disk loss: <code>pvs</code>, <code>vgs</code>, <code>lvs</code>, <code>vgscan</code>, <code>vgchange -ay</code>, <code>pvscan</code>. <strong>Backups of metadata</strong> in <code>/etc/lvm/backup</code> and <code>vgcfgrestore</code>. Extending an LV does not grow the filesystem unless <code>-r</code>; shrinking an XFS is impossible. "Insufficient free space": <code>vgs</code> free PE; add PV with <code>vgextend</code>. <code>lvs -a -o +devices</code> shows where data lives; <code>pvmove</code> empties a failing disk <strong>before</strong> removing it.</li><li>Thin-pool full (<code>lvs</code> data%): extend the pool; a full thin pool freezes volumes.</li></ul>
+<h4>RAID (mdadm)</h4>
+<ul><li><code>cat /proc/mdstat</code> shows <code>[UU]</code> healthy vs <code>[U_]</code> degraded; <code>mdadm --detail /dev/md0</code>. Replace: <code>mdadm /dev/md0 --fail /dev/sdb1 --remove /dev/sdb1</code>, swap disk, partition, <code>--add</code>; watch the rebuild. <strong>Assemble</strong> after boot problems: <code>mdadm --assemble --scan</code>. Update <code>/etc/mdadm.conf</code> and the initramfs. A second failure during rebuild loses a RAID 5 array, so have backups. Check disk health with <code>smartctl</code> before and after.</li></ul></div>
+<h2>flashcards</h2>
+<div class="deck" data-deck="linuxplus-5.2"></div>
+<h2>self-check</h2>
+<div class="chk"><p><strong>1.</strong> /dev/md0 shows [U_]. What is the first thing to verify?</p><ul class="chk__o"><li><span class="ok">a)</span> That a member failed and which one (mdadm --detail)</li><li><span class="ok">b)</span> That swap is on</li><li><span class="ok">c)</span> The hostname</li><li><span class="ok">d)</span> iptables</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> Degraded means a member is missing; identify it before replacing anything.</p></details></div><div class="chk"><p><strong>2.</strong> You extended an LV by 10 GB but df still shows the old size. Why?</p><ul class="chk__o"><li><span class="ok">a)</span> The filesystem was not grown</li><li><span class="ok">b)</span> The kernel needs a patch</li><li><span class="ok">c)</span> The VG is full</li><li><span class="ok">d)</span> The disk is read-only</li></ul><details><summary>answer</summary><p><span class="ok">a)</span> The block device grew; resize2fs or xfs_growfs grows the filesystem (or use lvextend -r).</p></details></div>
+<h2>short lab: Loop-device repair drill</h2><div class="prose lab"><p>Create a 100 MB ext4 image on a loop device, mount it, copy files, unmount, deliberately corrupt a little (dd zeros into the middle with conv=notrunc, small amount), run fsck and see the result. Then fill a tiny tmpfs with many empty files to cause an inode shortage and diagnose with df -i.</p></div><details><summary>walkthrough</summary><div class="prose"><p><code>dd if=/dev/zero of=t.img bs=1M count=100; mkfs.ext4 t.img; sudo mount -o loop t.img /mnt</code>, copy data, <code>umount</code>, <code>dd if=/dev/zero of=t.img bs=1k seek=300 count=20 conv=notrunc</code>, <code>fsck.ext4 -fn t.img</code> (preview) then <code>-fy</code>. Inodes: <code>sudo mount -t tmpfs -o nr_inodes=100 tmpfs /mnt</code> then <code>touch /mnt/f{1..200}</code> fails; <code>df -i /mnt</code>.</p></div></details>
+<h2>practice it</h2><ul class="arrow"><li><a href="../../learn/linux-server-admin-ubuntu.html">linux server admin ubuntu</a> <span class="muted">hands-on lab</span></li></ul>
+<h2>my notes</h2>
+<p class="muted small">Saved in this browser only.</p>
+<textarea class="mynotes" rows="8" spellcheck="true" aria-label="my notes for 5.2" placeholder="# 5.2 in my own words..."></textarea>
+</div>
+<nav class="pager"><a href="5.1.html">&lt; 5.1</a><a href="5.3.html">5.3 &gt;</a></nav>
+<p><a href="../linuxplus.html">cd ~/comptia/linuxplus</a></p>
+<script type="application/json" id="cards-data">[{"id": "linuxplus-5.2-0", "q": "Disk has free space but writes fail with \"No space left on device\". Why?", "a": "Inodes exhausted (df -i), or quota/reserved space limits."}, {"id": "linuxplus-5.2-1", "q": "Which command should never run on a mounted filesystem?", "a": "fsck/e2fsck/xfs_repair (repair tools need the filesystem unmounted)."}, {"id": "linuxplus-5.2-2", "q": "What are the symptoms of filesystem errors on ext4 and a fix?", "a": "Remounted read-only and kernel errors in dmesg; unmount and fsck, then remount."}, {"id": "linuxplus-5.2-3", "q": "XFS repair tool?", "a": "xfs_repair (unmounted); -L zeros the log as a last resort."}, {"id": "linuxplus-5.2-4", "q": "umount says target is busy. How to find why?", "a": "lsof +f -- /mnt or fuser -vm /mnt."}, {"id": "linuxplus-5.2-5", "q": "Mount by UUID fails after replacing a disk. Why?", "a": "The new disk has a new UUID; update fstab (blkid)."}, {"id": "linuxplus-5.2-6", "q": "Check an NFS server's exports from a client?", "a": "showmount -e server."}, {"id": "linuxplus-5.2-7", "q": "RAID status indicators [UU] vs [U_]?", "a": "[UU] is healthy; [U_] means a member is missing (degraded)."}, {"id": "linuxplus-5.2-8", "q": "Steps to replace a failed mdadm member?", "a": "--fail, --remove, replace disk, partition it, --add, monitor /proc/mdstat."}, {"id": "linuxplus-5.2-9", "q": "After mdadm changes, what should you update?", "a": "/etc/mdadm.conf and the initramfs."}, {"id": "linuxplus-5.2-10", "q": "LVM command to see free physical extents in a VG?", "a": "vgs (VFree) or vgdisplay."}, {"id": "linuxplus-5.2-11", "q": "How to restore lost LVM metadata?", "a": "vgcfgrestore from /etc/lvm/backup."}, {"id": "linuxplus-5.2-12", "q": "Move data off a failing disk in a VG?", "a": "pvmove /dev/failing, then vgreduce and pvremove."}, {"id": "linuxplus-5.2-13", "q": "What does await in iostat -x mean?", "a": "Average time I/O requests wait (queue plus service), high values indicate slow storage."}, {"id": "linuxplus-5.2-14", "q": "Why does a full thin pool matter?", "a": "Writes to thin volumes fail or freeze when pool data or metadata is exhausted."}]</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../../study.html">study</a> <a href="../../index.html">recruiter site</a> <a href="../../map.html">map</a> <a href="../../lab.html">lab</a> <a href="../../skills.html">skills</a> <a href="../../now.html">now</a> <a href="../../tags.html">tags</a> <a href="../../resources.html">resources</a> <a href="../../changelog.html">changelog</a> <a href="../../sync.html" id="sync-link">sync</a> <a href="../../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
