@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI for data and analytics :: ~/ai :: 0xDay</title>
+<meta name="description" content="AI and security, AI for data and analytics: SQL, cleaning, charts and summaries, and the checks that catch a quiet wrong number. Lab: find rows duplicated by a join.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">ai --chapter ai-data-analytics</p>
+<h1>~/ai/ai-data-analytics</h1>
+<p>AI for data and analytics: cleaning, SQL, charts and summaries, and the checks that stop a confident wrong number from reaching a decision.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a></nav>
+<div class="learn" data-skill="ai-data-analytics">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Where AI helps with data</strong></p>
+<ul><li>Write <strong>SQL</strong> and spreadsheet formulas from a plain description.</li><li>Suggest <strong>cleaning steps</strong> (dates, duplicates, missing values).</li><li>Explain a chart or turn a table into a short summary.</li><li>Draft <strong>Python (pandas)</strong> code for repeat analysis.</li></ul>
+<p><strong>Where it fails</strong></p>
+<ul><li>It does not see your real data unless you give it, so it guesses column meanings.</li><li>It can write a join that quietly duplicates rows.</li><li>It states conclusions with more confidence than the data supports.</li></ul>
+<p><strong>The three checks, every time</strong></p>
+<ol><li><strong>Count rows</strong> before and after each step.</li><li><strong>Look at 10 real rows</strong> from the result.</li><li><strong>Ask "what could make this misleading?"</strong></li></ol>
+<p><strong>5-minute start:</strong> give it a table schema (column names only) and ask for one SQL query. Then run it on a tiny sample.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>A good SQL prompt</h4>
+<pre class="ex ex--code"><code>Schema: orders(id, customer_id, total, created_at), customers(id, region)
+Question: total revenue per region for March 2026.
+Dialect: PostgreSQL. List assumptions. Do not invent columns.</code></pre>
+<p>Then read the query yourself. Check the join, the date range (is the end inclusive?) and <code>NULL</code> handling.</p>
+<h4>Cleaning</h4>
+<p>Ask for steps, not magic: trim spaces, standardise case, parse dates with an explicit format, drop exact duplicates, and <strong>log what was removed</strong>. Keep the raw file untouched.</p>
+<h4>Charts and stories</h4>
+<p>Ask for the simplest chart that answers the question. A table of five numbers often beats a chart. Label axes, start bars at zero, and state the date range.</p>
+<h4>Privacy</h4>
+<p>Use synthetic or anonymised data when pasting into a cloud tool. Customer names, emails and IDs stay out. A local model keeps data on your machine.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Common silent errors</h4>
+<ul><li><strong>Fan-out join:</strong> one-to-many joins multiply rows, so totals double.</li><li><strong>Time zones:</strong> "per day" shifts depending on the zone.</li><li><strong>Survivorship and selection bias:</strong> the data only has what was recorded.</li><li><strong>Correlation presented as cause.</strong></li><li><strong>p-hacking by prompt:</strong> asking until something looks significant.</li></ul>
+<h4>Reproducible analysis</h4>
+<p>Keep a notebook or script, the query, the data version and the result together. If AI wrote part, note it. Another person should be able to rerun it.</p>
+<h4>Evaluation</h4>
+<p>For recurring questions, build a small set of known answers (for example last quarter's verified revenue) and test new queries against it.</p>
+<h4>Data roles</h4>
+<p>Analysts translate questions into queries and explain results. AI speeds the typing; the judgement about what to measure and what is trustworthy is the job. See the <a href="../careers/data-analyst.html">data analyst path</a>.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> an AI-written join turned <code>orders.csv</code> (4 orders) into <code>joined.csv</code>. A correct join should keep <strong>one row per order id</strong>.</p>
+<p>Count the <strong>order ids that appear more than once</strong> in <code>joined.csv</code> (first column, skip the header) and submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it.</p></section><nav class="pager"><a href="agent-qc.html">&lt; quality-controlling AI work</a><a href="ai-devops-cloud.html">AI for DevOps and cloud &gt;</a></nav><p><a href="../ai.html">cd ~/ai</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "ai-data-analytics", "title": "AI for data and analytics", "user": "nate", "host": "data", "brief": "<strong>Scenario (fictional, simulated):<\/strong> an AI-written join turned <code>orders.csv<\/code> (4 orders) into <code>joined.csv<\/code>. A correct join should keep <strong>one row per order id<\/strong>.\n\nCount the <strong>order ids that appear more than once<\/strong> in <code>joined.csv<\/code> (first column, skip the header) and submit the number.", "hints": ["Take column 1 without the header, sort, and count repeated values.", "<code>tail -n +2 joined.csv | cut -d, -f1 | sort | uniq -d | wc -l<\/code>"], "answers": ["d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"], "solution": "T3JkZXJzIDEwMiBhbmQgMTA0IGFyZSBkdXBsaWNhdGVkIGJ5IHRoZSBqb2luIChlYWNoIG1hdGNoZXMgdHdvIGN1c3RvbWVyIHJvd3MpLiBUb3RhbHMgd291bGQgZG91YmxlLWNvdW50IHRoZW0uIEZpeCB0aGUgam9pbiBrZXkgb3IgZGVkdXBsaWNhdGUgdGhlIGxvb2t1cCB0YWJsZS4K", "fs": {"/home/nate/sales/joined.csv": "id,total,region\n101,20,east\n102,35,west\n102,35,west\n103,50,east\n104,15,east\n104,15,north\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/sales", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
