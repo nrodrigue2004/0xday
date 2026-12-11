@@ -421,6 +421,7 @@ import build_webdev
 WEBDEV = build_webdev.build(page, SHEETS)
 import build_privacy
 PRIVACY = build_privacy.build(page, SHEETS)
+>>>>>>> origin/main
 
 def empty(what, file, example):
     # public pages show a short placeholder; the entry format lives in README.md
@@ -563,6 +564,7 @@ HUB = [("ctf", "ctf.html", "TryHackMe scoreboard", n(CTF, "room")),
        ("hardware", "hardware.html", "local LLM server, knowledge base, Raspberry Pi, voice assistant, home SIEM, honeypot, phishing sim, badges and radio, solar power", f'{len(HARDWARE)} chapters'),
        ("webdev", "webdev.html", "HTML, CSS, JavaScript, Node, React, shipping a site", f'{len(WEBDEV)} chapters'),
        ("privacy", "privacy.html", "anonymity and privacy: attacker and defender views, VPN, Tor, MAC, metadata, authorized use", f'{len(PRIVACY)} chapters'),
+>>>>>>> origin/main
        ("osdev", "osdev.html", "build your own OS in stages: boot, kernel, memory, processes", f'{len(OSDEV)} chapters'),
        ("roles", "roles.html", "15 CS-degree jobs mapped to the site: route, tools, labs, portfolio", f'{len(json.load(open("content/roles.json"))["roles"])} jobs'),
        ("careers", "careers.html", "paths, skills, projects, interview Q&A", f'{len(CAREERS["paths"])} paths'),
@@ -701,6 +703,7 @@ data = {"name": NAME, "gh": GH, "li": LI,
         "hardware": [{"slug": c[0], "name": c[1]} for c in HARDWARE],
         "webdev": [{"slug": c[0], "name": c[1]} for c in WEBDEV],
         "privacy": [{"slug": c[0], "name": c[1]} for c in PRIVACY],
+>>>>>>> origin/main
         "secplus_objs": [{"id": o["id"], "title": o["title"]} for o in SP["objectives"]]}
 open("data.js", "w").write("window.OXDAY=" + json.dumps(data) + ";\n")
 print("built", len(POSTS), "posts,", len(PROJECTS), "projects,", len(TAGS), "tags,", len(GUIDES), "guides,", len(SP["objectives"]), "objectives,", NCARDS, "cards")
