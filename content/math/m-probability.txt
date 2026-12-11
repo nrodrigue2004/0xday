@@ -1,0 +1,73 @@
+tagline: Probability for security and data work: chance, independence, conditional probability and Bayes, and the base-rate trap that ruins alert triage.
+sheet: math
+:: simple
+**Probability** is a number from 0 (never) to 1 (certain). P(heads) = 0.5.
+
+- **Independent events:** one does not affect the other. P(A and B) = P(A) × P(B).
+- **Either of two exclusive events:** add them.
+- **Complement:** P(not A) = 1 − P(A).
+- **Expected value:** the average outcome over many tries. A game paying $10 at 10% chance is worth $1 per play.
+
+**Base rate trap:** if 1 in 1,000 emails is phishing and a filter catches 99% of them but also flags 1% of normal mail, most flagged mail is still **normal**. That is why alert triage needs context.
+
+**5-minute start:** a die roll: P(6) = 1/6. P(not 6) = 5/6. P(two 6s in a row) = 1/36.
+:: mid
+### Conditional probability
+P(A | B) = P(A and B) / P(B): the chance of A **given** B happened.
+
+### Bayes' rule
+P(A | B) = P(B | A) × P(A) / P(B).
+
+Worked example: phishing rate 0.1% (P(A)=0.001). Filter flags 99% of phishing and 1% of clean mail. P(B) = 0.99×0.001 + 0.01×0.999 ≈ 0.011. So P(phish | flagged) = 0.00099 / 0.011 ≈ **9%**. Nine in ten flags are false alarms.
+
+### Distributions in one minute
+Uniform (every outcome equal), binomial (count of successes in n tries), normal (bell curve), Poisson (rare events per time, like logins per minute).
+
+### Why SOCs care
+Precision (how many alerts are real) depends on the base rate, not just detector accuracy. Lower false positives by tuning, adding context and correlating signals.
+:: complex
+### Independence and correlation
+Two alerts from the same cause are not independent. Multiplying their probabilities overstates certainty. Model dependence or use one combined signal.
+
+### Naive Bayes classifier
+Assume features are independent given the class, multiply their likelihoods, pick the larger posterior. Early spam filters worked this way and it is a good first ML model.
+
+### Law of large numbers and sampling
+Averages settle near the true value as samples grow. Small samples mislead: ten events say little.
+
+### Simulation
+When algebra is hard, simulate: run the random process 100,000 times and count. Monte Carlo estimates risk, queue lengths and brute-force odds.
+:: ref
+### formulas
+P(A and B) = P(A)P(B) | independent events
+P(A|B) = P(A and B)/P(B) | conditional
+P(A|B) = P(B|A)P(A)/P(B) | Bayes
+E[X] = sum x*P(x) | expected value
+precision = TP/(TP+FP) | how many alerts are real
+:: lab
+host: math
+user: nate
+cwd: /home/nate/prob
+:: brief
+**Scenario (fictional, simulated):** `alerts.txt` lists `verdict` per alert after triage: `real` or `false`.
+
+Count the **false** alerts and submit the number.
+:: answer
+6
+:: hint
+Count lines that equal false.
+:: hint
+`grep -c '^false$' alerts.txt`
+:: solution
+Six of the eight alerts were false positives (75%). Even a good detector looks bad when real incidents are rare, so tune rules and add context.
+:: file /home/nate/prob/alerts.txt
+false
+false
+real
+false
+false
+false
+real
+false
+:: verify
+grep -c '^false$' alerts.txt

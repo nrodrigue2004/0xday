@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>entropy and randomness :: ~/math :: 0xDay</title>
+<meta name="description" content="Hardware projects, entropy and randomness: Bits of strength, Shannon entropy, hash bounds. Lab: pick the strongest policy.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">math --chapter m-entropy-crypto-math</p>
+<h1>~/math/m-entropy-crypto-math</h1>
+<p>Entropy and information: how to measure randomness, why passwords have bits of strength, and how the math connects to compression, ML and crypto.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="m-entropy-crypto-math">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Entropy</strong> measures <strong>unpredictability</strong> in bits. A fair coin flip is 1 bit. A fair 6-sided die is about 2.6 bits.</p>
+<p><strong>Password strength in bits:</strong> length × log₂(symbols).</p>
+<ul><li>8 random lowercase letters: 8 × 4.7 = 37.6 bits (weak).</li><li>4 random common words from a 7,776-word list: 4 × 12.9 = 51.7 bits.</li><li>16 random characters from 94 symbols: about 105 bits.</li></ul>
+<p><strong>Each extra bit doubles the guesses.</strong> 40 bits is about a trillion guesses; 80 bits is out of reach for brute force.</p>
+<p><strong>Human choices have little entropy.</strong> "Summer2026!" looks complex but follows a pattern attackers try first.</p>
+<p><strong>5-minute start:</strong> how many bits is a 4-digit PIN? log₂(10,000) ≈ 13.3.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Shannon entropy</h4>
+<p>H = −Σ p·log₂(p). Uniform choices maximise entropy; predictable ones have little. Compression works because real data is predictable.</p>
+<h4>Randomness for security</h4>
+<p>Keys must come from a cryptographically secure random generator (<code>/dev/urandom</code>, <code>secrets</code> in Python), never <code>rand()</code> or the clock. Weak random numbers have broken real systems.</p>
+<h4>Hash sizes and security level</h4>
+<p>A hash with n output bits has about n/2 bits of collision resistance (birthday bound). That is why SHA-1 (160 bits) was retired for signatures and SHA-256 is standard.</p>
+<h4>ML link</h4>
+<p>Cross-entropy, the most common classification loss, comes from this math. The <a href="../ai/ml-math.html">AI math chapter</a> uses it.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Estimating attacker cost</h4>
+<p>guesses = 2^(bits−1) on average. With hardware doing 10¹⁰ guesses per second, a 50-bit space falls in about 1.6 hours and a 80-bit space needs tens of thousands of years. Slow password hashes (bcrypt, Argon2) cut guess speed by orders of magnitude.</p>
+<h4>Passphrases vs complexity rules</h4>
+<p>Length beats forced symbols. Randomly chosen words with a manager and MFA beat clever substitutions.</p>
+<h4>Information theory limits</h4>
+<p>Perfect secrecy needs a key as long as the message (one-time pad). Practical crypto settles for computational security.</p>
+<h4>Defender checklist</h4>
+<p>Use a manager, long random secrets, unique per site, MFA, and slow hashing on the server side.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>pw.txt</code> lists <code>name length symbols</code> for password policies. Strength in bits is length × log₂(symbols).</p>
+<p>Submit the <strong>name of the policy with the most bits</strong>.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/math.html">cheatsheet</a></span></h2><h3>formulas</h3><dl class="man"><dt><code>bits = log2(possibilities)</code></dt><dd>entropy of uniform choices</dd><dt><code>length x log2(symbols)</code></dt><dd>random password bits</dd><dt><code>guesses ≈ 2^(bits-1)</code></dt><dd>average brute force</dd><dt><code>H = -sum p log2 p</code></dt><dd>Shannon entropy</dd><dt><code>python3 -c &#x27;import math;print(math.log2(7776))&#x27;</code></dt><dd>bits per dice word</dd></dl></section><nav class="pager"><a href="m-statistics.html">&lt; statistics</a><span></span></nav><p><a href="../math.html">cd ~/math</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "m-entropy-crypto-math", "title": "entropy and randomness", "user": "nate", "host": "math", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>pw.txt<\/code> lists <code>name length symbols<\/code> for password policies. Strength in bits is length \u00d7 log\u2082(symbols).\n\nSubmit the <strong>name of the policy with the most bits<\/strong>.", "hints": ["Compute length \u00d7 log\u2082(symbols) for each row (use awk's log()/log(2)).", "<code>awk &#x27;{print $2*log($3)/log(2), $1}&#x27; pw.txt | sort -nr | head -1 | awk &#x27;{print $2}&#x27;<\/code>"], "answers": ["1e089e3c5323ad80a90767bdd5907297b4138163f027097fd3bdbeab528d2d68"], "solution": "VGhlIDUtd29yZCBwYXNzcGhyYXNlIGZyb20gYSA3LDc3Ni13b3JkIGxpc3QgZ2l2ZXMgYWJvdXQgNjQuNiBiaXRzLCBtb3JlIHRoYW4gYSBzaG9ydCA4LWNoYXJhY3RlciBtaXhlZCBwYXNzd29yZCAoYWJvdXQgNTIuNCBiaXRzKS4gTGVuZ3RoIGFuZCByYW5kb21uZXNzIHdpbi4K", "fs": {"/home/nate/entropy/pw.txt": "pin4 4 10\nmixed8 8 94\npassphrase 5 7776\nlower10 10 26\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/entropy", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

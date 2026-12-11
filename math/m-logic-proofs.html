@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>logic and proofs :: ~/math :: 0xDay</title>
+<meta name="description" content="Hardware projects, logic and proofs: Propositions, De Morgan, implication, induction. Lab: evaluate an access rule.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">math --chapter m-logic-proofs</p>
+<h1>~/math/m-logic-proofs</h1>
+<p>Logic and proofs from scratch: statements, AND/OR/NOT, implication, truth tables and the proof styles you will meet in CS and security.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="m-logic-proofs">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>A proposition</strong> is a statement that is true or false ("the port is open").</p>
+<div class="tbl"><table><thead><tr><th>Symbol</th><th>Name</th><th>Meaning</th></tr></thead><tbody><tr><td>¬p</td><td>not</td><td>opposite</td></tr><tr><td>p ∧ q</td><td>and</td><td>both true</td></tr><tr><td>p ∨ q</td><td>or</td><td>at least one true</td></tr><tr><td>p → q</td><td>implies</td><td>if p then q</td></tr><tr><td>p ↔ q</td><td>iff</td><td>same truth value</td></tr></tbody></table></div>
+<p><strong>Implication surprise:</strong> p → q is only false when p is true and q is false. "If it rains, I bring an umbrella" is not broken on a dry day.</p>
+<p><strong>Why it matters:</strong> firewall rules, <code>if</code> conditions, SQL <code>WHERE</code> clauses and detection rules are all logic. A wrong <code>AND</code> / <code>OR</code> is a real bug.</p>
+<p><strong>5-minute start:</strong> write the truth table for <code>a AND NOT b</code>. Four rows.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Laws you will use</h4>
+<ul><li><strong>De Morgan:</strong> ¬(p ∧ q) = ¬p ∨ ¬q and ¬(p ∨ q) = ¬p ∧ ¬q.</li><li><strong>Contrapositive:</strong> p → q is equivalent to ¬q → ¬p.</li><li><strong>Converse is not equivalent:</strong> q → p is a different statement.</li></ul>
+<h4>Proof styles</h4>
+<ul><li><strong>Direct:</strong> assume the hypothesis, derive the conclusion.</li><li><strong>Contrapositive:</strong> prove ¬q → ¬p.</li><li><strong>Contradiction:</strong> assume the opposite and reach an impossibility ("there are infinitely many primes").</li><li><strong>Induction:</strong> prove the base case, then show n implies n+1. Used for loops and recursion.</li></ul>
+<h4>Quantifiers</h4>
+<p>∀x means "for all x", ∃x means "there exists x". Negating flips them: ¬∀x P(x) = ∃x ¬P(x).</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Induction example</h4>
+<p>Claim: 1 + 2 + ... + n = n(n+1)/2. Base n=1: 1 = 1. Step: assume true for n, then 1+...+n+1 = n(n+1)/2 + n+1 = (n+1)(n+2)/2. Done.</p>
+<h4>Loop invariants</h4>
+<p>An invariant is a statement true before and after each loop pass. Proving it plus the exit condition proves the program correct. It is how binary search and sorting are verified.</p>
+<h4>Logic in security</h4>
+<p>Access policies are boolean formulas. "Allow if admin OR (owner AND NOT locked)". Bugs hide in precedence and negation. Model checkers and SAT solvers test such formulas at scale.</p>
+<h4>Pitfalls</h4>
+<p>Confusing "necessary" and "sufficient", assuming the converse, and proving by example (examples never prove a ∀ claim, but one counterexample disproves it).</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>rules.txt</code> lists <code>admin owner locked</code> (1 = yes, 0 = no) for each user. Access is granted if <strong>admin OR (owner AND NOT locked)</strong>.</p>
+<p>Count the users who get access and submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/math.html">cheatsheet</a></span></h2><h3>logic</h3><dl class="man"><dt><code>De Morgan</code></dt><dd>¬(p∧q)=¬p∨¬q ; ¬(p∨q)=¬p∧¬q</dd><dt><code>Contrapositive</code></dt><dd>(p→q) ≡ (¬q→¬p)</dd><dt><code>Implication</code></dt><dd>p→q ≡ ¬p∨q</dd><dt><code>Induction</code></dt><dd>base case + (n ⇒ n+1)</dd><dt><code>Negate quantifiers</code></dt><dd>¬∀ = ∃¬ ; ¬∃ = ∀¬</dd></dl></section><nav class="pager"><span></span><a href="m-sets-counting.html">sets and counting &gt;</a></nav><p><a href="../math.html">cd ~/math</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "m-logic-proofs", "title": "logic and proofs", "user": "nate", "host": "math", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>rules.txt<\/code> lists <code>admin owner locked<\/code> (1 = yes, 0 = no) for each user. Access is granted if <strong>admin OR (owner AND NOT locked)<\/strong>.\n\nCount the users who get access and submit the number.", "hints": ["Evaluate the formula per row, skipping the header.", "<code>awk &#x27;NR&gt;1 &amp;&amp; ($1==1 || ($2==1 &amp;&amp; $3==0))&#x27; rules.txt | wc -l<\/code>"], "answers": ["4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"], "solution": "Um93cyAxLCAyIGFuZCA0IHBhc3M6IGFuIGFkbWluIGFsd2F5cywgYW5kIGFuIHVubG9ja2VkIG93bmVyLiBUaGUgbG9ja2VkIG93bmVyIChyb3cgMykgaXMgZGVuaWVkLgo=", "fs": {"/home/nate/logic/rules.txt": "admin owner locked\n1 0 0\n0 1 0\n0 1 1\n1 1 1\n0 0 0\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/logic", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

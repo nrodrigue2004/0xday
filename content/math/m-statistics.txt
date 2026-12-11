@@ -1,0 +1,74 @@
+tagline: Statistics for analysts: mean, median, spread, outliers, baselines and hypothesis tests, used to spot unusual activity and judge whether a result is real.
+sheet: math
+:: simple
+**Describe data with a few numbers**
+- **Mean:** the average. Pulled up by extremes.
+- **Median:** the middle value. Robust to extremes.
+- **Standard deviation:** the typical spread around the mean.
+- **Outlier:** a value far from the rest.
+
+**Security use:** build a **baseline** (normal logins per hour), then flag values far above it. A spike of 500 failed logins when the usual is 5 stands out.
+
+**Z-score:** how many standard deviations a value is from the mean: z = (x − mean) / sd. Above about 3 is unusual.
+
+**Rule of thumb:** if mean and median differ a lot, your data is skewed. Look at a chart.
+
+**5-minute start:** for 2, 3, 3, 4, 100: the mean is 22.4 but the median is 3. Which better describes "typical"?
+:: mid
+### Sampling and bias
+A sample must represent the population. Logs from only business hours miss night activity. Ask who or what is missing.
+
+### Confidence and hypothesis tests
+A **hypothesis test** asks: if nothing special were happening, how likely is a result this extreme? That chance is the **p-value**. Small (say under 0.05) suggests a real effect, but it is not the probability the hypothesis is true.
+
+### Correlation is not causation
+Two things rising together may share a cause or be chance. Test with controlled changes where possible.
+
+### Practical anomaly detection
+Median and MAD (median absolute deviation) are more robust than mean and sd. Use rolling windows so the baseline follows weekly patterns.
+:: complex
+### Multiple comparisons
+Run 100 tests and about 5 will look "significant" by luck. Adjust thresholds (Bonferroni) or confirm on new data.
+
+### Effect size
+A tiny difference can be significant with huge data and still not matter. Report the size, not just the p-value.
+
+### Errors
+Type I: false alarm. Type II: missed detection. Lowering one raises the other; the right balance depends on cost. Missing an intruder costs more than checking a false alert.
+
+### Tools
+Spreadsheets, `awk`, Python (`statistics`, pandas) and R. Keep the script with the result so the analysis can be repeated.
+:: ref
+### formulas
+mean = sum / n | average
+z = (x - mean) / sd | distance from normal
+IQR = Q3 - Q1 | spread of the middle half
+outlier if x > Q3 + 1.5*IQR | common rule
+awk '{s+=$1} END {print s/NR}' f | mean in the shell
+sort -n f | median by eye | middle line
+:: lab
+host: math
+user: nate
+cwd: /home/nate/stats
+:: brief
+**Scenario (fictional, simulated):** `logins.txt` has failed logins per hour for one account. The usual level is below 20.
+
+Count the hours with **more than 50** failed logins and submit the number.
+:: answer
+2
+:: hint
+Compare each number with 50.
+:: hint
+`awk '$1>50' logins.txt | wc -l`
+:: solution
+Two hours spiked (90 and 240). That is a brute-force pattern worth an alert, and a baseline makes the threshold defensible.
+:: file /home/nate/stats/logins.txt
+4
+6
+5
+90
+3
+240
+7
+:: verify
+awk '$1>50' logins.txt | wc -l

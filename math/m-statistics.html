@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>statistics :: ~/math :: 0xDay</title>
+<meta name="description" content="Hardware projects, statistics: Mean, median, baselines, z-scores, tests. Lab: find login spikes.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">math --chapter m-statistics</p>
+<h1>~/math/m-statistics</h1>
+<p>Statistics for analysts: mean, median, spread, outliers, baselines and hypothesis tests, used to spot unusual activity and judge whether a result is real.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="m-statistics">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>Describe data with a few numbers</strong></p>
+<ul><li><strong>Mean:</strong> the average. Pulled up by extremes.</li><li><strong>Median:</strong> the middle value. Robust to extremes.</li><li><strong>Standard deviation:</strong> the typical spread around the mean.</li><li><strong>Outlier:</strong> a value far from the rest.</li></ul>
+<p><strong>Security use:</strong> build a <strong>baseline</strong> (normal logins per hour), then flag values far above it. A spike of 500 failed logins when the usual is 5 stands out.</p>
+<p><strong>Z-score:</strong> how many standard deviations a value is from the mean: z = (x − mean) / sd. Above about 3 is unusual.</p>
+<p><strong>Rule of thumb:</strong> if mean and median differ a lot, your data is skewed. Look at a chart.</p>
+<p><strong>5-minute start:</strong> for 2, 3, 3, 4, 100: the mean is 22.4 but the median is 3. Which better describes "typical"?</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Sampling and bias</h4>
+<p>A sample must represent the population. Logs from only business hours miss night activity. Ask who or what is missing.</p>
+<h4>Confidence and hypothesis tests</h4>
+<p>A <strong>hypothesis test</strong> asks: if nothing special were happening, how likely is a result this extreme? That chance is the <strong>p-value</strong>. Small (say under 0.05) suggests a real effect, but it is not the probability the hypothesis is true.</p>
+<h4>Correlation is not causation</h4>
+<p>Two things rising together may share a cause or be chance. Test with controlled changes where possible.</p>
+<h4>Practical anomaly detection</h4>
+<p>Median and MAD (median absolute deviation) are more robust than mean and sd. Use rolling windows so the baseline follows weekly patterns.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Multiple comparisons</h4>
+<p>Run 100 tests and about 5 will look "significant" by luck. Adjust thresholds (Bonferroni) or confirm on new data.</p>
+<h4>Effect size</h4>
+<p>A tiny difference can be significant with huge data and still not matter. Report the size, not just the p-value.</p>
+<h4>Errors</h4>
+<p>Type I: false alarm. Type II: missed detection. Lowering one raises the other; the right balance depends on cost. Missing an intruder costs more than checking a false alert.</p>
+<h4>Tools</h4>
+<p>Spreadsheets, <code>awk</code>, Python (<code>statistics</code>, pandas) and R. Keep the script with the result so the analysis can be repeated.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>logins.txt</code> has failed logins per hour for one account. The usual level is below 20.</p>
+<p>Count the hours with <strong>more than 50</strong> failed logins and submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/math.html">cheatsheet</a></span></h2><h3>formulas</h3><dl class="man"><dt><code>mean = sum / n</code></dt><dd>average</dd><dt><code>z = (x - mean) / sd</code></dt><dd>distance from normal</dd><dt><code>IQR = Q3 - Q1</code></dt><dd>spread of the middle half</dd><dt><code>outlier if x &gt; Q3 + 1.5*IQR</code></dt><dd>common rule</dd><dt><code>awk &#x27;{s+=$1} END {print s/NR}&#x27; f</code></dt><dd>mean in the shell</dd><dt><code>sort -n f | median by eye</code></dt><dd>middle line</dd></dl></section><nav class="pager"><a href="m-probability.html">&lt; probability</a><a href="m-entropy-crypto-math.html">entropy and randomness &gt;</a></nav><p><a href="../math.html">cd ~/math</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "m-statistics", "title": "statistics", "user": "nate", "host": "math", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>logins.txt<\/code> has failed logins per hour for one account. The usual level is below 20.\n\nCount the hours with <strong>more than 50<\/strong> failed logins and submit the number.", "hints": ["Compare each number with 50.", "<code>awk &#x27;$1&gt;50&#x27; logins.txt | wc -l<\/code>"], "answers": ["d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35"], "solution": "VHdvIGhvdXJzIHNwaWtlZCAoOTAgYW5kIDI0MCkuIFRoYXQgaXMgYSBicnV0ZS1mb3JjZSBwYXR0ZXJuIHdvcnRoIGFuIGFsZXJ0LCBhbmQgYSBiYXNlbGluZSBtYWtlcyB0aGUgdGhyZXNob2xkIGRlZmVuc2libGUuCg==", "fs": {"/home/nate/stats/logins.txt": "4\n6\n5\n90\n3\n240\n7\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/stats", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>
