@@ -1,0 +1,79 @@
+tagline: JavaScript makes pages interactive and also runs servers. Variables, functions, arrays, objects and the common beginner traps.
+sheet: webdev
+:: simple
+**JavaScript** runs in every browser. Start in the browser console (F12).
+
+```code
+const name = "Nate";
+let count = 0;
+function add(a, b) { return a + b; }
+const nums = [1, 2, 3].map(n => n * 2);   // [2, 4, 6]
+const user = { name, role: "student" };
+console.log(add(2, 3), nums, user.role);
+```
+- `const` for values that do not change, `let` for ones that do. Avoid `var`.
+- Use `===` (strict equality). `==` converts types and surprises you.
+- Arrays have `map`, `filter`, `find`, `reduce`.
+
+**5-minute start:** open the console, paste the example, change a value.
+:: mid
+### Events and the DOM
+```code
+document.querySelector("#btn").addEventListener("click", () => {
+  document.querySelector("#out").textContent = "clicked";
+});
+```
+Use `textContent`, not `innerHTML`, for text from users (see XSS).
+
+### Async
+```code
+const res = await fetch("/api/items");
+if (!res.ok) throw new Error(res.status);
+const items = await res.json();
+```
+`fetch` returns a Promise. `await` waits. Always check `res.ok`.
+
+### Common traps
+- `"5" + 1` is `"51"`, `"5" - 1` is `4`.
+- `this` changes by how a function is called; arrow functions keep it.
+- Arrays and objects are copied by reference.
+:: complex
+### The event loop
+JavaScript runs one thing at a time. Slow work (network, timers) is handed to the browser, and the callback queues when done. A long loop freezes the page; move heavy work to a Web Worker.
+
+### Modules and tooling
+`import` and `export` split code into files. npm installs packages, a bundler (Vite) combines them, and TypeScript adds types. See [the TypeScript guide](../learn/typescript-javascript.html).
+
+### Security
+Never trust data from the page or the network. Do not use `eval`. Do not put secrets in front-end code: anything shipped to the browser is public.
+:: ref
+### language
+const / let | block-scoped variables
+=== | strict equality
+arr.map(f) arr.filter(f) | transform and select
+await fetch(url) | request data
+JSON.parse(s) JSON.stringify(o) | text to object and back
+console.log(x) | debug output
+:: lab
+host: web
+user: nate
+cwd: /home/nate/site
+:: brief
+**Scenario (fictional, simulated):** `app.js` uses loose equality in places. Linting rules want `===`.
+
+Count lines that use the **loose `==`** (not `===` or `!=`) and submit the number.
+:: answer
+2
+:: hint
+Match `==` that is not part of `===`.
+:: hint
+`grep -E '[^=!]==[^=]' app.js | wc -l`
+:: solution
+Two comparisons use `==`. Switch both to `===` so `"0" == 0` style surprises cannot happen.
+:: file /home/nate/site/app.js
+if (a === b) { go(); }
+if (count == 0) { empty(); }
+if (name !== "") { show(); }
+if (user.id == id) { load(); }
+:: verify
+grep -E '[^=!]==[^=]' app.js | wc -l

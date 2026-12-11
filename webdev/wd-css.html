@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-root="../" class="wide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CSS :: ~/webdev :: 0xDay</title>
+<meta name="description" content="Hardware projects, CSS: Selectors, the box model, flexbox, grid and responsive rules. Lab: count !important.">
+<meta name="theme-color" content="#07090a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2307090a'/%3E%3Ctext x='5' y='22' font-family='monospace' font-size='16' fill='%233bff7f'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css?v=049507e8">
+<link rel="alternate" type="application/rss+xml" title="0xDay" href="https://nrodrigue2004.github.io/0xday/feed.xml">
+<script src="../sync.js?v=049507e8" defer></script>
+<script src="../data.js?v=049507e8" defer></script>
+<script src="../site.js?v=049507e8" defer></script>
+<script src="../fx.js?v=049507e8" defer></script>
+<script src="../read.js?v=049507e8" defer></script>
+<script src="../sandbox.js?v=049507e8" defer></script>
+<script src="../learn.js?v=049507e8" defer></script>
+<script>(function(){var d=document.documentElement,s={},b='1';try{s=JSON.parse(localStorage.getItem('oxday-set')||'{}');b=localStorage.getItem('oxday-booted')}catch(e){}if(/[?&]embed=1/.test(location.search))d.classList.add('embed');if(s.crt)d.classList.add('crt');if(!b&&s.boot!==false&&!d.classList.contains('embed')&&!d.classList.contains('tty-page')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&!/bot|crawl|spider|lighthouse/i.test(navigator.userAgent))d.classList.add('booting')})();</script>
+</head>
+<body>
+<a class="skip" href="#main">skip to content</a>
+<div class="container">
+<header class="header">
+  <a href="../hub.html" class="logo" aria-label="0xDay home"><span class="logo__user">nathan@0xday</span><span class="logo__sep">:</span><span class="logo__path">~</span><span class="logo__sep">$</span><span class="cursor"></span></a>
+  <nav class="menu" aria-label="Main"><ul><li><a href="https://nrodrigue2004.github.io/0xday/">./recruiter site</a></li><li><a href="../projects.html">./projects</a></li><li><a href="../homelab.html">./homelab</a></li><li><a href="../study.html" aria-current="page">./study</a></li><li><a href="../lab.html">./lab</a></li><li><a href="../map.html">./map</a></li><li><a href="../posts.html">./blog</a></li><li><a href="../about.html">./about</a></li></ul></nav>
+  <button class="menu-trigger" aria-label="Menu" aria-expanded="false">[≡]</button>
+</header>
+<main id="main">
+<p class="cmd">webdev --chapter wd-css</p>
+<h1>~/webdev/wd-css</h1>
+<p>CSS styles and lays out the page. Selectors, the box model, flexbox and grid, and how to stop fighting specificity.</p>
+<nav class="tiers" aria-label="levels"><a href="#tier-1" class="tier" data-tier="simple"><span class="tier__n">1</span>simple</a><a href="#tier-2" class="tier" data-tier="mid"><span class="tier__n">2</span>mid</a><a href="#tier-3" class="tier" data-tier="complex"><span class="tier__n">3</span>complex</a><a href="#tier-4" class="tier" data-tier="lab"><span class="tier__n">4</span>hands-on</a><a href="#ref" class="tier tier--ref" data-tier="ref"><span class="tier__n">+</span>ref</a></nav>
+<div class="learn" data-skill="wd-css">
+<div class="learn__doc"><section class="lvl" id="tier-1" data-tier="simple"><h2><span class="lvl__n">01</span> simple <span class="muted">// the idea in plain words</span></h2><p><strong>CSS</strong> says how HTML looks. A rule has a selector and declarations.</p>
+<pre class="ex ex--code"><code>h1 { color: #0a7; font-size: 2rem; }
+.card { padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }
+#header { background: #111; }</code></pre>
+<ul><li><code>h1</code> picks all h1 tags, <code>.card</code> picks class="card", <code>#header</code> picks id="header".</li><li>Everything is a <strong>box</strong>: content, padding, border, margin.</li><li><code>rem</code> is relative to the root font size, so people who increase their text size are respected.</li></ul>
+<p><strong>5-minute start:</strong> add a <code>&lt;style&gt;</code> block to your page and change the heading colour.</p><p><button class="btn got" type="button" data-tier="simple">[ ] got it</button></p></section><section class="lvl" id="tier-2" data-tier="mid"><h2><span class="lvl__n">02</span> mid <span class="muted">// how it's actually used</span></h2><h4>Layout</h4>
+<pre class="ex ex--code"><code>.row { display: flex; gap: 1rem; }          /* items in a row */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }</code></pre>
+<p>Flexbox is one dimension (a row or a column). Grid is two dimensions. Use <code>box-sizing: border-box</code> so padding does not break widths.</p>
+<h4>Responsive design</h4>
+<pre class="ex ex--code"><code>@media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }</code></pre>
+<p>Design for a phone first, then add rules for wider screens.</p>
+<h4>Specificity</h4>
+<p>When two rules fight, the more specific selector wins (id &gt; class &gt; tag), then the later one. Avoid <code>!important</code>; it is a sign the rules are tangled.</p><p><button class="btn got" type="button" data-tier="mid">[ ] got it</button></p></section><section class="lvl" id="tier-3" data-tier="complex"><h2><span class="lvl__n">03</span> complex <span class="muted">// what the pros do</span></h2><h4>Custom properties and themes</h4>
+<pre class="ex ex--code"><code>:root { --bg: #fff; --text: #111; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111; --text: #eee; } }
+body { background: var(--bg); color: var(--text); }</code></pre>
+<h4>Readability and calm design</h4>
+<p>Generous spacing, 16px+ text, a line length of about 60 characters, and strong but not harsh contrast help everyone, and especially people with ADHD or dyslexia. Respect <code>prefers-reduced-motion</code>.</p>
+<h4>Organising CSS</h4>
+<p>Small utility classes, a consistent naming scheme (BEM), or a utility framework (Tailwind). The goal is the same: predictable rules you can change without breaking other pages.</p><p><button class="btn got" type="button" data-tier="complex">[ ] got it</button></p></section><section class="lvl lvl--lab" id="tier-4" data-tier="lab"><h2><span class="lvl__n">04</span> hands-on <span class="muted">// sandbox shell</span></h2><p><strong>Scenario (fictional, simulated):</strong> <code>styles.css</code> has grown messy. Rules that use <code>!important</code> are a smell.</p>
+<p>Count how many lines use <strong>!important</strong> and submit the number.</p><p class="muted">Solve it in the sandbox. Type <code>hint</code> when stuck and <code>submit &lt;answer&gt;</code> when you have it. Everything is simulated.</p></section><section class="lvl lvl--ref" id="ref" data-tier="ref"><h2><span class="lvl__n">ref</span> reference <span class="muted">// commands and terms, also on the <a href="../man/webdev.html">cheatsheet</a></span></h2><h3>selectors</h3><dl class="man"><dt><code>tag</code></dt><dd>every element of that type</dd><dt><code>.class</code></dt><dd>elements with the class</dd><dt><code>#id</code></dt><dd>one element</dd><dt><code>a:hover</code></dt><dd>state</dd><dt><code>.a .b</code></dt><dd>b inside a</dd><dt><code>.a &gt; .b</code></dt><dd>direct child</dd></dl><h3>layout</h3><dl class="man"><dt><code>display:flex; gap</code></dt><dd>row or column</dd><dt><code>display:grid</code></dt><dd>rows and columns</dd><dt><code>@media (max-width)</code></dt><dd>responsive rule</dd></dl></section><nav class="pager"><a href="wd-html.html">&lt; HTML</a><a href="wd-javascript.html">JavaScript &gt;</a></nav><p><a href="../webdev.html">cd ~/webdev</a></p></div>
+<aside class="learn__lab"><div id="sandbox" class="term sb"></div><noscript><p>The sandbox needs JavaScript.</p></noscript></aside>
+</div>
+<script type="application/json" id="lab-data">{"id": "wd-css", "title": "CSS", "user": "nate", "host": "web", "brief": "<strong>Scenario (fictional, simulated):<\/strong> <code>styles.css<\/code> has grown messy. Rules that use <code>!important<\/code> are a smell.\n\nCount how many lines use <strong>!important<\/strong> and submit the number.", "hints": ["Search the file for the word important.", "<code>grep -c &#x27;!important&#x27; styles.css<\/code>"], "answers": ["4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce"], "solution": "VGhyZWUgZGVjbGFyYXRpb25zIGFyZSBmb3JjZWQgd2l0aCAhaW1wb3J0YW50LiBFYWNoIG9uZSBpcyBjb3ZlcmluZyBhIHNwZWNpZmljaXR5IHByb2JsZW07IGZpeCB0aGUgc2VsZWN0b3JzIGFuZCBkZWxldGUgdGhlbS4K", "fs": {"/home/nate/site/styles.css": "h1 { color: red !important; }\n.card { margin: 0; }\n.btn { color: white !important; }\np { line-height: 1.6; }\n.nav a { color: blue !important; }\n"}, "cmds": [], "cmdnames": [], "cwd": "/home/nate/site", "style": "shell"}</script>
+</main>
+<footer class="footer">
+  <span><span class="ok">[ exit 0 ]</span> &copy; <span class="year">2026</span> Nathan</span>
+  <span class="footer__links"><a href="../study.html">study</a> <a href="../index.html">recruiter site</a> <a href="../map.html">map</a> <a href="../lab.html">lab</a> <a href="../skills.html">skills</a> <a href="../now.html">now</a> <a href="../tags.html">tags</a> <a href="../resources.html">resources</a> <a href="../changelog.html">changelog</a> <a href="../sync.html" id="sync-link">sync</a> <a href="../feed.xml">rss</a> <a href="https://github.com/nrodrigue2004">github</a> <a href="https://www.linkedin.com/in/nathan-rodrigue-669795249/">linkedin</a> <button class="link ghost-open" type="button">ghost --help</button></span>
+</footer>
+</div>
+</body>
+</html>

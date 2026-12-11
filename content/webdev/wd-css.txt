@@ -1,0 +1,80 @@
+tagline: CSS styles and lays out the page. Selectors, the box model, flexbox and grid, and how to stop fighting specificity.
+sheet: webdev
+:: simple
+**CSS** says how HTML looks. A rule has a selector and declarations.
+
+```code
+h1 { color: #0a7; font-size: 2rem; }
+.card { padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }
+#header { background: #111; }
+```
+- `h1` picks all h1 tags, `.card` picks class="card", `#header` picks id="header".
+- Everything is a **box**: content, padding, border, margin.
+- `rem` is relative to the root font size, so people who increase their text size are respected.
+
+**5-minute start:** add a `<style>` block to your page and change the heading colour.
+:: mid
+### Layout
+```code
+.row { display: flex; gap: 1rem; }          /* items in a row */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+```
+Flexbox is one dimension (a row or a column). Grid is two dimensions. Use `box-sizing: border-box` so padding does not break widths.
+
+### Responsive design
+```code
+@media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+```
+Design for a phone first, then add rules for wider screens.
+
+### Specificity
+When two rules fight, the more specific selector wins (id > class > tag), then the later one. Avoid `!important`; it is a sign the rules are tangled.
+:: complex
+### Custom properties and themes
+```code
+:root { --bg: #fff; --text: #111; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111; --text: #eee; } }
+body { background: var(--bg); color: var(--text); }
+```
+
+### Readability and calm design
+Generous spacing, 16px+ text, a line length of about 60 characters, and strong but not harsh contrast help everyone, and especially people with ADHD or dyslexia. Respect `prefers-reduced-motion`.
+
+### Organising CSS
+Small utility classes, a consistent naming scheme (BEM), or a utility framework (Tailwind). The goal is the same: predictable rules you can change without breaking other pages.
+:: ref
+### selectors
+tag | every element of that type
+.class | elements with the class
+#id | one element
+a:hover | state
+.a .b | b inside a
+.a > .b | direct child
+### layout
+display:flex; gap | row or column
+display:grid | rows and columns
+@media (max-width) | responsive rule
+:: lab
+host: web
+user: nate
+cwd: /home/nate/site
+:: brief
+**Scenario (fictional, simulated):** `styles.css` has grown messy. Rules that use `!important` are a smell.
+
+Count how many lines use **!important** and submit the number.
+:: answer
+3
+:: hint
+Search the file for the word important.
+:: hint
+`grep -c '!important' styles.css`
+:: solution
+Three declarations are forced with !important. Each one is covering a specificity problem; fix the selectors and delete them.
+:: file /home/nate/site/styles.css
+h1 { color: red !important; }
+.card { margin: 0; }
+.btn { color: white !important; }
+p { line-height: 1.6; }
+.nav a { color: blue !important; }
+:: verify
+grep -c '!important' styles.css

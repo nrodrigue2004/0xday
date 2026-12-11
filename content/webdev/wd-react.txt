@@ -1,0 +1,67 @@
+tagline: React builds interfaces from small components with state. Learn components, props, state, effects and the mistakes that cause bugs.
+sheet: webdev
+:: simple
+**React** builds a UI out of **components**: functions that return markup.
+
+```code
+import { useState } from "react";
+function Counter({ label }) {
+  const [n, setN] = useState(0);
+  return <button onClick={() => setN(n + 1)}>{label}: {n}</button>;
+}
+```
+- **Props** are inputs to a component.
+- **State** (`useState`) is data the component remembers; changing it redraws the UI.
+- Lists need a stable `key`.
+
+**5-minute start:** `npm create vite@latest`, choose React, run `npm run dev`, edit the counter.
+:: mid
+### Effects
+`useEffect` runs code after render (fetching, timers). List its dependencies, and clean up timers and subscriptions.
+
+### Data flow
+State goes **down** as props and events go **up** as callbacks. Keep state in the nearest common parent. Use context or a store only when passing props gets painful.
+
+### Forms
+Controlled inputs: the value comes from state and `onChange` updates it. Validate on the server too.
+
+### Security
+React escapes text by default. `dangerouslySetInnerHTML` is how XSS returns: avoid it, or sanitise with a trusted library.
+:: complex
+### Rendering and performance
+Components re-render when state or props change. Measure before optimising; `memo`, `useMemo` and `useCallback` help only for real hotspots.
+
+### Beyond the basics
+Routing (React Router), data fetching (TanStack Query), frameworks (Next.js) and testing (Vitest + Testing Library). The full-stack guide covers [React with TypeScript and MongoDB](../learn/full-stack-web-typescript-react-mongodb.html).
+
+### Alternatives
+Vue, Svelte and plain HTML with a little JavaScript are all valid. Learn the concepts (components, state, props); the syntax changes.
+:: ref
+### hooks
+useState(initial) | state value and setter
+useEffect(fn, [deps]) | run after render
+useRef() | keep a value or DOM node
+useContext(C) | read shared data
+props | inputs passed to a component
+key | stable id for list items
+:: lab
+host: web
+user: nate
+cwd: /home/nate/ui
+:: brief
+**Scenario (fictional, simulated):** `components.txt` lists `Name hooks`. Count the components that use **useState** and submit the number.
+:: answer
+2
+:: hint
+Search the second column for the hook name.
+:: hint
+`grep -c useState components.txt`
+:: solution
+Counter and Form keep state. The other components are pure display and can stay simple.
+:: file /home/nate/ui/components.txt
+Header none
+Counter useState
+Form useState,useEffect
+Footer none
+:: verify
+grep -c useState components.txt
