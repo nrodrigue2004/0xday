@@ -46,12 +46,13 @@
   document.addEventListener("keydown", e => { if (/input|textarea/i.test(document.activeElement.tagName) && e.key.length === 1) clack(); });
 
   /* ---------------- tmux status bar ---------------- */
-  const WINDOWS = [["home", "hub.html"], ["recruiters", "recruiters.html"], ["projects", "projects.html"], ["resume", "resume.html"], ["homelab", "homelab.html"], ["certs", "certs.html"], ["study", "study.html"], ["blog", "posts.html"], ["about", "about.html"], ["start", "start.html"], ["skills", "skills.html"], ["learn", "learn.html"], ["ai", "ai.html"], ["lab", "lab.html"], ["now", "now.html"]];
+  const HIRE = document.documentElement.classList.contains("hire");
+  const WINDOWS = HIRE ? [["home", "index.html"], ["resume", "recruiter/resume.html"], ["projects", "recruiter/projects.html"], ["write-ups", "recruiter/writeups.html"], ["about", "recruiter/about.html"], ["study-notes", "hub.html"]] : [["home", "hub.html"], ["recruiters", "recruiters.html"], ["projects", "projects.html"], ["resume", "resume.html"], ["homelab", "homelab.html"], ["certs", "certs.html"], ["study", "study.html"], ["blog", "posts.html"], ["about", "about.html"], ["start", "start.html"], ["skills", "skills.html"], ["learn", "learn.html"], ["ai", "ai.html"], ["lab", "lab.html"], ["now", "now.html"]];
   const here = (location.pathname.split("/").pop() || "index.html");
   const inPosts = /\/posts\//.test(location.pathname);
   const inLearn = /\/(learn|secplus)\/[^/]*$|secplus\.html$/.test(location.pathname);
   const inAi = /\/ai\/[^/]*$/.test(location.pathname);
-  const curWin = WINDOWS.findIndex(([n, h]) => h === here || (inPosts && n === "blog") || (inLearn && n === "learn") || (inAi && n === "ai"));
+  const curWin = HIRE ? WINDOWS.findIndex(([n, h]) => location.pathname.endsWith("/" + h) || (h === "index.html" && /\/$/.test(location.pathname))) : WINDOWS.findIndex(([n, h]) => h === here || (inPosts && n === "blog") || (inLearn && n === "learn") || (inAi && n === "ai"));
   let bar, mode = "NORMAL", cmdline = null;
   function renderBar() {
     if (!bar) return;
