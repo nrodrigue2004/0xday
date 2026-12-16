@@ -601,6 +601,7 @@ _nc = sum(len(t["courses"]) for t in json.load(open("content/courses.json"))["tr
 HUB.insert(1, ("courses", "courses.html", "courses with module quizzes and placement exams", f"{_nc} courses"))
 HUB.insert(2, ("transcript", "transcript.html", "course progress rollup + backup", "browser-only"))
 HUB.insert(3, ("capstones", "capstones.html", "breach investigation, lab attack, publish a tool", "3 capstones"))
+HUB.insert(1, ("ibm", "ibm.html", "39-week plan for the IBM cyber role", "9 months"))
 HUB += [("jobs", "jobs.html", "application tracker, follow-ups", "browser-only"), ("bullets", "bullets.html", "resume bullets + posting matcher", "from resume.json")]
 # ---------- ~/study (learn) and ~/lab (do): both grouped by the goals in build_map.GOALS ----------
 import build_map
@@ -665,6 +666,8 @@ import build_capstones
 CAPSTONES = build_capstones.build(page, esc)  # after build_courses: reads its tier meta
 import build_start
 START = build_start.build(page, esc)  # last: its "if" hooks look for pages the other builders wrote
+import build_ibm
+IBM = build_ibm.build(page, esc)  # after everything it links to
 
 # ---------- ~/map + finder index (reads the finished pages) ----------
 MAP_N = build_map.build(page, esc, HUB)

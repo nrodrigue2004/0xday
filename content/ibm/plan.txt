@@ -1,0 +1,363 @@
+# IBM Associate Cybersecurity Specialist: 39-week plan (Dec 16 2026 to Sep 14 2027).
+# Format: @req id | label        (what the posting asks for; every req must be covered by a week)
+#         @month n | title | blurb
+#         @week n | title | can: ... | show: ... | covers: id,id | light
+#         * kind minutes | title | href | (indented lines below a step = collapsed details, markdown)
+# kinds: start (5-minute entry), learn, do (hands-on), show (something you keep), say (out loud, plain English)
+# Step ids are w<week>s<position>: do not reorder steps in a week once you have progress saved.
+@req cert | CompTIA Security+ passed
+@req foundations | Security foundations: principles, networking, operating systems
+@req threats | Common threats, vulnerabilities and attack techniques
+@req monitor | Threat detection and security monitoring
+@req vuln | Vulnerability management
+@req ir | Incident response
+@req grc | GRC: NIST CSF, ISO 27001, risk, compliance, assessments
+@req iam | Identity and access management
+@req ti | Threat intelligence and IOCs
+@req cloud | Cloud security and enterprise environments
+@req genai | Generative AI: security risks and opportunities
+@req tools | Enterprise security tools: SIEM, scanners, EDR, ticketing
+@req comms | Client communication and teamwork
+@req proj | Projects that prove the skills
+@req cyberdefend | CyberDefend specialty: monitoring, detection, response
+@req ctm | Cyber Threat Management specialty: intel, hunting, testing
+
+@month 1 | Wake the lab, start Security+ | Get the homelab usable again, lock it down, and learn the foundations.
+@week 1 | Baseline and a safe lab | can: boot every VM, say what each one does, and log in without reused passwords | show: lab inventory table and a saved hardening baseline | covers: foundations,proj,comms
+* start 5 | Open the job map and read the 16 requirements | ibm.html#map
+* learn 20 | Rate yourself 1 to 5 on each requirement (write it down, redo in week 39) | skills.html
+* do 45 | Inventory the homelab: every VM, its job, its address, its snapshot | homelab.html
+    On the Proxmox host shell:
+    ```
+    qm list
+    qm listsnapshot <vmid>
+    ```
+    Write one row per VM: name, role (attacker, target, DC, SIEM, firewall), IP, last snapshot. Take a fresh snapshot of each called `clean-dec`: `qm snapshot <vmid> clean-dec`.
+* do 60 | Rotate every homelab password and set up key-based SSH | learn/vpn-tailscale.html
+    1. Install Bitwarden and make one unique entry per account (the homelab reuse was the problem). Turn on MFA for Bitwarden and for Proxmox.
+    2. Make a key on your laptop: `ssh-keygen -t ed25519`, copy it with `ssh-copy-id user@host`.
+    3. Only after a key login works, set `PasswordAuthentication no` in the sshd config and `sudo systemctl reload ssh`. Keep the first session open while you test a second one, so a typo cannot lock you out.
+    4. AD accounts: `Set-ADAccountPassword -Identity <user> -Reset` in PowerShell on the DC.
+* show 20 | Run the hardening checklist and press save baseline | harden.html
+* say 5 | Explain the homelab in 60 seconds to someone who is not technical | interview/homelab.html
+@week 2 | Controls and the lab sees you | can: name the types of security control and watch your own scan appear in Security Onion | show: screenshot of Security Onion alerting on your Nmap scan | covers: foundations,monitor,tools,cert | light
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 1.1: security controls | secplus/1.1.html
+* learn 30 | Security+ 1.2: fundamental concepts (CIA, zero trust, gap analysis) | secplus/1.2.html
+* do 60 | Scan your own lab from Kali and find the scan in Security Onion | learn/siem-security-onion.html
+    From Kali (your own lab only):
+    ```
+    nmap -sV -sC -oA ~/scans/lab-$(date +%F) <target-subnet>
+    ```
+    In Security Onion open Alerts and Hunt, filter by the Kali source address, and find the scan. Write down: which rule fired, which log (Suricata or Zeek) shows it, how long until it showed up. If nothing shows, check each hop in order: sensor interface, mirrored traffic, Suricata running, data indexed (`sudo so-status`).
+* show 15 | Screenshot the alert and add one line saying what it means | report.html
+* say 5 | In 60 seconds: what is a preventive, detective and corrective control? Give one example of each from the lab | secplus/scenarios.html
+@week 3 | Change control and crypto | can: explain why change management exists and use hashing, certificates and TLS tools | show: a short change-request write-up for one lab change | covers: foundations,grc,cert | light
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 1.3: change management | secplus/1.3.html
+* learn 60 | Security+ 1.4: cryptographic solutions | secplus/1.4.html
+* do 45 | Hash a file, verify a signature, and read a TLS certificate | learn/cryptography-applied.html
+    ```
+    sha256sum file.iso
+    openssl s_client -connect example.com:443 -servername example.com </dev/null | openssl x509 -noout -subject -issuer -dates
+    ```
+    Then say which of CIA the hash protects (integrity) and what a CA is.
+* show 25 | Write a change request for one real lab change (reason, risk, test plan, rollback, approver) | grc/policy-writing.html
+* say 5 | Explain symmetric vs asymmetric in plain English | secplus/pairs.html
+@week 4 | Who attacks, and how | can: describe threat actors and attack vectors and spot a phishing email | show: a phishing email breakdown with indicators | covers: threats,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 2.1: threat actors and motivations | secplus/2.1.html
+* learn 40 | Security+ 2.2: threat vectors and attack surfaces | secplus/2.2.html
+* do 60 | Take a phishing email apart | learn/phishing-analysis.html
+    Pick a sample from a public phishing-sample source or one you wrote. Read the headers (From, Reply-To, Received, SPF/DKIM/DMARC results), list every link without clicking, and defang them (`hxxp://`). Note urgency, impersonation and what the attacker wants. Never open attachments outside a throwaway VM.
+* show 20 | Write it up as an incident note with indicators listed | report.html
+* say 5 | You are the client's analyst: tell a manager in 3 sentences what to do if they got this email | careers/soc-analyst.html
+@month 2 | Threats, architecture, first scans | Vulnerabilities, hardening, segmentation and recovery, each paired with a lab.
+@week 5 | Vulnerabilities and indicators | can: recognize vulnerability types and indicators of compromise | show: a first scan result with three findings explained | covers: threats,vuln,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 2.3: vulnerability types | secplus/2.3.html
+* learn 40 | Security+ 2.4: indicators of malicious activity | secplus/2.4.html
+* learn 40 | Security+ 2.5: mitigation techniques | secplus/2.5.html
+* do 75 | First vulnerability scan: Nmap, then a scanner against Metasploitable | learn/recon-nmap-metasploit.html
+    Start simple: `nmap -sV --script vuln <metasploitable-ip>` from Kali. Then install a scanner (Greenbone Community Edition runs in containers, see its official docs). The first feed sync is slow: start it, go do something else. Scan only your own lab. Pick three findings and for each write: what it is, how bad, what fixes it.
+* show 20 | A page with three findings, each: what, why it matters, fix | pentest/pentest-reporting.html
+* say 5 | Explain "vulnerability" vs "threat" vs "risk" with one example | grc/risk-management.html
+@week 6 | Harden something and prove it | can: harden a system against a benchmark and show the before and after | show: hardening before/after score | covers: threats,vuln,foundations,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 3.1: architecture models | secplus/3.1.html
+* learn 40 | Security+ 3.2: enterprise infrastructure security | secplus/3.2.html
+* do 90 | Harden one Windows VM and one Linux VM, then re-scan | learn/system-hardening-windows-linux.html
+    Use the checklist on ~/harden. Examples: Linux: disable root SSH, `ufw enable`, remove unused services (`systemctl list-unit-files --state=enabled`), turn on automatic security updates. Windows: apply a security baseline with Group Policy, enable the firewall on all profiles, turn off SMBv1. Run your scanner before and after and compare the counts.
+* show 20 | Before and after: finding counts and the checklist score | harden.html
+* say 5 | Explain defense in depth using your own lab | learn/firewalls-pfsense.html
+@week 7 | Segmentation and recovery | can: prove a firewall rule does what you think and prove a backup restores | show: tested firewall rule list and a restore test record | covers: foundations,monitor,cert,grc
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 3.3: data protection | secplus/3.3.html
+* learn 40 | Security+ 3.4: resilience and recovery | secplus/3.4.html
+* do 60 | Test your pfSense rules from both sides | learn/firewalls-pfsense.html
+    For each rule you rely on, write the expected result ("attacker VLAN cannot reach DC on 445") and test it with `nmap -Pn -p 445 <dc-ip>` from that VLAN. A rule you have not tested is a guess.
+* do 45 | Restore test: back up a VM, restore it, check it boots and the data is there | learn/virtualization-proxmox.html
+    Write down the time it took (your real RTO) and how old the backup was (your real RPO).
+* show 20 | A one-page table: rule, expected, tested, result; plus restore RTO and RPO | report.html
+* say 5 | Explain RTO and RPO to a client who runs a clinic | grc/risk-management.html
+@week 8 | Baselines and asset inventory | can: keep an inventory of what you own and what state it is in | show: asset inventory with owner, criticality and baseline status | covers: foundations,vuln,grc,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 4.1: secure baselines and common techniques | secplus/4.1.html
+* learn 40 | Security+ 4.2: hardware, software and data asset management | secplus/4.2.html
+* do 60 | Build the asset inventory from scan results | tools.html
+    Turn your Nmap output into a table: hostname, IP, OS, services, owner, criticality (high, medium, low) and why. You cannot manage vulnerabilities on assets you do not know about.
+    ```
+    nmap -sn <subnet> -oG - | awk '/Up$/{print $2}'
+    ```
+* show 20 | Inventory table saved in your portfolio repo (no real IPs if the repo is public) | projects.html
+* say 5 | Why does every security program start with an asset list? | grc/grc-frameworks.html
+@month 3 | Security operations | Vulnerability cycle, monitoring, identity and incident response, the heart of the role.
+@week 9 | The full vulnerability cycle once | can: scan, triage, fix one thing and rescan to prove it | show: a one-page vulnerability cycle record | covers: vuln,tools,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 45 | Security+ 4.3: vulnerability management | secplus/4.3.html
+* do 90 | Authenticated scan, triage the top 10, fix 2, rescan | comptia/cysa/2.1.html
+    1. Scan a Windows and a Linux VM with credentials (a scan account). Compare to the unauthenticated result.
+    2. Sort by severity, then ask: is it exposed? is it exploited in the wild (look up the CVE in the CISA KEV catalog)? how important is the asset?
+    3. Fix two (patch or config change), rescan, and confirm they are gone.
+* show 25 | One page: scan date, top 10, what you chose to fix and why, rescan proof | report.html
+* say 5 | Tell a client why you are not fixing all 400 findings at once | comptia/cysa/2.2.html
+@week 10 | Monitoring and detections | can: write, test and tune a detection rule | show: two detections that fire in your lab | covers: monitor,tools,cyberdefend,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 4.4: alerting and monitoring | secplus/4.4.html
+* learn 40 | Security+ 4.5: enterprise capabilities | secplus/4.5.html
+* do 90 | Pick two rules from ~/detections, make them fire, then tune out noise | detections.html
+    For each rule: run the attack in the lab (for example a failed-logon burst with `hydra` against your own Linux VM), find the alert, then write what caused false positives and how you would tune it. Add `tested: <date> <where>` once it fires.
+* show 20 | The two rules, the evidence they fired, and one tuning note | detections.html
+* say 5 | What is a false positive and why does tuning matter? | careers/soc-analyst.html
+@week 11 | Identity and automation | can: manage joiners, movers and leavers and find risky access | show: access review of the lab domain | covers: iam,tools,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 4.6: identity and access management | secplus/4.6.html
+* learn 30 | Security+ 4.7: automation and orchestration | secplus/4.7.html
+* do 75 | Joiner, mover, leaver with PowerShell, then an access review | learn/active-directory.html
+    ```
+    New-ADUser -Name "Test Joiner" -SamAccountName tjoiner -Enabled $true -AccountPassword (Read-Host -AsSecureString)
+    Add-ADGroupMember -Identity "Finance-Share-Read" -Members tjoiner
+    Disable-ADAccount -Identity tjoiner
+    Search-ADAccount -AccountInactive -TimeSpan 90.00:00:00 -UsersOnly
+    Get-ADGroupMember "Domain Admins"
+    ```
+    Review: who is in Domain Admins and should they be? Which accounts never expire? Write down any you would remove.
+* show 25 | Access review table: account, group, still needed? action | learn/group-policy.html
+* say 5 | Explain least privilege using the Finance share ticket | posts/finance-share-access-denied.html
+@week 12 | Incident response and evidence | can: run an incident from alert to report using the IR phases | show: an incident report with timeline | covers: ir,monitor,cyberdefend,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 4.8: incident response | secplus/4.8.html
+* learn 40 | Security+ 4.9: data sources for investigation | secplus/4.9.html
+* do 90 | Attack from Kali, detect it, contain it, write it up | learn/incident-response.html
+    Run one noisy attack against a target VM in your lab. In Security Onion find it, then follow the phases out loud: detect, analyze (what, when, which accounts, which hosts), contain (isolate the VM at the firewall), eradicate, recover (restore the clean snapshot), lessons learned. Keep a timestamped note as you go.
+* show 30 | Generate the incident report from your notes | report.html
+* say 10 | Walk through the incident as if you are briefing a client's IT manager | interview/forensics.html
+@month 4 | GRC, then the Security+ exam | Program management and risk, then practice exams and the test.
+@week 13 | Governance and risk | can: build a risk register and rank risks | show: a 10-row risk register for the homelab | covers: grc,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 5.1: governance | secplus/5.1.html
+* learn 40 | Security+ 5.2: risk management | secplus/5.2.html
+* learn 40 | Security+ 5.3: third-party risk | secplus/5.3.html
+* do 60 | Fill a risk register for your homelab | grc/risk-worksheet.html
+    For 10 risks write: asset, threat, vulnerability, likelihood (1 to 5), impact (1 to 5), score, treatment (mitigate, transfer, accept, avoid), owner. Compute one ALE: asset value x exposure factor x annual rate.
+* show 20 | Export the register into your portfolio | grc/risk-management.html
+* say 5 | Explain risk appetite vs risk tolerance | grc/grc-frameworks.html
+@week 14 | Compliance, audits and the practice exam | can: explain compliance, audits and awareness training and score 80%+ on practice | show: practice exam score and a weak-spot list | covers: grc,cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* learn 40 | Security+ 5.4: compliance | secplus/5.4.html
+* learn 40 | Security+ 5.5: audits and assessments | secplus/5.5.html
+* learn 30 | Security+ 5.6: security awareness | secplus/5.6.html
+* do 90 | Full timed practice exam, then drill what you missed | secplus/weak.html
+    Use the PBQs and scenarios too. Aim for a score that clears 750 on the 100 to 900 scale with room to spare, and log it on ~/certs.
+* show 10 | Write the weak-spot list | certs.html
+@week 15 | Security+ exam week | can: pass SY0-701 | show: a passed exam | covers: cert
+* start 5 | Do 10 flashcards | secplus/drill.html
+* do 60 | Weak-spot session plus PBQs | secplus/pbq.html
+* do 45 | Scenario cards and protocol pairs | secplus/scenarios.html
+* learn 20 | Exam logistics: ID, location, time, what you can bring | certs.html
+    Book the date early. If you need one more week, move only this exam: the rest of the plan does not depend on the exact day, and week 16 is a light week.
+* show 10 | Log the result and update the resume | resume.html
+* say 5 | Tell the story of how you studied (it is a good interview answer) | careers/interview.html
+@week 16 | Debrief and reset | can: describe what stuck from Security+ and set up the portfolio repo | show: portfolio repository with a README | covers: proj,comms | light
+* start 5 | Rest day: log the exam in your notes | log.html
+* learn 30 | Retro: what worked in 15 weeks, what to change | weekly.html
+* do 60 | Create a portfolio repo (no real IPs, names or client data) | projects.html
+    One folder per week with the thing from "show". README lists them with a one-line description each. This becomes your proof for the interview.
+* show 20 | Add weeks 1 to 15 deliverables | projects.html
+* say 5 | Update your resume bullets with the cert | bullets.html
+@month 5 | Vulnerability management | The weakest spot gets four full weeks: program, scanner, remediation, reporting.
+@week 17 | The vulnerability program | can: explain the whole lifecycle and prioritize with more than a score | show: a prioritization cheat sheet in your own words | covers: vuln,grc
+* start 5 | Do 10 flashcards on vuln terms | comptia/cysa/drill.html
+* learn 45 | CySA+ vulnerability management | comptia/cysa/2.1.html
+* learn 45 | Prioritization, exceptions, SLAs | comptia/cysa/2.2.html
+* learn 30 | CVSS, EPSS and the KEV catalog: three different questions | https://www.first.org/epss/
+    CVSS asks how severe in the abstract. EPSS estimates the chance of exploitation soon. CISA KEV lists what is exploited now. Then add asset value and exposure. Read the CVSS v3.1 vector for 5 real CVEs (AV, AC, PR, UI, S, C, I, A) and look up each in KEV and EPSS.
+* do 45 | Score 10 findings by hand with CVSS + KEV + exposure + asset value | drills.html
+* show 20 | The priority rule you would give a client, on one page | report.html
+* say 5 | Why is a "9.8" sometimes lower priority than a "6.5"? | comptia/cysa/2.3.html
+@week 18 | Scanner depth | can: run authenticated and unauthenticated scans and read the results | show: a scan comparison and a tuned scan policy | covers: vuln,tools
+* start 5 | Open your scanner and check the feed is current | tools.html
+* learn 30 | How scanners work: discovery, service detection, checks, credentials | learn/recon-nmap-metasploit.html
+* do 90 | Scan 3 targets: unauthenticated, authenticated, and a web app (DVWA) | learn/vulnerable-lab-targets-dvwa-webgoat.html
+    Compare how many findings each way found and what each missed. Note scan duration and the load on the target. Learn what a false positive looks like in a real result (a version string that looks old but is patched) and mark three.
+* do 30 | Schedule a weekly scan and a diff against last week | weekly.html
+* show 25 | Comparison table plus three false positives explained | report.html
+* say 5 | Explain authenticated vs unauthenticated scanning to a client | man/nmap.html
+@week 19 | Remediation and patching | can: patch on a schedule, handle exceptions and prove the fix | show: remediation tracker with ages and a metric | covers: vuln,grc,tools
+* start 5 | List what is out of date on one machine | learn/linux-server-admin-ubuntu.html
+    `apt list --upgradable` (Linux) or `Get-HotFix | Sort InstalledOn` (Windows).
+* learn 30 | Patch management lifecycle and change control | grc/policy-writing.html
+* do 90 | Patch the lab: one Windows, one Linux, with a test and a rollback | learn/windows-admin-powershell.html
+    Snapshot first. Patch, reboot, run the service check, rescan. For one finding you cannot patch, write an exception: reason, compensating control, owner, expiry date.
+* do 30 | Start a remediation tracker (ticket per finding) | learn/help-desk-ticketing-osticket.html
+* show 30 | Tracker with open date, due date by severity, and age | report.html
+    Compute two numbers: mean time to remediate and the count of overdue items.
+* say 5 | Explain a compensating control with an example | grc/audits-and-compliance.html
+@week 20 | Report it to a client | can: write findings so an executive and an engineer both get what they need | show: a full vulnerability assessment report on the lab | covers: vuln,comms,proj
+* start 5 | Read one real sample report outline | pentest/pentest-reporting.html
+* learn 30 | Executive summary vs technical findings vs roadmap | pentest/pentest-reporting.html
+* do 120 | Write the assessment report for the homelab as if it were a client's network | report.html
+    Sections: scope, method, executive summary (half a page, no jargon), findings by risk with evidence and fix, remediation roadmap (now, 30 days, 90 days), what you did not test.
+* show 20 | Put it in the portfolio (fictional client name, no real addresses) | projects.html
+* say 10 | Present the executive summary out loud in 2 minutes | interview/technical.html
+@month 6 | GRC and risk | Frameworks, ISO 27001, a full risk assessment and a mock audit.
+@week 21 | NIST CSF 2.0 | can: map what you do to the six functions and build a profile | show: homelab CSF profile | covers: grc
+* start 5 | Say the six functions: Govern, Identify, Protect, Detect, Respond, Recover | grc/grc-frameworks.html
+* learn 40 | Read the CSF 2.0 core: categories under each function | https://www.nist.gov/cyberframework
+* do 90 | Map your homelab to CSF: current profile and target profile | grc/grc-frameworks.html
+    One row per category: what you do now (with proof), the gap, and what you would do next. Honest "we do not do this" rows are the point.
+* show 25 | CSF profile table | projects.html
+* say 5 | Pitch CSF to a client in one minute | careers/interview.html
+@week 22 | ISO 27001 | can: explain an ISMS, its clauses and Annex A and draft a Statement of Applicability | show: SoA excerpt | covers: grc
+* start 5 | Remember: ISO 27001 certifies a management system, not a product | grc/grc-frameworks.html
+* learn 45 | Clauses 4 to 10 and Annex A (93 controls in four themes in the 2022 edition) | grc/grc-frameworks.html
+* do 90 | Draft a Statement of Applicability for 15 Annex A controls | grc/policy-writing.html
+    For each control: applicable? why? implemented? where is the evidence? Include some not applicable with a reason.
+* show 25 | SoA excerpt | projects.html
+* say 5 | ISO 27001 vs NIST CSF: when would a client choose which? | grc/grc-frameworks.html
+@week 23 | A full risk assessment | can: assess a client from scoping to a treatment plan | show: risk assessment for a fictional hospital | covers: grc,comms,proj
+* start 5 | Meet the client: Magnolia Regional Health, 3 sites, 900 staff, a patient portal, a small IT team | grc/risk-management.html
+* learn 30 | HIPAA Security Rule in one page: administrative, physical, technical safeguards | grc/privacy-law.html
+* do 120 | Assess the fictional hospital | grc/risk-worksheet.html
+    Make up the assets (EHR, portal, imaging, medical devices, laptops), threats (ransomware, insider, lost laptop) and gaps. Score, rank, and write a treatment plan with owners and dates.
+* show 30 | Assessment with an executive summary and top 5 risks | report.html
+* say 10 | Explain the top risk to the hospital's CEO in 90 seconds | interview/work.html
+@week 24 | Compliance, audits and policy | can: collect evidence and run a mock audit | show: a mock audit result and one policy | covers: grc,comms
+* start 5 | Skim SOC 2 trust criteria and PCI DSS requirement names | grc/audits-and-compliance.html
+* learn 40 | How an audit works: scope, controls, evidence, findings | grc/audits-and-compliance.html
+* do 90 | Audit your own lab against 10 controls and collect evidence | harden.html
+* do 45 | Write one real policy (acceptable use or access control) | grc/policy-writing.html
+* show 20 | Audit table and the policy | projects.html
+* say 5 | What is the difference between an audit and an assessment? | grc/audits-and-compliance.html
+@month 7 | Detection, threat intel and response | SIEM, detection engineering, intel, playbooks, a full incident, hunting.
+@week 25 | SIEM in depth | can: onboard a log source, build a dashboard and explain how an enterprise SIEM differs | show: a dashboard and a log source note | covers: monitor,tools,cyberdefend
+* start 5 | Open Security Onion and look at today's top alert | learn/siem-security-onion.html
+* learn 45 | Log sources, parsing, correlation, use cases | learn/log-analysis.html
+* learn 20 | Know the names: IBM QRadar is a SIEM IBM sells; Sentinel and Splunk are others | comptia/cysa/1.1.html
+* do 90 | Onboard one new log source and build a dashboard from it | learn/siem-security-onion.html
+* show 25 | Dashboard screenshot and a paragraph on what it answers | report.html
+* say 5 | A SIEM is not a magic box: explain what it needs to be useful | careers/soc-analyst.html
+@week 26 | Detection engineering | can: write a Sigma rule, map it to ATT&CK and test it | show: three tested rules | covers: monitor,cyberdefend,ctm,tools
+* start 5 | Read one Sigma rule top to bottom | detect/sigma-rules.html
+* learn 40 | Sigma and ATT&CK mapping | detect/attack-mapping.html
+* do 100 | Write 3 rules and test each with a safe technique in an isolated VM | detections.html
+    Test only in your own lab, on a snapshot, away from the production network. A test framework such as Atomic Red Team lists safe tests per ATT&CK technique. Run one, see the log, write the rule, run it again and watch it fire. Then run normal admin work and note false positives.
+* show 25 | Three rules with technique ID, log source and test proof | detections.html
+* say 5 | Explain ATT&CK to a manager | detect/attack-mapping.html
+@week 27 | Threat intelligence | can: turn a report into IOCs, enrich them and share them | show: a short intel brief | covers: ti,ctm,tools
+* start 5 | Look up one IP in a free threat intel source | https://exchange.xforce.ibmcloud.com/
+* learn 40 | IOCs, TTPs, the intel lifecycle, STIX/TAXII and sharing | comptia/cysa/1.2.html
+* do 90 | Take a public malware report, extract IOCs and check them in your SIEM | learn/malware-analysis.html
+    Pull hashes, domains and IPs. Defang them in notes. Search your SIEM for them. Record what you would do on a hit and what a miss does and does not prove. Optional: run MISP in a VM and load the indicators.
+* show 25 | A one-page brief: who, what, how, indicators, what to do | report.html
+* say 5 | The difference between an IOC and a TTP | detect/attack-mapping.html
+@week 28 | Incident response playbooks | can: write and follow a playbook | show: three playbooks | covers: ir,cyberdefend
+* start 5 | Read the NIST 800-61 phases again | learn/incident-response.html
+* learn 40 | Playbook anatomy: trigger, triage questions, actions, escalation, comms | careers/incident-responder.html
+* do 90 | Write playbooks for phishing, compromised account and ransomware | learn/incident-response.html
+    Each fits on one page: triggers, first 5 questions, containment, who to tell, what evidence to keep, closure checklist.
+* show 25 | Playbooks in the portfolio | projects.html
+* say 5 | Run through the compromised account playbook out loud | interview/it-support-lab.html
+@week 29 | A full incident, timed | can: run an end-to-end incident and brief the client | show: a timed incident report | covers: ir,monitor,cyberdefend,comms,proj
+* start 5 | Start a stopwatch note file | log.html
+* do 120 | Attack chain in the lab, detect, contain, eradicate, recover, report | attack-chain.html
+    Use the attack chain page for the stages. Write what you saw at each stage and what you would have needed to catch it earlier.
+* do 45 | Forensics step: collect memory and disk artifacts from the affected VM | learn/digital-forensics.html
+* show 30 | Final incident report, with a detection gap list | report.html
+* say 10 | Brief a non-technical client on what happened and what is next | interview/forensics.html
+@week 30 | Threat hunting and EDR | can: hunt from a hypothesis and use an endpoint tool | show: a hunt write-up | covers: ctm,monitor,tools,cyberdefend
+* start 5 | Write one hypothesis: "if an attacker has our credentials, we would see X" | detect/threat-hunting.html
+* learn 40 | The hunt loop: hypothesis, data, analyze, conclude, improve | detect/threat-hunting.html
+* do 90 | Hunt in Security Onion, and try an endpoint tool such as Velociraptor or Wazuh | detect/yara-rules.html
+* show 25 | Write-up: hypothesis, data, result, new detection idea | report.html
+* say 5 | Why does a hunt with no finding still count? | detect/threat-hunting.html
+@month 8 | Identity and cloud | IAM in depth, then AWS and Azure with guardrails.
+@week 31 | Identity in depth | can: explain SSO, MFA, PAM and lifecycle, and use a cloud identity tenant | show: identity checklist for a client | covers: iam,cloud
+* start 5 | Turn on MFA somewhere you do not have it yet | secplus/4.6.html
+* learn 40 | SSO with SAML and OIDC, MFA types, privileged access management, access reviews | cloud/cloud-iam.html
+* do 90 | Free identity tenant: users, groups, MFA, one sign-in policy | cloud/azure-basics.html
+    Create a free tenant with a dedicated email, turn on security defaults, add two users and a group, test sign-in with MFA. Note what needs a paid licence (conditional access) and write down how you would explain it.
+* show 25 | One-page identity checklist: lifecycle, MFA, privileged access, reviews | projects.html
+* say 5 | Explain why admin accounts are separate from daily accounts | learn/active-directory.html
+@week 32 | AWS with guardrails | can: set up a safe cloud lab and read what an account is doing | show: AWS lab with IAM and logging notes | covers: cloud,iam,monitor
+* start 5 | Read the guardrails before creating anything | cloud/cloud-free-labs.html
+* learn 40 | AWS basics, IAM and shared responsibility | cloud/aws-basics.html
+* do 90 | Make an account safely: MFA, budget alarm, a read-only user, CloudTrail | cloud/cloud-free-labs.html
+    Check the current AWS free plan rules and credits before you start, set a budget alert, stay in one region, and tear down at the end of every session.
+    ```
+    aws sts get-caller-identity
+    aws iam list-users
+    ```
+    Find a CloudTrail event for your own login and explain each field.
+* show 25 | Notes with account IDs and names redacted | man/aws.html
+* say 5 | Shared responsibility: who patches what in IaaS, PaaS, SaaS | cloud/cloud-basics.html
+@week 33 | Azure and cloud posture | can: find cloud misconfigurations with a tool and explain the fix | show: a cloud posture findings list | covers: cloud,vuln,tools
+* start 5 | Open Defender for Cloud or an open-source posture scanner's README | cloud/cloud-security.html
+* learn 40 | Misconfiguration, public storage, over-permissive roles, logging | cloud/cloud-storage-compute.html
+* do 90 | Run a posture scan on your own lab account and fix three findings | cloud/cloud-networking.html
+    Prowler is a common open-source scanner for AWS. In Azure, Defender for Cloud has a free posture tier. Fix at least one public-access or over-broad-role finding and rescan.
+* show 25 | Findings list with fix status | report.html
+* say 5 | Explain a public storage bucket to a hospital client | cloud/cloud-storage-compute.html
+@week 34 | Cloud logs, incident response and hardening | can: investigate suspicious cloud activity and harden an account | show: a cloud investigation write-up | covers: cloud,ir,monitor
+* start 5 | Read the CloudTrail excerpt lab description | cloud/cloud-security.html
+* learn 30 | Cloud IR: what to preserve, who to tell, how to contain | cloud/cloud-security.html
+* do 90 | Investigate a suspicious activity log and a hardening checklist | cloud/cloud-iam.html
+    Use the site's simulated CloudTrail lab, then write what you would do in a real account: disable keys, rotate secrets, review the trail, check for persistence.
+* show 25 | Write-up | report.html
+* say 5 | Describe one cloud attack path and its detection | detect/attack-mapping.html
+* learn 20 | Optional: decide on AWS Cloud Practitioner or AZ-900 | certs.html
+@month 9 | GenAI, consulting, capstone, ready | The last stretch: AI security, how a consultant works, a full engagement, rest.
+@week 35 | Generative AI security | can: name the main LLM risks, attack a small app of your own and describe how AI helps defenders | show: an AI risk one-pager | covers: genai,threats
+* start 5 | Say the top risks: prompt injection, data leaks, bad output trusted, excessive agency | ai/llm-red-team.html
+* learn 40 | Attacking AI systems and the OWASP LLM Top 10 | ai/attacking-ai.html
+* do 90 | Attack and then protect a small chatbot you built | ai/llm-lab.html
+    Try injection and system prompt leakage on your own app. Then add controls: input and output filtering, least privilege for tools, no secrets in prompts, logging.
+* learn 30 | How AI helps defenders: triage, summaries, detection ideas, and where it fails | ai/ai-for-defense.html
+* show 25 | One page for a client: 5 AI risks, 5 controls, 2 opportunities | ai/ai-blue-grc.html
+* say 5 | Explain prompt injection in plain English | ai/llm-red-team.html
+@week 36 | How a consultant works | can: scope a job, ask discovery questions and write a status update | show: a mock engagement kickoff pack | covers: comms,proj
+* start 5 | Write three questions you would ask a new client | careers/interview.html
+* learn 40 | Scope, assumptions, deliverables, status reports, escalation | pentest/pentest-methodology.html
+* do 90 | Mock kickoff: use an AI assistant to play a hospital CIO and run discovery | ai/ai-power-user.html
+    Ask about assets, past incidents, regulations, budget, who decides. Take notes, then write: scope, assumptions, risks to delivery, timeline.
+* show 30 | Kickoff pack: scope, questions, timeline | projects.html
+* say 10 | Give a two-minute status update | interview/work.html
+@week 37 | CyberDefend or Cyber Threat Management | can: explain both specialties and choose one to lean toward | show: a one-page plan for your specialty | covers: cyberdefend,ctm,comms
+* start 5 | Read IBM's CyberDefend page | https://www.ibm.com/services/cyberdefend
+* learn 40 | Compare the two paths against your gap list and strengths | careers/soc-analyst.html
+* do 60 | Fill the biggest gap left on your week-1 self-rating | skills.html
+* show 25 | Specialty plan: what to learn in the first 90 days | jobs.html
+* say 5 | Explain why you lean toward that specialty | careers/interview.html
+@week 38 | Capstone: a client engagement | can: run assessment, detection and response work for one client | show: the capstone bundle | covers: proj,vuln,grc,ir,monitor,comms
+* start 5 | Open the capstone checklist | capstones.html
+* do 180 | Capstone: scan report, risk register, CSF profile, three detections, an IR playbook, an executive summary | capstones.html
+    Use the fictional client from week 23. Everything from earlier weeks is raw material: this week you assemble and improve it.
+* show 45 | Put the bundle in the portfolio and write the README | projects.html
+* say 10 | Present the executive summary out loud | interview/technical.html
+@week 39 | Ready | can: talk about every requirement with a real example | show: a one-page onboarding plan | covers: comms,proj | light
+* start 5 | Re-rate yourself on the 16 requirements | ibm.html#map
+* learn 30 | Review weak spots: flashcards, glossary | glossary.html
+* do 45 | Dry run: answer the six hardest questions out loud, recorded | interview.html
+* show 30 | 30-60-90 day plan for the first months | careers/interview.html
+* say 10 | Questions to ask your new team | careers/interview.html
+* do 30 | Rest and logistics: schedule, clothes, sleep | now.html
