@@ -14,7 +14,7 @@ NAV = [("recruiter site", "https://nrodrigue2004.github.io/0xday/"), ("projects"
 STUDY_PAGES = {"start", "learn", "ai", "lab", "skills", "now"}  # these live under ./study in the menu
 # pages whose top-level file or folder is hands-on work: they light up ./lab in the menu instead of ./study
 LAB_TOP = {"lab", "dojo", "arcade", "drills", "ossim", "dbsim", "ctf", "weekly", "detections", "tools", "man",
-           "harden", "report", "attack-chain", "htop", "tty", "desktop"}
+           "harden", "report", "attack-chain", "wp-attack-chain", "htop", "tty", "desktop"}
 def _menu_cur(fn, cur):
     top = fn.split("/")[0].removesuffix(".html")
     if top == "homelab": return "homelab"
@@ -595,6 +595,7 @@ build_sims.build(page, esc)
 HUB.insert(2, ("ossim", "ossim.html", "scheduler, paging and Banker's simulators", "3 tools"))
 HUB.insert(3, ("dbsim", "dbsim.html", "normal forms, index vs scan, serializability", "3 tools"))
 HUB += [("homelab", "homelab.html", "interactive network map", "7 nodes"), ("attack-chain", "attack-chain.html", "recon to detection", "6 stages"),
+        ("wp-attack-chain", "wp-attack-chain.html", "WordPress recon to reverse shell", "6 stages"),
         ("htop", "htop.html", "homelab as htop", "7 VMs"), ("tty", "tty.html", "the whole site as a shell", "tty1"), ("desktop", "desktop.html", "i3 tiling desktop", "startx")]  # hide sections until they have content
 HUB.insert(0, ("start", "start.html", "ordered roadmap with progress", "start here"))
 _nc = sum(len(t["courses"]) for t in json.load(open("content/courses.json"))["tracks"])

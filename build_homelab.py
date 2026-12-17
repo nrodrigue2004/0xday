@@ -48,19 +48,23 @@ def _map(page, esc, v):
   <div id="hl-panel" class="hl-panel" aria-live="polite"></div>
 </div>
 <noscript><p>The map needs JavaScript. The same machines are described in the <a href="deep-dives.html#homelab">homelab deep-dive</a>.</p></noscript>
-<p><a href="attack-chain.html">./attack-chain</a> <span class="muted">// watch one host get owned, stage by stage</span><br><a href="weekly.html">./weekly</a> <span class="muted">// what to do in the lab this week</span> · <a href="harden.html">./harden</a> <span class="muted">// checklist with a score</span> · <a href="drills/security-onion-intrusion-hunt.html">./hunt</a> <span class="muted">// log-hunt lab</span></p>'''
+<p><a href="attack-chain.html">./attack-chain</a> <span class="muted">// watch one host get owned, stage by stage</span> · <a href="wp-attack-chain.html">./wp-attack-chain</a> <span class="muted">// same idea, against WordPress</span><br><a href="weekly.html">./weekly</a> <span class="muted">// what to do in the lab this week</span> · <a href="harden.html">./harden</a> <span class="muted">// checklist with a score</span> · <a href="drills/security-onion-intrusion-hunt.html">./hunt</a> <span class="muted">// log-hunt lab</span></p>'''
     page("homelab.html", "homelab map :: 0xDay", body, cur="lab",
          head=_head(v, {"kind": "map", "data": H}),
          desc="Interactive terminal map of Nathan's seven-VM Proxmox homelab, with a traceroute mode.")
 
 
-def _chain(page, esc, v):
-    A = json.load(open("content/attackchain.json"))
+def _chain(page, esc, v, json_path, out_fn, title, cmd, legal, setup, related, desc):
+    """Generic red/blue stage-player page. legal is a callout paragraph (authorized-use framing),
+    setup is a <details> block with a safe practice-target recipe, related is a line of cross-links."""
+    A = json.load(open(json_path))
     dots = "".join(f'<button class="hl-dot" type="button" data-i="{i}" aria-label="stage {s["n"]}: {esc(s["name"])}">{s["n"]}</button>'
                    for i, s in enumerate(A["stages"]))
-    body = f'''<p class="cmd">./replay --scenario ad-compromise</p>
+    body = f'''<p class="cmd">{cmd}</p>
 <h1>{esc(A["title"])}</h1>
 <p>{esc(A["intro"])}</p>
+{legal}
+{setup}
 <div class="hl-chain">
   <div class="hl-chain__bar">
     <div class="hl-dots">{dots}</div>
@@ -83,10 +87,10 @@ def _chain(page, esc, v):
   <div id="hl-stage" class="hl-stage" aria-live="polite"></div>
 </div>
 <noscript><p>The walkthrough needs JavaScript.</p></noscript>
-<p><a href="homelab.html">cd ../homelab</a> <span class="muted">// the network this runs on</span></p>'''
-    page("attack-chain.html", "attack chain :: 0xDay", body, cur="lab",
+<p>{related}</p>'''
+    page(out_fn, f"{title} :: 0xDay", body, cur="lab",
          head=_head(v, {"kind": "chain", "data": A}),
-         desc="A scripted red-team vs blue-team walkthrough: Kali to domain controller, with the Security Onion telemetry each stage should raise.")
+         desc=desc)
 
 
 def _dives(page, esc, v):
@@ -124,5 +128,26 @@ def _dives(page, esc, v):
 def build(page, esc):
     v = _ver()
     _map(page, esc, v)
-    _chain(page, esc, v)
+    _chain(page, esc, v, "content/attackchain.json", "attack-chain.html", "attack chain", "./replay --scenario ad-compromise",
+           "", "",
+           '<a href="homelab.html">cd ../homelab</a> <span class="muted">// the network this runs on</span> &middot; '
+           '<a href="wp-attack-chain.html">./wp-attack-chain</a> <span class="muted">// same idea, against a WordPress box</span>',
+           "A scripted red-team vs blue-team walkthrough: Kali to domain controller, with the Security Onion telemetry each stage should raise.")
+    _chain(page, esc, v, "content/wpattackchain.json", "wp-attack-chain.html", "wp attack chain", "./replay --scenario wp-compromise",
+           '<p class="callout">Every host here is fictional and every command ran against a box I built to be broken. '
+           'Practice legally on your own lab, <a href="https://tryhackme.com/p/nrodr34" rel="noopener" target="_blank">TryHackMe</a>, '
+           '<a href="https://overthewire.org/wargames/" rel="noopener" target="_blank">OverTheWire</a> or '
+           '<a href="https://www.hackthebox.com" rel="noopener" target="_blank">Hack The Box</a>. '
+           'Never run any of this against a site or server you do not own or do not have written authorization to test &mdash; unauthorized access is a crime (CFAA and state equivalents), not a gray area.</p>',
+           '<details class="fold"><summary><h2>build a safe target first</h2></summary>'
+           '<p class="muted small">Five minutes, fully local, nothing exposed to the internet.</p>'
+           '<pre>mkdir wp-lab &amp;&amp; cd wp-lab\ncat &gt; docker-compose.yml &lt;&lt;EOF\nservices:\n  db:\n    image: mysql:8\n    environment: {MYSQL_ROOT_PASSWORD: wplab, MYSQL_DATABASE: wordpress}\n  wp:\n    image: wordpress:6.4\n    ports: ["8081:80"]\n    environment: {WORDPRESS_DB_HOST: db, WORDPRESS_DB_PASSWORD: wplab}\nEOF\ndocker compose up -d</pre>'
+           '<p>Open <code>localhost:8081</code>, finish the install, and <strong>deliberately</strong> pick a weak admin password '
+           '(something that would land early in rockyou.txt, e.g. <code>Summer2026!</code>) so the brute-force stage has something to find. '
+           'That weak password is the one unrealistic part of this lab and it is on purpose: everything else &mdash; the version disclosure, the user enumeration, the unlocked Theme Editor &mdash; is default WordPress behavior. '
+           'Prefer a ready-made target instead? TryHackMe has several WordPress-specific rooms, and the same flow works on any deliberately vulnerable WordPress box from Hack The Box or a local VM you control.</p></details>',
+           '<a href="homelab.html">cd ../homelab</a> <span class="muted">// ubuntu-web hosts this target too</span> &middot; '
+           '<a href="attack-chain.html">./attack-chain</a> <span class="muted">// the Active Directory version of this walkthrough</span> &middot; '
+           '<a href="pentest.html">~/pentest</a> <span class="muted">// the methodology behind every stage here</span>',
+           "A scripted, authorized-use WordPress attack chain: nmap, gobuster, WPScan user enum, a password brute force, and a Theme Editor reverse shell, paired with the Security Onion telemetry each stage should raise.")
     _dives(page, esc, v)
