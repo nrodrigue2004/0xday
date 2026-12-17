@@ -16,7 +16,7 @@ GOALS = [
     ("ai-sys", "AI, operating systems and hardware", "The long projects: AI and ML, a from-scratch OS, and hands-on hardware builds.", ["ai", "osdev", "hardware"]),
     ("practice", "practice and hands-on", "Drills, games, simulators and CTF rooms. Learn by doing; most of these check your answers.", ["dojo", "arcade", "drills", "ossim", "dbsim", "ctf", "weekly"]),
     ("workbench", "SOC and analyst workbench", "What you keep open on shift: detection rules, the toolbox, man-page cheatsheets, a hardening checklist and the incident report generator.", ["detections", "tools", "man", "harden", "report"]),
-    ("lab", "homelab and the site as a machine", "The seven-VM homelab, how it is attacked and detected, and the shell and desktop views of this site.", ["homelab", "attack-chain", "htop", "tty", "desktop"]),
+    ("lab", "homelab and the site as a machine", "The seven-VM homelab, how it is attacked and detected, and the shell and desktop views of this site.", ["homelab", "attack-chain", "wp-attack-chain", "htop", "tty", "desktop"]),
     ("site", "about 0xDay", "Writeups, deep-dives, tags, what I am on now, and site housekeeping.", ["blog", "deep-dives", "tags", "now", "roadmap", "resources", "changelog", "about", "sync"]),
 ]
 # keys that are not ~/lab tiles: key -> (href, blurb, directory holding its pages or None)

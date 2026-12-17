@@ -24,7 +24,7 @@ SECTIONS = [
      ]},
     {"dir": "pentest", "title": "penetration testing", "course": "PEN300", "sheet": ("pentest", "Pentest quick reference: methodology, enumeration, privesc, AD, tunnels"),
      "intro": "How a professional test runs: scope and rules first, then enumeration, privilege escalation on Linux and Windows, Active Directory attack paths, pivoting and the report. Concepts and defenses come first, and every lab uses a fictional network.",
-     "ext": 'Practice legally on your own lab, <a href="https://tryhackme.com" rel="noopener" target="_blank">TryHackMe</a>, <a href="https://overthewire.org/wargames/" rel="noopener" target="_blank">OverTheWire</a> or <a href="https://www.hackthebox.com" rel="noopener" target="_blank">Hack The Box</a>. Never test anything you do not own or have written permission for',
+     "ext": 'Practice legally on your own lab, <a href="https://tryhackme.com" rel="noopener" target="_blank">TryHackMe</a>, <a href="https://overthewire.org/wargames/" rel="noopener" target="_blank">OverTheWire</a> or <a href="https://www.hackthebox.com" rel="noopener" target="_blank">Hack The Box</a>. Never test anything you do not own or have written permission for. See the <a href="wp-attack-chain.html">WordPress attack chain</a> for enumeration and privilege escalation played out end to end against one target',
      "chapters": [
          ("pentest-methodology", "methodology and rules of engagement", "The phases, scope, rules of engagement, authorization and the legal line. Lab: spot the out-of-scope action"),
          ("enumeration", "enumeration", "Ports, services, web content, SMB and DNS: turning a host list into a map. Lab: read scan output and pick the weakest service"),
